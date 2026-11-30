@@ -79,6 +79,13 @@ Rutas futuras orientativas desde la raíz. Cada fila corresponde a una entrega i
 | 8. Complementos | Datos y permisos F2–F7 | Informes, notificaciones, certificados, branding y auditoría | T19–T20. Informes de solo lectura por empresa/curso, eventos a destinatarios válidos, historial académico y marca segura en ambos clientes. |
 | 9. Verificación final | Entregas anteriores | Builds backend, Android y web, CI, OpenAPI y documentación | Repetir matriz completa con rol real y modo de conexión de despliegue, revisar dependencias y restauración. Archivar evidencia depurada de datos personales y registrar cualquier fallo antes de liberar. |
 
+## Fase 3 · Primer incremento de cursos
+
+El caso de uso `CreateDraftCourse` cubre el inicio de T09. Se adopta para este incremento la regla propuesta en el modelo de dominio. Un usuario con rol de formador y membresía activa puede crear un borrador en una empresa activa. El puerto de persistencia exige comprobar el permiso y guardar el curso junto con la asignación del formador en una operación atómica.
+
+`CreateDraftCourseTest` pasó las 4 pruebas con un repositorio en memoria, sin arrancar Docker ni Supabase. Se verificaron el alta con asignación automática, el rechazo entre empresas, el rechazo de roles o estados sin permiso y la validación de un título vacío. Quedan pendientes el adaptador PostgreSQL, su verificación con RLS y concurrencia, y la ruta HTTP con OpenAPI. La publicación, el catálogo y el cierre completo de T09–T10 corresponden a incrementos posteriores. La comprobación de integración de la fase 2 en este equipo sigue pendiente.
+
+
 ## Fase 1 propuesta en cambios revisables
 
 1. **Entorno reproducible.** Confirmar proyecto Auth de desarrollo, emisor, audiencia, tipo de clave y JWKS por canal fiable. Registrar versión PostgreSQL objetivo, red IPv4/IPv6 y modo de conexión, cuota de conexiones y coste aceptado. Preferir desarrollo local gratuito y entorno desechable compatible con Supabase. Verificar Kotlin/Ktor/JDK con una compilación aislada antes de elegir versiones.
