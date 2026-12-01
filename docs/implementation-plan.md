@@ -114,6 +114,24 @@ Pasaron las 4 pruebas de `CourseRoutesTest` sin Docker ni Supabase. Cubren `201`
 Pasaron las 5 pruebas de `EditDraftCourseTest` con un adaptador en memoria. Cubren la edición autorizada, el rechazo a un formador no asignado de la misma empresa, los roles o estados sin permiso, el aislamiento entre empresas y el rechazo de un título vacío. Quedan pendientes el adaptador PostgreSQL, la política RLS de actualización y la ruta HTTP.
 
 
+### Versión 1.6 · Categorías, temáticas y formadores de un borrador
+
+`ManageDraftCourse` permite que un formador activo asignado al borrador seleccione una categoría opcional y varias temáticas disponibles. Un administrador activo de la empresa puede asignar o retirar formadores y designar un único principal entre los formadores activos ya asignados. Si retira al principal, el borrador queda sin principal hasta una nueva designación. El puerto exige resolver el permiso y guardar cada cambio en una sola transacción.
+
+Pasaron cinco pruebas con un repositorio en memoria. Cubren la clasificación, el rechazo de referencias y actores sin permiso, las asignaciones sin duplicados, la sustitución y retirada del principal y el aislamiento entre empresas. Quedan pendientes la persistencia PostgreSQL, las políticas RLS, la verificación de concurrencia y las rutas HTTP.
+
+
+### Versión 1.7 · Publicar y archivar cursos
+
+El caso de uso `ChangeCoursePublication` pasa de borrador a publicado con visibilidad pública, no listada o privada, y de publicado a archivado. El borrador comienza con visibilidad privada. Para este incremento se adopta que solo el formador principal, con asignación y membresía activas, puede publicar o archivar. Publicar sin principal activo devuelve un conflicto. El puerto exige guardar la transición bajo una transacción serializada.
+
+### Versión 1.8 · Catálogo público
+
+`ListPublicCourses` proyecta únicamente metadatos de cursos públicos publicados de empresas activas. Filtra por empresa, categoría, temática y rango inclusivo de precio en unidades menores. Un rango requiere indicar la moneda. Aplica los filtros antes de paginar y usa un orden estable por identificador. El catálogo consulta el estado de cada curso al listar, por lo que un archivado desaparece en la siguiente consulta.
+
+Pasaron las 5 pruebas de `CoursePublicationAndCatalogTest` sin Docker ni Supabase. Cubren la publicación y archivado, el principal y los permisos, la exclusión de cursos no públicos y los filtros con paginación. Queda pendiente integrar ambos incrementos con PostgreSQL, RLS, Ktor y OpenAPI. Al conectar el catálogo a PostgreSQL, aplicar visibilidad, filtros y paginación en la consulta y comprobar que la proyección no expone campos internos.
+
+
 ## Fase 1 propuesta en cambios revisables
 
 1. **Entorno reproducible.** Confirmar proyecto Auth de desarrollo, emisor, audiencia, tipo de clave y JWKS por canal fiable. Registrar versión PostgreSQL objetivo, red IPv4/IPv6 y modo de conexión, cuota de conexiones y coste aceptado. Preferir desarrollo local gratuito y entorno desechable compatible con Supabase. Verificar Kotlin/Ktor/JDK con una compilación aislada antes de elegir versiones.

@@ -4,6 +4,14 @@ import java.util.UUID
 
 enum class CourseStatus {
     DRAFT,
+    PUBLISHED,
+    ARCHIVED,
+}
+
+enum class CourseVisibility {
+    PUBLIC,
+    UNLISTED,
+    PRIVATE,
 }
 
 data class Course(
@@ -11,6 +19,7 @@ data class Course(
     val companyId: UUID,
     val title: String,
     val status: CourseStatus = CourseStatus.DRAFT,
+    val visibility: CourseVisibility = CourseVisibility.PRIVATE,
 ) {
     init {
         require(title.isNotBlank() && title == title.trim()) {
