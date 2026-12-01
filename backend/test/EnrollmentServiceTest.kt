@@ -476,11 +476,25 @@ class EnrollmentServiceTest {
 
         override fun findInvitationByDigest(session: TransactionalSession, codeDigest: String) =
             invitations.values.firstOrNull { it.digest == codeDigest }?.invitation
+                ?.takeIf { it.isAddressedTo(actor(session)) }
 
-        override fun lockInvitation(session: TransactionalSession, invitationId: UUID) = invitations[invitationId]?.invitation
+        override fun lockInvitationByDigest(session: TransactionalSession, codeDigest: String) =
+            findInvitationByDigest(session, codeDigest)
 
-        override fun consumeInvitation(session: TransactionalSession, invitationId: UUID, userId: UUID): CourseInvitation {
+        override fun lockInvitation(session: TransactionalSession, invitationId: UUID): CourseInvitation? {
+            val invitation = invitations[invitationId]?.invitation ?: return null
+            val visible = (invitation.companyId to actor(session)) in admins ||
+                orders.values.any { it.order.buyerId == actor(session) && it.order.invitationId == invitationId }
+            return invitation.takeIf { visible }
+        }
+
+        override fun consumeInvitation(
+            session: TransactionalSession, invitationId: UUID, userId: UUID, codeDigest: String?,
+        ): CourseInvitation {
             val stored = invitations.getValue(invitationId)
+            check(codeDigest == stored.digest || orders.values.any {
+                it.order.buyerId == userId && it.order.invitationId == invitationId && it.order.status == OrderStatus.PENDING
+            }) { "caller must prove its right to the invitation" }
             check(userId !in stored.redeemedBy) { "one redemption per user" }
             val updated = stored.invitation.copy(uses = stored.invitation.uses + 1)
             invitations[invitationId] = stored.copy(invitation = updated, redeemedBy = stored.redeemedBy + userId)

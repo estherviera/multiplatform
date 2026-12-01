@@ -85,13 +85,22 @@ interface EnrollmentRepository {
         codeDigest: String,
     ): CourseInvitation
 
-    /** Resolve a code digest without locking. Lock with [lockInvitation] after the buyer/course lock. */
+    /**
+     * Resolve a code digest without locking; lock it with [lockInvitationByDigest] after the buyer/course
+     * lock. Invitations addressed to another user are not returned.
+     */
     fun findInvitationByDigest(session: TransactionalSession, codeDigest: String): CourseInvitation?
 
+    fun lockInvitationByDigest(session: TransactionalSession, codeDigest: String): CourseInvitation?
+
+    /** Lock an invitation visible to the principal: as admin of its company or as buyer of an order that uses it. */
     fun lockInvitation(session: TransactionalSession, invitationId: UUID): CourseInvitation?
 
-    /** Count one use and record that [userId] redeemed the invitation. */
-    fun consumeInvitation(session: TransactionalSession, invitationId: UUID, userId: UUID): CourseInvitation
+    /**
+     * Count one use and record that [userId] redeemed the invitation. The caller proves its right to the
+     * invitation with [codeDigest] (complimentary redemption) or with a pending order that uses it.
+     */
+    fun consumeInvitation(session: TransactionalSession, invitationId: UUID, userId: UUID, codeDigest: String?): CourseInvitation
 
     fun revokeInvitation(session: TransactionalSession, invitationId: UUID, revokedAt: Instant): CourseInvitation
 }

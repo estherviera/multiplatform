@@ -181,7 +181,7 @@ class EnrollmentService(
             }
 
             // The quota of a paid invitation is consumed only here, under lock, together with the grant.
-            invitation?.let { repository.consumeInvitation(session, it.id, principal.userId) }
+            invitation?.let { repository.consumeInvitation(session, it.id, principal.userId, codeDigest = null) }
             val completed = repository.resolveOrder(session, order.id, OrderStatus.COMPLETED, now, null)
             val enrollment = repository.insertEnrollment(
                 session, order.courseId, principal.userId, EnrollmentSource.PURCHASE,
@@ -212,7 +212,9 @@ class EnrollmentService(
                 ?.takeIf { it.isAddressedTo(principal.userId) }
                 ?: throw invitationNotFound()
             repository.lockBuyerCourse(session, principal.userId, found.courseId)
-            val invitation = repository.lockInvitation(session, found.id) ?: throw invitationNotFound()
+            val invitation = repository.lockInvitationByDigest(session, digest)
+                ?.takeIf { it.id == found.id && it.isAddressedTo(principal.userId) }
+                ?: throw invitationNotFound()
 
             val offer = repository.lockCourseOffer(session, invitation.courseId)
             if (offer == null || !offer.isOpenForEnrollment || offer.companyId != invitation.companyId) {
@@ -228,7 +230,7 @@ class EnrollmentService(
 
             when (invitation.mode) {
                 InvitationMode.COMPLIMENTARY -> {
-                    repository.consumeInvitation(session, invitation.id, principal.userId)
+                    repository.consumeInvitation(session, invitation.id, principal.userId, digest)
                     val enrollment = repository.insertEnrollment(
                         session, invitation.courseId, principal.userId, EnrollmentSource.INVITATION,
                         orderId = null, invitationId = invitation.id,
