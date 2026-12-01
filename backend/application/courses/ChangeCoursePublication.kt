@@ -9,10 +9,19 @@ import com.nexora.backend.domain.courses.DraftCourseDetails
 import com.nexora.backend.domain.multitenant.CompanyRole
 import com.nexora.backend.domain.multitenant.CompanyStatus
 import com.nexora.backend.domain.multitenant.MembershipStatus
+import java.util.Currency
 import java.util.UUID
 
 sealed interface CoursePublicationChange {
-    data class Publish(val visibility: CourseVisibility) : CoursePublicationChange
+    data class Publish(
+        val visibility: CourseVisibility,
+        val priceMinor: Long = 0,
+        val currency: Currency = Currency.getInstance("EUR"),
+    ) : CoursePublicationChange {
+        init {
+            require(priceMinor >= 0) { "Price cannot be negative" }
+        }
+    }
     data object Archive : CoursePublicationChange
 }
 
@@ -56,7 +65,12 @@ class ChangeCoursePublication(private val repository: CoursePublicationRepositor
                     throw DomainConflictException("active_primary_trainer_required", "Publication requires an active primary trainer")
                 }
                 if (details.primaryTrainerId != principal.userId) return@transition null
-                details.copy(course = course.copy(status = CourseStatus.PUBLISHED, visibility = change.visibility))
+                details.copy(course = course.copy(
+                    status = CourseStatus.PUBLISHED,
+                    visibility = change.visibility,
+                    priceMinor = change.priceMinor,
+                    currency = change.currency,
+                ))
             }
             CoursePublicationChange.Archive -> {
                 if (details.primaryTrainerId != principal.userId) return@transition null

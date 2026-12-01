@@ -16,6 +16,7 @@ data class PublicCatalogCourse(
     val topicIds: Set<UUID>,
     val priceMinor: Long,
     val currency: Currency,
+    val companyName: String? = null,
 ) {
     init {
         require(priceMinor >= 0) { "Price cannot be negative" }
@@ -59,21 +60,39 @@ fun interface PublicCourseCatalogSource {
     suspend fun readCandidates(): List<CatalogCourseCandidate>
 }
 
-class ListPublicCourses(private val source: PublicCourseCatalogSource) {
+data class CourseTaxonomyEntry(val id: UUID, val label: String)
+data class CourseTaxonomy(val categories: List<CourseTaxonomyEntry>, val topics: List<CourseTaxonomyEntry>)
+
+interface PublicCourseCatalogRepository {
+    suspend fun list(filters: CatalogFilters, page: PageRequest): PagedResult<PublicCatalogCourse>
+}
+
+class ListPublicCourses(private val repository: PublicCourseCatalogRepository) {
+    constructor(source: PublicCourseCatalogSource) : this(object : PublicCourseCatalogRepository {
+        override suspend fun list(filters: CatalogFilters, page: PageRequest): PagedResult<PublicCatalogCourse> =
+            listInMemory(source, filters, page)
+    })
+
     suspend fun execute(
         filters: CatalogFilters = CatalogFilters(),
         page: PageRequest = PageRequest(),
-    ): PagedResult<PublicCatalogCourse> {
-        val window = source.readCandidates().asSequence()
-            .filter { it.status == CourseStatus.PUBLISHED && it.visibility == CourseVisibility.PUBLIC }
-            .filter { it.companyStatus == CompanyStatus.ACTIVE }
-            .map { it.summary }
-            .filter(filters::matches)
-            .sortedBy { it.id }
-            .drop(page.offset)
-            .take(page.limit + 1)
-            .toList()
+    ): PagedResult<PublicCatalogCourse> = repository.list(filters, page)
+}
 
-        return PagedResult(window.take(page.limit), page.limit, page.offset, window.size > page.limit)
-    }
+private suspend fun listInMemory(
+    source: PublicCourseCatalogSource,
+    filters: CatalogFilters,
+    page: PageRequest,
+): PagedResult<PublicCatalogCourse> {
+    val window = source.readCandidates().asSequence()
+        .filter { it.status == CourseStatus.PUBLISHED && it.visibility == CourseVisibility.PUBLIC }
+        .filter { it.companyStatus == CompanyStatus.ACTIVE }
+        .map { it.summary }
+        .filter(filters::matches)
+        .sortedBy { it.id }
+        .drop(page.offset)
+        .take(page.limit + 1)
+        .toList()
+
+    return PagedResult(window.take(page.limit), page.limit, page.offset, window.size > page.limit)
 }

@@ -1,6 +1,26 @@
 package com.nexora.backend
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import io.ktor.server.testing.testApplication
+import io.ktor.http.contentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.ContentType
+import io.ktor.client.statement.bodyAsText
+import io.ktor.client.request.setBody
+import io.ktor.client.request.put
+import io.ktor.client.request.post
+import io.ktor.client.request.get
+import io.ktor.client.request.bearerAuth
+import com.nexora.backend.bootstrap.AppConfig
+import com.nexora.backend.application.courses.ManageDraftCourse
+import com.nexora.backend.application.courses.ListPublicCourses
+import com.nexora.backend.application.courses.ChangeCoursePublication
+import com.nexora.backend.application.auth.TokenVerificationResult
+import com.nexora.backend.application.auth.TokenRejectionReason
+import com.nexora.backend.application.auth.AccessTokenVerifier
+import com.nexora.backend.adapter.persistence.postgres.PostgresPublicCourseCatalog
+import com.nexora.backend.adapter.persistence.postgres.PostgresCourseManagementRepository
+import com.nexora.backend.adapter.http.ktor.nexoraSaasModule
 import com.nexora.backend.adapter.persistence.postgres.DatabaseConfig
 import com.nexora.backend.adapter.persistence.postgres.FlywayConfig
 import com.nexora.backend.adapter.persistence.postgres.FlywayMigrator
@@ -380,6 +400,99 @@ class MultitenantRlsIntegrationTest {
                     conn.prepareStatement("DELETE FROM nexora.courses WHERE id = ?").use { statement ->
                         for (id in courseIds) {
                             statement.setObject(1, id)
+                            statement.executeUpdate()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `course publication persists and exposes only public catalog metadata`() {
+        Assume.assumeTrue(
+            "Enable -Dnexora.test.localCourses=true to run course publication acceptance tests",
+            java.lang.Boolean.getBoolean("nexora.test.localCourses"),
+        )
+        requireEnabled()
+        runFlyway()
+        withFixture { fixture ->
+            val courseId = UUID.randomUUID()
+            try {
+                runtimePool().use { pool ->
+                    val transactions = JdbcTransactionManager(pool)
+                    val management = PostgresCourseManagementRepository(transactions)
+                    val catalog = PostgresPublicCourseCatalog(transactions)
+                    val trainer = fixture.trainerA
+                    runBlocking {
+                        val drafts = PostgresDraftCourseRepository(transactions)
+                        assertTrue(drafts.saveIfAuthorized(Course(courseId, fixture.companyA, "Catalog test"), trainer) { _, _, _ -> true })
+                    }
+                    val verifier = AccessTokenVerifier { token ->
+                        when (token) {
+                            "trainer" -> TokenVerificationResult.Valid(trainer)
+                            "company-admin" -> TokenVerificationResult.Valid(fixture.adminA)
+                            "foreign-admin" -> TokenVerificationResult.Valid(fixture.adminB)
+                            else -> TokenVerificationResult.Invalid(TokenRejectionReason.INVALID_SIGNATURE)
+                        }
+                    }
+                    testApplication {
+                        application {
+                            nexoraSaasModule(
+                                AppConfig.fromEnv(emptyMap()), accessTokenVerifier = verifier,
+                                manageDraftCourse = ManageDraftCourse(management),
+                                changeCoursePublication = ChangeCoursePublication(management),
+                                listPublicCourses = ListPublicCourses(catalog),
+                                readCourseTaxonomy = catalog::taxonomy,
+                            )
+                        }
+                        val coursePath = "/api/v1/companies/${fixture.companyA}/courses/$courseId"
+                        val taxonomy = mapper.readTree(client.get("/api/v1/catalog/taxonomy").bodyAsText())
+                        val category = taxonomy["categories"].first()["id"].asText()
+                        val topic = taxonomy["topics"].first()["id"].asText()
+                        val filtered = "/api/v1/catalog/courses?companyId=${fixture.companyA}&categoryId=$category" +
+                            "&topicId=$topic&minPriceMinor=1000&maxPriceMinor=1300&currency=EUR&limit=1"
+                        assertEquals(HttpStatusCode.Forbidden, client.put("$coursePath/primary-trainer/${trainer.userId}") {
+                            bearerAuth("foreign-admin")
+                        }.status)
+                        assertEquals(HttpStatusCode.OK, client.put("$coursePath/classification") {
+                            bearerAuth("trainer")
+                            contentType(ContentType.Application.Json)
+                            setBody("""{"categoryId":"$category","topicIds":["$topic"]}""")
+                        }.status)
+                        assertEquals(HttpStatusCode.Conflict, client.post("$coursePath/publish") {
+                            bearerAuth("trainer")
+                            contentType(ContentType.Application.Json)
+                            setBody("""{"visibility":"public"}""")
+                        }.status)
+                        assertEquals(HttpStatusCode.OK, client.put("$coursePath/primary-trainer/${trainer.userId}") {
+                            bearerAuth("company-admin")
+                        }.status)
+                        assertEquals(HttpStatusCode.OK, client.post("$coursePath/publish") {
+                            bearerAuth("trainer")
+                            contentType(ContentType.Application.Json)
+                            setBody("""{"visibility":"public","priceMinor":1250,"currency":"EUR"}""")
+                        }.status)
+                        val listed = mapper.readTree(client.get(filtered).bodyAsText())["items"].single()
+                        assertEquals(courseId.toString(), listed["id"].asText())
+                        assertEquals(1250, listed["priceMinor"].asInt())
+                        assertFalse(listed.has("trainerIds"))
+                        assertFalse(listed.has("createdBy"))
+                        assertEquals(0, mapper.readTree(client.get("$filtered&offset=1").bodyAsText())["items"].size())
+                        assertEquals(HttpStatusCode.OK, client.post("$coursePath/archive") { bearerAuth("trainer") }.status)
+                        assertEquals(0, mapper.readTree(client.get(filtered).bodyAsText())["items"].size())
+                    }
+                }
+            } finally {
+                openMigratorConnection().use { conn ->
+                    val statements = listOf(
+                        "UPDATE nexora.courses SET status = 'archived', primary_trainer_id = NULL WHERE id = ?",
+                        "DELETE FROM nexora.course_trainers WHERE course_id = ?",
+                        "DELETE FROM nexora.courses WHERE id = ?",
+                    )
+                    for (sql in statements) {
+                        conn.prepareStatement(sql).use { statement ->
+                            statement.setObject(1, courseId)
                             statement.executeUpdate()
                         }
                     }

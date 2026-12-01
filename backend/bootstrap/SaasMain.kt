@@ -3,6 +3,8 @@ package com.nexora.backend.bootstrap
 import com.nexora.backend.adapter.http.ktor.nexoraSaasModule
 import com.nexora.backend.adapter.persistence.postgres.JdbcTransactionManager
 import com.nexora.backend.adapter.persistence.postgres.PostgresCompanyQueryRepository
+import com.nexora.backend.adapter.persistence.postgres.PostgresCourseManagementRepository
+import com.nexora.backend.adapter.persistence.postgres.PostgresPublicCourseCatalog
 import com.nexora.backend.adapter.persistence.postgres.PostgresDraftCourseEditor
 import com.nexora.backend.adapter.persistence.postgres.PostgresDraftCourseRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresMembershipManagementRepository
@@ -10,6 +12,10 @@ import com.nexora.backend.adapter.persistence.postgres.PostgresPlatformCompanyRe
 import com.nexora.backend.adapter.persistence.postgres.PostgresPlatformPool
 import com.nexora.backend.adapter.persistence.postgres.PostgresProfileRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresRuntimePool
+import com.nexora.backend.application.courses.ChangeCoursePublication
+import com.nexora.backend.application.courses.CourseTaxonomy
+import com.nexora.backend.application.courses.ListPublicCourses
+import com.nexora.backend.application.courses.ManageDraftCourse
 import com.nexora.backend.application.courses.CreateDraftCourse
 import com.nexora.backend.application.courses.EditDraftCourse
 import com.nexora.backend.application.health.HealthService
@@ -42,11 +48,21 @@ fun main() {
     var membershipManagementService: MembershipManagementService? = null
     var createDraftCourse: CreateDraftCourse? = null
     var editDraftCourse: EditDraftCourse? = null
+    var manageDraftCourse: ManageDraftCourse? = null
+    var changeCoursePublication: ChangeCoursePublication? = null
+    var listPublicCourses: ListPublicCourses? = null
+    var readCourseTaxonomy: (suspend () -> CourseTaxonomy)? = null
     if (runtimePool != null) {
         val transactionManager = JdbcTransactionManager(runtimePool)
         val companyQueryRepo = PostgresCompanyQueryRepository()
         createDraftCourse = CreateDraftCourse(PostgresDraftCourseRepository(transactionManager))
         editDraftCourse = EditDraftCourse(PostgresDraftCourseEditor(transactionManager))
+        val courseRepository = PostgresCourseManagementRepository(transactionManager)
+        val catalogRepository = PostgresPublicCourseCatalog(transactionManager)
+        manageDraftCourse = ManageDraftCourse(courseRepository)
+        changeCoursePublication = ChangeCoursePublication(courseRepository)
+        listPublicCourses = ListPublicCourses(catalogRepository)
+        readCourseTaxonomy = catalogRepository::taxonomy
         readinessChecks["database"] = runtimePool.readinessCheck(transactionManager)
         profileService = ProfileService(transactionManager, PostgresProfileRepository())
         companyQueryService = CompanyQueryService(transactionManager, companyQueryRepo)
@@ -86,6 +102,10 @@ fun main() {
             membershipManagementService = membershipManagementService,
             createDraftCourse = createDraftCourse,
             editDraftCourse = editDraftCourse,
+            manageDraftCourse = manageDraftCourse,
+            changeCoursePublication = changeCoursePublication,
+            listPublicCourses = listPublicCourses,
+            readCourseTaxonomy = readCourseTaxonomy,
             platformCompanyService = platformCompanyService,
         )
     }

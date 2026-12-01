@@ -14,6 +14,10 @@ import com.nexora.backend.application.auth.DefaultGlobalAdminAuthorizer
 import com.nexora.backend.application.auth.GlobalAdminAuthorizer
 import com.nexora.backend.application.auth.GlobalAdminPolicyConfig
 import com.nexora.backend.application.auth.TokenVerificationResult
+import com.nexora.backend.application.courses.ChangeCoursePublication
+import com.nexora.backend.application.courses.CourseTaxonomy
+import com.nexora.backend.application.courses.ListPublicCourses
+import com.nexora.backend.application.courses.ManageDraftCourse
 import com.nexora.backend.application.courses.CreateDraftCourse
 import com.nexora.backend.application.courses.EditDraftCourse
 import com.nexora.backend.application.health.HealthService
@@ -59,6 +63,10 @@ fun Application.nexoraSaasModule(
     clientIpResolver: ClientIpResolver = ClientIpResolver(config.trustedProxies),
     createDraftCourse: CreateDraftCourse? = null,
     editDraftCourse: EditDraftCourse? = null,
+    manageDraftCourse: ManageDraftCourse? = null,
+    changeCoursePublication: ChangeCoursePublication? = null,
+    listPublicCourses: ListPublicCourses? = null,
+    readCourseTaxonomy: (suspend () -> CourseTaxonomy)? = null,
     additionalRoutes: Route.() -> Unit = {},
 ) {
     install(CallId) {
@@ -114,6 +122,7 @@ fun Application.nexoraSaasModule(
         registerMultitenantRoutes(profileService, companyQueryService)
         registerMembershipManagementRoutes(membershipManagementService)
         registerCourseRoutes(createDraftCourse, editDraftCourse)
+        registerCoursePublicationRoutes(manageDraftCourse, changeCoursePublication, listPublicCourses, readCourseTaxonomy)
         registerPlatformCompanyRoutes(globalAdminAuthorizer, platformCompanyService, platformRateLimiter, clientIpResolver)
         additionalRoutes()
     }

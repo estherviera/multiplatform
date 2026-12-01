@@ -9,7 +9,7 @@ info:
     invitaciones, roles, suspensiones y sustitución atómica de administradores protegida
     por RLS y auditoría durable, y creación atómica e idempotente de empresas por el
     administrador global verificado mediante MFA `aal2` reciente y ejecutor SQL dedicado `app_platform`.
-    Los módulos educativos se añadirán posteriormente.
+    Incluye gestión de borradores, equipo docente, publicación, archivado y catálogo público de cursos (fase 3).
 servers:
   - url: http://127.0.0.1:8080
     description: Entorno local de desarrollo Ktor SaaS
@@ -758,6 +758,263 @@ paths:
           $ref: '#/components/responses/UnsupportedMediaTypeError'
         '503':
           $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/companies/{companyId}/courses/{courseId}/classification:
+    put:
+      tags:
+        - Courses
+      summary: Asocia categoría y temáticas al borrador
+      operationId: classifyDraftCourse
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyIdPath"
+        - $ref: "#/components/parameters/CourseIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CourseClassificationRequest"
+      responses:
+        "200":
+          description: Estado actualizado del curso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseDetailsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeError"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaTypeError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/companies/{companyId}/courses/{courseId}/trainers/{trainerId}:
+    put:
+      tags:
+        - Courses
+      summary: Asigna un formador activo de la empresa
+      operationId: assignDraftCourseTrainer
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyIdPath"
+        - $ref: "#/components/parameters/CourseIdPath"
+        - $ref: "#/components/parameters/TrainerIdPath"
+      responses:
+        "200":
+          description: Estado actualizado del curso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseDetailsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+    delete:
+      tags:
+        - Courses
+      summary: Retira a un formador del borrador
+      operationId: removeDraftCourseTrainer
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyIdPath"
+        - $ref: "#/components/parameters/CourseIdPath"
+        - $ref: "#/components/parameters/TrainerIdPath"
+      responses:
+        "200":
+          description: Estado actualizado del curso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseDetailsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/companies/{companyId}/courses/{courseId}/primary-trainer/{trainerId}:
+    put:
+      tags:
+        - Courses
+      summary: Designa a un formador activo ya asignado como principal
+      operationId: setDraftCoursePrimaryTrainer
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyIdPath"
+        - $ref: "#/components/parameters/CourseIdPath"
+        - $ref: "#/components/parameters/TrainerIdPath"
+      responses:
+        "200":
+          description: Estado actualizado del curso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseDetailsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/companies/{companyId}/courses/{courseId}/publish:
+    post:
+      tags:
+        - Courses
+      summary: Publica el borrador como formador principal activo
+      operationId: publishDraftCourse
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyIdPath"
+        - $ref: "#/components/parameters/CourseIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CoursePublicationRequest"
+      responses:
+        "200":
+          description: Estado actualizado del curso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseDetailsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeError"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaTypeError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/companies/{companyId}/courses/{courseId}/archive:
+    post:
+      tags:
+        - Courses
+      summary: Archiva un curso publicado como formador principal activo
+      operationId: archiveCourse
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyIdPath"
+        - $ref: "#/components/parameters/CourseIdPath"
+      responses:
+        "200":
+          description: Estado actualizado del curso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseDetailsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/catalog/courses:
+    get:
+      tags:
+        - Courses
+      summary: Lista cursos públicos publicados de empresas activas
+      operationId: listPublicCourses
+      security: []
+      parameters:
+        - name: companyId
+          in: query
+          schema:
+            type: string
+            format: uuid
+          description: Empresa
+        - name: categoryId
+          in: query
+          schema:
+            type: string
+            format: uuid
+          description: Categoría
+        - name: topicId
+          in: query
+          schema:
+            type: string
+            format: uuid
+          description: Temática
+        - name: currency
+          in: query
+          schema:
+            type: string
+            pattern: ^[A-Z]{3}$
+          description: Moneda ISO, obligatoria al filtrar por precio
+        - name: minPriceMinor
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+          description: Precio mínimo inclusivo en unidades menores
+        - name: maxPriceMinor
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+          description: Precio máximo inclusivo en unidades menores
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageOffset"
+      responses:
+        "200":
+          description: Página de metadatos públicos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicCourseCatalogPage"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/catalog/taxonomy:
+    get:
+      tags:
+        - Courses
+      summary: Lista las categorías y temáticas disponibles
+      operationId: getCourseTaxonomy
+      security: []
+      responses:
+        "200":
+          description: Referencias disponibles para clasificar y filtrar
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseTaxonomyResponse"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
   /api/v1/platform/companies:
     post:
       tags:
@@ -832,6 +1089,13 @@ components:
       name: X-Nexora-Readiness-Token
       description: Token operativo para proteger /health/ready en entornos restringidos.
   parameters:
+    TrainerIdPath:
+      name: trainerId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     CourseIdPath:
       name: courseId
       in: path
@@ -1371,6 +1635,189 @@ components:
           $ref: '#/components/schemas/MembershipResponse'
         successorMembership:
           $ref: '#/components/schemas/MembershipResponse'
+    CourseClassificationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - topicIds
+      properties:
+        categoryId:
+          type: string
+          format: uuid
+          nullable: true
+        topicIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          uniqueItems: true
+          maxItems: 100
+    CoursePublicationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - visibility
+      properties:
+        visibility:
+          type: string
+          enum:
+            - public
+            - unlisted
+            - private
+        priceMinor:
+          type: integer
+          format: int64
+          minimum: 0
+          default: 0
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          default: EUR
+    CourseDetailsResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - companyId
+        - title
+        - status
+        - visibility
+        - topicIds
+        - trainerIds
+        - priceMinor
+        - currency
+      properties:
+        id:
+          type: string
+          format: uuid
+        companyId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        status:
+          type: string
+          enum:
+            - draft
+            - published
+            - archived
+        visibility:
+          type: string
+          enum:
+            - public
+            - unlisted
+            - private
+        categoryId:
+          type: string
+          format: uuid
+          nullable: true
+        topicIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          uniqueItems: true
+        trainerIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          uniqueItems: true
+        primaryTrainerId:
+          type: string
+          format: uuid
+          nullable: true
+        priceMinor:
+          type: integer
+          format: int64
+          minimum: 0
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+    PublicCourseCatalogItem:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - companyId
+        - companyName
+        - title
+        - topicIds
+        - priceMinor
+        - currency
+      properties:
+        id:
+          type: string
+          format: uuid
+        companyId:
+          type: string
+          format: uuid
+        companyName:
+          type: string
+        title:
+          type: string
+        categoryId:
+          type: string
+          format: uuid
+        topicIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          uniqueItems: true
+        priceMinor:
+          type: integer
+          format: int64
+          minimum: 0
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+    PublicCourseCatalogPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - limit
+        - offset
+        - hasMore
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicCourseCatalogItem"
+        limit:
+          type: integer
+        offset:
+          type: integer
+        hasMore:
+          type: boolean
+    CourseTaxonomyEntry:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - label
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+    CourseTaxonomyResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - categories
+        - topics
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/CourseTaxonomyEntry"
+        topics:
+          type: array
+          items:
+            $ref: "#/components/schemas/CourseTaxonomyEntry"
     CreateDraftCourseRequest:
       type: object
       additionalProperties: false

@@ -118,7 +118,7 @@ Pasaron las 5 pruebas de `EditDraftCourseTest` con un adaptador en memoria. Cubr
 
 `ManageDraftCourse` permite que un formador activo asignado al borrador seleccione una categoría opcional y varias temáticas disponibles. Un administrador activo de la empresa puede asignar o retirar formadores y designar un único principal entre los formadores activos ya asignados. Si retira al principal, el borrador queda sin principal hasta una nueva designación. El puerto exige resolver el permiso y guardar cada cambio en una sola transacción.
 
-Pasaron cinco pruebas con un repositorio en memoria. Cubren la clasificación, el rechazo de referencias y actores sin permiso, las asignaciones sin duplicados, la sustitución y retirada del principal y el aislamiento entre empresas. Quedan pendientes la persistencia PostgreSQL, las políticas RLS, la verificación de concurrencia y las rutas HTTP.
+Pasaron cinco pruebas con un repositorio en memoria. Cubren la clasificación, el rechazo de referencias y actores sin permiso, las asignaciones sin duplicados, la sustitución y retirada del principal y el aislamiento entre empresas. La persistencia y las rutas se incorporan en la versión 1.11.
 
 
 ### Versión 1.7 · Publicar y archivar cursos
@@ -129,7 +129,7 @@ El caso de uso `ChangeCoursePublication` pasa de borrador a publicado con visibi
 
 `ListPublicCourses` proyecta únicamente metadatos de cursos públicos publicados de empresas activas. Filtra por empresa, categoría, temática y rango inclusivo de precio en unidades menores. Un rango requiere indicar la moneda. Aplica los filtros antes de paginar y usa un orden estable por identificador. El catálogo consulta el estado de cada curso al listar, por lo que un archivado desaparece en la siguiente consulta.
 
-Pasaron las 5 pruebas de `CoursePublicationAndCatalogTest` sin Docker ni Supabase. Cubren la publicación y archivado, el principal y los permisos, la exclusión de cursos no públicos y los filtros con paginación. Queda pendiente integrar ambos incrementos con PostgreSQL, RLS, Ktor y OpenAPI. Al conectar el catálogo a PostgreSQL, aplicar visibilidad, filtros y paginación en la consulta y comprobar que la proyección no expone campos internos.
+Pasaron las 5 pruebas de `CoursePublicationAndCatalogTest` sin Docker ni Supabase. Cubren la publicación y archivado, el principal y los permisos, la exclusión de cursos no públicos y los filtros con paginación. La persistencia y las rutas se incorporan en las versiones 1.12 y 1.13.
 
 
 ### Versión 1.9 · Persistencia de la edición del título
@@ -144,6 +144,30 @@ La prueba PostgreSQL de persistencia de cursos verifica el cambio guardado por e
 Ktor expone `PATCH /api/v1/companies/{companyId}/courses/{courseId}` con un título JSON. Usa el principal autenticado y el editor PostgreSQL de 1.9. Una edición autorizada devuelve `200 OK` con el borrador actualizado. El contrato está en [OpenAPI](openapi/nexora-saas-v1.yaml).
 
 Pasaron las 5 pruebas de `EditCourseRoutesTest` con un editor en memoria, sin Docker ni Supabase. Cubren la edición autorizada, el rechazo con `403` a un formador no asignado de la misma empresa sin cambios en el título, el aislamiento entre empresas, la validación con `400`, la autenticación con `401` y la persistencia sin configurar con `503`. Queda pendiente comprobar la ruta contra PostgreSQL y Supabase Auth locales.
+
+
+### Versión 1.11 · Clasificación y equipo docente en PostgreSQL
+
+V11 añade las referencias de categorías y temáticas, las relaciones de cada curso y la referencia al formador principal. La clave foránea garantiza que el principal está asignado al mismo curso. La taxonomía inicial es compartida y se consulta por la API. El formador asignado clasifica su borrador y la administración de la empresa gestiona las asignaciones y el principal. PostgreSQL resuelve la identidad y bloquea empresa, curso y membresías relevantes cuando aplica un cambio. El rol de ejecución no recibe permisos de escritura general sobre estas columnas ni tablas.
+
+### Versión 1.12 · Publicación y archivado en la API
+
+V11 guarda el estado, la visibilidad y el precio en unidades menores. El formador principal activo puede publicar un borrador como público, no listado o privado y archivar un curso publicado. El precio predeterminado es cero en EUR. Las operaciones y sus respuestas están en [OpenAPI](openapi/nexora-saas-v1.yaml).
+
+### Versión 1.13 · Catálogo público y cierre de la implementación de fase 3
+
+`GET /api/v1/catalog/courses` consulta una proyección PostgreSQL de cursos públicos publicados de empresas activas. Incluye la empresa, categoría, temáticas y el precio sin campos internos. PostgreSQL aplica filtros por empresa, categoría, temática y precio antes de paginar. El archivado retira el curso de la siguiente consulta. `GET /api/v1/catalog/taxonomy` lista los identificadores y nombres para clasificación y filtros.
+
+La suite básica verifica las reglas y las rutas HTTP con dobles de prueba. En una base PostgreSQL embebida desechable se aplicaron V1–V11 con roles no privilegiados y se verificaron edición, clasificación, asignación, publicación y archivado. El contrato OpenAPI se analizó y se comprobaron sus referencias. La integración con el entorno local de Supabase Auth y PostgreSQL está preparada y queda pendiente de ejecución.
+
+Tras preparar el entorno y cargar las credenciales locales según la guía del backend, ejecuta:
+
+```powershell
+.\gradlew.bat -p backend test
+.\gradlew.bat -p backend test --tests "*MultitenantRlsIntegrationTest.draft and trainer assignment*" --tests "*MultitenantRlsIntegrationTest.course publication*" "-Dnexora.test.localPostgres=true" "-Dnexora.test.localCourses=true"
+```
+
+En el informe de Gradle, confirma que ambas pruebas de integración figuran como ejecutadas y aprobadas. También queda pendiente probar concurrencia con conexiones PostgreSQL independientes en el entorno local.
 
 
 ## Fase 1 propuesta en cambios revisables

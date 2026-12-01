@@ -183,7 +183,7 @@ internal fun ApplicationCall.parseCanonicalUuidParam(
     )
 }
 
-private fun ApplicationCall.parsePageRequest(): PageRequest {
+internal fun ApplicationCall.parsePageRequest(): PageRequest {
     val violations = mutableListOf<ValidationViolation>()
 
     val limitRaw = request.queryParameters["limit"]?.trim()
