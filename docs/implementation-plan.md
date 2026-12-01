@@ -217,6 +217,42 @@ Las rutas y sus contratos están en [OpenAPI](openapi/nexora-saas-v1.yaml), con 
 - Confirmar o cambiar las decisiones comerciales de la tabla anterior.
 - La lectura del contenido protegido por inscripción (resto de T11) corresponde a la fase 5.
 
+## Fase 5 · Incrementos versionados
+
+La numeración `3.X` identifica los incrementos de esta fase. Cubre T14 (aprendizaje). T15 (medios y Storage) queda pendiente, como se explica al final.
+
+### Decisiones adoptadas por defecto
+
+| Decisión abierta | Opción adoptada |
+|---|---|
+| Versiones del temario | Cada publicación crea una revisión numerada e inmutable. Una corrección es una revisión nueva. Cada lección tiene un `activityKey` estable entre revisiones y un identificador propio en cada revisión. |
+| Revisión de cada alumno | Se fija la revisión vigente en el primer acceso al curso. Las correcciones posteriores no cambian su temario, su denominador ni su historial. No hay migración automática entre revisiones. |
+| Quién publica el temario | Cualquier formador activo asignado al curso, en borrador o publicado. Un curso archivado conserva su último temario. |
+| Tipos de lección | Texto, con un enlace externo `https` opcional, y ejercicio de opción múltiple corregido automáticamente. La corrección manual, los vídeos y los archivos propios quedan para más adelante. |
+| Intentos y nota | De 1 a 20 intentos por ejercicio. Nota en porcentaje entero, redondeada hacia abajo. Aprobar completa la lección y no se puede volver a intentar. Los intentos fallidos se conservan. |
+| Curso archivado | El alumnado sigue viendo el temario, su progreso y sus intentos, pero no puede registrar avances nuevos. |
+| Formadores como alumnos | Un formador necesita inscripción para registrar su propio progreso. |
+
+### Versión 3.1 · Casos de uso
+
+`LearningService` publica revisiones, abre el curso para el alumno, completa lecciones e intenta ejercicios. Valida los prerrequisitos al escribir, limita los intentos bajo bloqueo de la inscripción y calcula el progreso sobre la revisión fijada. El cliente nunca envía porcentajes ni notas. Pasaron 8 pruebas de `LearningServiceTest` con un almacén en memoria que deshace la transacción ante un error.
+
+### Versión 3.2 · Migración V14 y adaptador PostgreSQL
+
+`V14__syllabus_revisions_and_learning_progress.sql` crea `course_revisions`, `revision_modules`, `revision_lessons`, `enrollment_revisions`, `lesson_completions` y `exercise_attempts` con RLS denegada por defecto. Las revisiones solo admiten inserción. Las claves foráneas compuestas atan cada avance e intento a la inscripción, a su revisión fijada y a una lección de esa misma revisión. Los triggers exigen curso publicado, prerrequisito completado e intento aprobado para cerrar un ejercicio. También serializan los intentos, exigen números consecutivos dentro del máximo y recalculan la nota en la base de datos. `PostgresLearningRepository` devuelve la nota que guarda PostgreSQL.
+
+### Versión 3.3 · Rutas HTTP
+
+Las rutas están en [OpenAPI](openapi/nexora-saas-v1.yaml) con la etiqueta `Learning`. El alumnado nunca recibe la opción correcta. Pasaron las 4 pruebas de `LearningRoutesTest`.
+
+### Pendiente en la fase 5
+
+- Aplicar V14 y ejecutar los flujos contra PostgreSQL y Supabase Auth locales. En este entorno no había PostgreSQL ni Docker, así que el SQL no se ha ejecutado todavía.
+- Probar con conexiones reales dos intentos simultáneos sobre el mismo ejercicio.
+- T15, medios y Storage: subida de vídeos y archivos, cuarentena, enlaces temporales y cuotas. Depende de decisiones pendientes sobre proveedor, límites de tamaño y duración, y retención.
+- Consultas de progreso y notas para la administración de la empresa (fase 8) y equivalencias entre revisiones para trasladar alumnos.
+- Confirmar o cambiar las decisiones de la tabla anterior.
+
 
 ## Fase 1 propuesta en cambios revisables
 
