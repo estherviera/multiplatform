@@ -111,7 +111,7 @@ Pasaron las 4 pruebas de `CourseRoutesTest` sin Docker ni Supabase. Cubren `201`
 
 `EditDraftCourse` permite cambiar el título cuando el curso sigue en borrador, la empresa está activa y la persona tiene una membresía activa como formador y está asignada a ese curso. El puerto exige resolver el permiso y guardar el cambio en una sola transacción.
 
-Pasaron las 5 pruebas de `EditDraftCourseTest` con un adaptador en memoria. Cubren la edición autorizada, el rechazo a un formador no asignado de la misma empresa, los roles o estados sin permiso, el aislamiento entre empresas y el rechazo de un título vacío. Quedan pendientes el adaptador PostgreSQL, la política RLS de actualización y la ruta HTTP.
+Pasaron las 5 pruebas de `EditDraftCourseTest` con un adaptador en memoria. Cubren la edición autorizada, el rechazo a un formador no asignado de la misma empresa, los roles o estados sin permiso, el aislamiento entre empresas y el rechazo de un título vacío. La persistencia y la política RLS se implementan en la versión 1.9. La ruta HTTP queda pendiente.
 
 
 ### Versión 1.6 · Categorías, temáticas y formadores de un borrador
@@ -130,6 +130,13 @@ El caso de uso `ChangeCoursePublication` pasa de borrador a publicado con visibi
 `ListPublicCourses` proyecta únicamente metadatos de cursos públicos publicados de empresas activas. Filtra por empresa, categoría, temática y rango inclusivo de precio en unidades menores. Un rango requiere indicar la moneda. Aplica los filtros antes de paginar y usa un orden estable por identificador. El catálogo consulta el estado de cada curso al listar, por lo que un archivado desaparece en la siguiente consulta.
 
 Pasaron las 5 pruebas de `CoursePublicationAndCatalogTest` sin Docker ni Supabase. Cubren la publicación y archivado, el principal y los permisos, la exclusión de cursos no públicos y los filtros con paginación. Queda pendiente integrar ambos incrementos con PostgreSQL, RLS, Ktor y OpenAPI. Al conectar el catálogo a PostgreSQL, aplicar visibilidad, filtros y paginación en la consulta y comprobar que la proyección no expone campos internos.
+
+
+### Versión 1.9 · Persistencia de la edición del título
+
+La migración `V10__allow_assigned_trainers_to_edit_draft_titles.sql` permite actualizar únicamente la columna del título de un borrador, con RLS para formadores activos asignados. `PostgresDraftCourseEditor` bloquea el borrador durante la comprobación y escritura, y utiliza la identidad de la transacción existente.
+
+La prueba PostgreSQL de persistencia de cursos verifica el cambio guardado por el formador asignado, el rechazo a un segundo formador activo de la misma empresa y que RLS también rechaza su actualización directa. El grupo usa el comando documentado en la versión 1.3 y aplica V10 mediante Flyway. Quedan pendientes la ejecución local de esa integración y la ruta HTTP de edición.
 
 
 ## Fase 1 propuesta en cambios revisables

@@ -5,9 +5,11 @@ import com.nexora.backend.adapter.persistence.postgres.DatabaseConfig
 import com.nexora.backend.adapter.persistence.postgres.FlywayConfig
 import com.nexora.backend.adapter.persistence.postgres.FlywayMigrator
 import com.nexora.backend.adapter.persistence.postgres.JdbcTransactionManager
+import com.nexora.backend.adapter.persistence.postgres.PostgresDraftCourseEditor
 import com.nexora.backend.adapter.persistence.postgres.PostgresDraftCourseRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresRuntimePool
 import com.nexora.backend.application.courses.CreateDraftCourse
+import com.nexora.backend.application.courses.EditDraftCourse
 import com.nexora.backend.application.multitenant.ForbiddenOperationException
 import com.nexora.backend.domain.courses.Course
 import com.nexora.backend.domain.auth.AuthenticatedPrincipal
@@ -306,6 +308,44 @@ class MultitenantRlsIntegrationTest {
                         val repository = PostgresDraftCourseRepository(transactions)
                         assertTrue(repository.saveIfAuthorized(Course(saved, fixture.companyA, "Test draft"), trainer) { _, _, _ -> true })
                         assertEquals(1 to 1, courseRows(saved))
+
+                        val editor = EditDraftCourse(PostgresDraftCourseEditor(transactions))
+                        val updated = editor.execute(trainer, fixture.companyA, saved, "Updated draft")
+                        assertEquals("Updated draft", updated.title)
+
+                        val unassignedTrainer = fixture.memberA
+                        openMigratorConnection().use { conn ->
+                            conn.prepareStatement(
+                                "UPDATE nexora.company_memberships SET role = 'trainer' WHERE company_id = ? AND user_id = ?",
+                            ).use { statement ->
+                                statement.setObject(1, fixture.companyA)
+                                statement.setObject(2, unassignedTrainer.userId)
+                                assertEquals(1, statement.executeUpdate())
+                            }
+                        }
+                        val editDenied = assertFailsWith<ForbiddenOperationException> {
+                            editor.execute(unassignedTrainer, fixture.companyA, saved, "Denied edit")
+                        }
+                        assertEquals("course_edit_forbidden", editDenied.code)
+                        val updatedRows = transactions.inAuthenticatedTransaction(unassignedTrainer) { session ->
+                            session.connection.prepareStatement(
+                                "UPDATE nexora.courses SET title = 'Denied SQL edit' WHERE company_id = ? AND id = ?",
+                            ).use { statement ->
+                                statement.setObject(1, fixture.companyA)
+                                statement.setObject(2, saved)
+                                statement.executeUpdate()
+                            }
+                        }
+                        assertEquals(0, updatedRows)
+                        openMigratorConnection().use { conn ->
+                            conn.prepareStatement("SELECT title FROM nexora.courses WHERE id = ?").use { statement ->
+                                statement.setObject(1, saved)
+                                statement.executeQuery().use { rows ->
+                                    assertTrue(rows.next())
+                                    assertEquals("Updated draft", rows.getString("title"))
+                                }
+                            }
+                        }
 
                         assertFailsWith<ForbiddenOperationException> {
                             CreateDraftCourse(repository).execute(trainer, fixture.companyB, "Forbidden draft")
