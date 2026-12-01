@@ -81,6 +81,7 @@ tasks.register<JavaExec>("migrate") {
 }
 
 tasks.withType<Test> {
+    systemProperty("nexora.test.localCourses", System.getProperty("nexora.test.localCourses", "false"))
     systemProperty("nexora.test.localAuth", System.getProperty("nexora.test.localAuth", "false"))
     System.getProperty("nexora.test.localAuthUrl")?.let {
         systemProperty("nexora.test.localAuthUrl", it)

@@ -82,7 +82,7 @@ class PostgresInfrastructureIntegrationTest {
     )
 
     @Test
-    fun `Flyway migrates and validates schema nexora with app_migrator without creating business tables`() {
+    fun `Flyway migrates and validates schema nexora with app_migrator`() {
         requireEnabled()
         val flywayConfig = FlywayConfig(
             jdbcUrl = jdbcUrl,
@@ -106,7 +106,7 @@ class PostgresInfrastructureIntegrationTest {
         val validation = migrator.validate()
         assertTrue(validation.validationSuccessful, "Flyway validation must succeed")
 
-        // Verify effective migrator role attributes and absence of Phase 2 business tables
+        // Verify effective migrator role attributes
         val props = Properties().apply {
             setProperty("user", "app_migrator")
             setProperty("password", migratorPassword())
@@ -141,7 +141,7 @@ class PostgresInfrastructureIntegrationTest {
                     assertEquals(0, rs.getInt(9), "app_migrator must have no role memberships")
                 }
 
-                // Confirm Flyway history exists in nexora and no Phase 3+ tables exist
+                // Confirm Flyway history exists in nexora
                 stmt.executeQuery(
                     """
                     SELECT tablename
@@ -154,8 +154,6 @@ class PostgresInfrastructureIntegrationTest {
                         while (rs.next()) add(rs.getString(1))
                     }
                     assertTrue("flyway_schema_history" in tables)
-                    assertFalse("courses" in tables)
-                    assertFalse("enrollments" in tables)
                 }
             }
         }

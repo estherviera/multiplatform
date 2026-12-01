@@ -79,12 +79,33 @@ Rutas futuras orientativas desde la raíz. Cada fila corresponde a una entrega i
 | 8. Complementos | Datos y permisos F2–F7 | Informes, notificaciones, certificados, branding y auditoría | T19–T20. Informes de solo lectura por empresa/curso, eventos a destinatarios válidos, historial académico y marca segura en ambos clientes. |
 | 9. Verificación final | Entregas anteriores | Builds backend, Android y web, CI, OpenAPI y documentación | Repetir matriz completa con rol real y modo de conexión de despliegue, revisar dependencias y restauración. Archivar evidencia depurada de datos personales y registrar cualquier fallo antes de liberar. |
 
-## Fase 3 · Primer incremento de cursos
+## Fase 3 · Incrementos versionados
 
-El caso de uso `CreateDraftCourse` cubre el inicio de T09. Se adopta para este incremento la regla propuesta en el modelo de dominio. Un usuario con rol de formador y membresía activa puede crear un borrador en una empresa activa. El puerto de persistencia exige comprobar el permiso y guardar el curso junto con la asignación del formador en una operación atómica.
+La numeración `1.X` identifica los incrementos de esta fase. Cada versión corresponde a una entrega concreta del plan.
 
-`CreateDraftCourseTest` pasó las 4 pruebas con un repositorio en memoria, sin arrancar Docker ni Supabase. Se verificaron el alta con asignación automática, el rechazo entre empresas, el rechazo de roles o estados sin permiso y la validación de un título vacío. Quedan pendientes el adaptador PostgreSQL, su verificación con RLS y concurrencia, y la ruta HTTP con OpenAPI. La publicación, el catálogo y el cierre completo de T09–T10 corresponden a incrementos posteriores. La comprobación de integración de la fase 2 en este equipo sigue pendiente.
+### Versión 1.1 · Caso de uso de borradores
 
+`CreateDraftCourse` empieza la cobertura de T09. Un formador con membresía activa puede crear un borrador en una empresa activa. El puerto exige comprobar el permiso y guardar el borrador y su asignación en una sola operación. Pasaron 5 pruebas del caso de uso con repositorios de prueba. Cubren el alta con asignación, el rechazo entre empresas o por rol o estado, el título vacío y el fallo de persistencia.
+
+### Versión 1.2 · Migración V9 y RLS
+
+`V9__create_draft_courses.sql` define `courses` y `course_trainers`. Las claves compuestas garantizan que el curso, su creador y su formador correspondan a la misma empresa. La clave primaria de asignación evita duplicados. Las políticas RLS restringen la creación a formadores activos y la asignación al creador de su propio borrador. Queda pendiente aplicar la migración y verificar las políticas en PostgreSQL local.
+
+### Versión 1.3 · Adaptador PostgreSQL transaccional
+
+`PostgresDraftCourseRepository` usa el principal verificado y el gestor transaccional existente para consultar la membresía, aplicar la regla y guardar el curso y la asignación. La prueba de aceptación incluye el alta y el rechazo con el adaptador, y comprueba por SQL el aislamiento y el rollback. Queda pendiente ejecutarla con PostgreSQL y Supabase Auth locales y comprobar la concurrencia.
+
+Con el entorno local y sus credenciales preparados:
+
+```powershell
+.\gradlew.bat -p backend test --tests "*MultitenantRlsIntegrationTest.draft and trainer assignment*" "-Dnexora.test.localPostgres=true" "-Dnexora.test.localCourses=true"
+```
+
+### Versión 1.4 · Ruta HTTP de creación de borradores
+
+Ktor expone `POST /api/v1/companies/{companyId}/courses`. Recibe un título, usa el principal autenticado y devuelve `201 Created` con el identificador, la empresa, el título y el estado `draft`. El contrato está en [OpenAPI](openapi/nexora-saas-v1.yaml).
+
+Pasaron las 4 pruebas de `CourseRoutesTest` sin Docker ni Supabase. Cubren `201` al crear, `400` para datos inválidos, `401` sin credenciales, `403` fuera de la empresa autorizada y `503` sin persistencia configurada. La prueba HTTP con PostgreSQL queda pendiente, al igual que la integración de fase 2 en este equipo. La publicación y el catálogo forman parte de incrementos posteriores.
 
 ## Fase 1 propuesta en cambios revisables
 

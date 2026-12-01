@@ -5,7 +5,11 @@ import com.nexora.backend.adapter.persistence.postgres.DatabaseConfig
 import com.nexora.backend.adapter.persistence.postgres.FlywayConfig
 import com.nexora.backend.adapter.persistence.postgres.FlywayMigrator
 import com.nexora.backend.adapter.persistence.postgres.JdbcTransactionManager
+import com.nexora.backend.adapter.persistence.postgres.PostgresDraftCourseRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresRuntimePool
+import com.nexora.backend.application.courses.CreateDraftCourse
+import com.nexora.backend.application.multitenant.ForbiddenOperationException
+import com.nexora.backend.domain.courses.Course
 import com.nexora.backend.domain.auth.AuthenticatedPrincipal
 import java.net.URI
 import java.net.http.HttpClient
@@ -263,6 +267,121 @@ class MultitenantRlsIntegrationTest {
                 } catch (_: Throwable) {
                     runCatching { conn.rollback() }
                 }
+            }
+        }
+    }
+
+    @Test
+    fun `draft and trainer assignment persist together and reject cross-company writes`() {
+        Assume.assumeTrue(
+            "Enable -Dnexora.test.localCourses=true to run course persistence acceptance tests",
+            java.lang.Boolean.getBoolean("nexora.test.localCourses"),
+        )
+        requireEnabled()
+        runFlyway()
+        openMigratorConnection().use { conn ->
+            conn.createStatement().use { statement ->
+                statement.executeQuery(
+                    "SELECT to_regclass('nexora.courses'), to_regclass('nexora.course_trainers')",
+                ).use { result ->
+                    assertTrue(result.next())
+                    assertTrue(
+                        result.getString(1) != null && result.getString(2) != null,
+                        "Apply the course migration before running course persistence acceptance tests",
+                    )
+                }
+            }
+        }
+
+        withFixture { fixture ->
+            val saved = UUID.randomUUID()
+            val denied = UUID.randomUUID()
+            val rolledBack = UUID.randomUUID()
+            val courseIds = listOf(saved, denied, rolledBack)
+            try {
+                runtimePool().use { pool ->
+                    val transactions = JdbcTransactionManager(pool)
+                    runBlocking {
+                        val trainer = fixture.trainerA
+                        val repository = PostgresDraftCourseRepository(transactions)
+                        assertTrue(repository.saveIfAuthorized(Course(saved, fixture.companyA, "Test draft"), trainer) { _, _, _ -> true })
+                        assertEquals(1 to 1, courseRows(saved))
+
+                        assertFailsWith<ForbiddenOperationException> {
+                            CreateDraftCourse(repository).execute(trainer, fixture.companyB, "Forbidden draft")
+                        }
+
+                        val isolationError = assertFailsWith<PSQLException> {
+                            transactions.inAuthenticatedTransaction(trainer, readOnly = false) { session ->
+                                insertDraft(session.connection, denied, fixture.companyB, trainer.userId)
+                            }
+                        }
+                        assertEquals("42501", isolationError.sqlState)
+                        assertEquals(0 to 0, courseRows(denied))
+
+                        val duplicateError = assertFailsWith<PSQLException> {
+                            transactions.inAuthenticatedTransaction(trainer, readOnly = false) { session ->
+                                insertDraft(session.connection, rolledBack, fixture.companyA, trainer.userId)
+                                assignTrainer(session.connection, rolledBack, fixture.companyA, trainer.userId)
+                            }
+                        }
+                        assertEquals("23505", duplicateError.sqlState)
+                        assertEquals(0 to 0, courseRows(rolledBack))
+                    }
+                }
+            } finally {
+                openMigratorConnection().use { conn ->
+                    conn.prepareStatement("DELETE FROM nexora.course_trainers WHERE course_id = ?").use { statement ->
+                        for (id in courseIds) {
+                            statement.setObject(1, id)
+                            statement.executeUpdate()
+                        }
+                    }
+                    conn.prepareStatement("DELETE FROM nexora.courses WHERE id = ?").use { statement ->
+                        for (id in courseIds) {
+                            statement.setObject(1, id)
+                            statement.executeUpdate()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun insertDraft(conn: Connection, courseId: UUID, companyId: UUID, trainerId: UUID) {
+        conn.prepareStatement(
+            "INSERT INTO nexora.courses (id, company_id, title, status) VALUES (?, ?, 'Test draft', 'draft')",
+        ).use { statement ->
+            statement.setObject(1, courseId)
+            statement.setObject(2, companyId)
+            assertEquals(1, statement.executeUpdate())
+        }
+        assignTrainer(conn, courseId, companyId, trainerId)
+    }
+
+    private fun assignTrainer(conn: Connection, courseId: UUID, companyId: UUID, trainerId: UUID) {
+        conn.prepareStatement(
+            "INSERT INTO nexora.course_trainers (course_id, company_id, user_id) VALUES (?, ?, ?)",
+        ).use { statement ->
+            statement.setObject(1, courseId)
+            statement.setObject(2, companyId)
+            statement.setObject(3, trainerId)
+            assertEquals(1, statement.executeUpdate())
+        }
+    }
+
+    private fun courseRows(id: UUID): Pair<Int, Int> = openMigratorConnection().use { conn ->
+        conn.prepareStatement(
+            """
+            SELECT (SELECT count(*) FROM nexora.courses WHERE id = ?),
+                   (SELECT count(*) FROM nexora.course_trainers WHERE course_id = ?)
+            """.trimIndent(),
+        ).use { statement ->
+            statement.setObject(1, id)
+            statement.setObject(2, id)
+            statement.executeQuery().use { result ->
+                assertTrue(result.next())
+                result.getInt(1) to result.getInt(2)
             }
         }
     }

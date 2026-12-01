@@ -86,7 +86,7 @@ class MultitenantSchemaIntegrationTest {
 
         openMigratorConnection().use { conn ->
             conn.createStatement().use { stmt ->
-                // 1. Core multitenant tables exist in nexora (no Phase 3+ educational tables)
+                // 1. Core multitenant tables exist in nexora
                 stmt.executeQuery(
                     """
                     SELECT tablename
@@ -100,8 +100,6 @@ class MultitenantSchemaIntegrationTest {
                         setOf("companies", "company_memberships", "flyway_schema_history", "profiles").all { it in tables },
                         "Core multitenant tables must exist in schema nexora",
                     )
-                    assertFalse("courses" in tables)
-                    assertFalse("enrollments" in tables)
                 }
 
                 // 2. RLS enabled and owner = app_migrator on all 3 multitenant tables

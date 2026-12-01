@@ -152,17 +152,17 @@ fun Route.registerMultitenantRoutes(
     }
 }
 
-private fun ApplicationCall.requireVerifiedPrincipal(): AuthenticatedPrincipal =
+internal fun ApplicationCall.requireVerifiedPrincipal(): AuthenticatedPrincipal =
     principal<AuthenticatedPrincipal>(NEXORA_JWT_AUTH)
         ?: throw UnauthorizedApiException(code = "unauthorized", message = "Authentication required")
 
-private fun persistenceUnavailable(): ServiceUnavailableApiException =
+internal fun persistenceUnavailable(): ServiceUnavailableApiException =
     ServiceUnavailableApiException(
         code = "persistence_unavailable",
         message = "Database persistence is not configured",
     )
 
-private fun ApplicationCall.parseCanonicalUuidParam(name: String): UUID {
+internal fun ApplicationCall.parseCanonicalUuidParam(name: String): UUID {
     val raw = parameters[name]?.trim()
     val parsed = if (raw.isNullOrEmpty()) {
         null

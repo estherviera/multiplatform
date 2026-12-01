@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class CreateDraftCourseTest {
@@ -79,6 +80,26 @@ class CreateDraftCourseTest {
         assertTrue(repository.saved.isEmpty())
     }
 
+    @Test
+    fun `persistence failure is propagated and no successful draft is returned`() = runBlocking {
+        val storageError = IllegalStateException("Course persistence unavailable")
+        val repository = object : DraftCourseRepository {
+            override suspend fun saveIfAuthorized(
+                draft: Course,
+                principal: AuthenticatedPrincipal,
+                authorize: (CompanyStatus, CompanyRole, MembershipStatus) -> Boolean,
+            ): Boolean {
+                assertTrue(authorize(CompanyStatus.ACTIVE, CompanyRole.TRAINER, MembershipStatus.ACTIVE))
+                throw storageError
+            }
+        }
+
+        val error = assertFailsWith<IllegalStateException> {
+            CreateDraftCourse(repository).execute(actor, companyA, "Kotlin")
+        }
+        assertSame(storageError, error)
+    }
+
     private fun repository(
         role: CompanyRole = CompanyRole.TRAINER,
         membershipStatus: MembershipStatus = MembershipStatus.ACTIVE,
@@ -98,17 +119,17 @@ class CreateDraftCourseTest {
 
         override suspend fun saveIfAuthorized(
             draft: Course,
-            trainerId: UUID,
+            principal: AuthenticatedPrincipal,
             authorize: (CompanyStatus, CompanyRole, MembershipStatus) -> Boolean,
         ): Boolean {
             calls++
-            if (draft.companyId != companyId || trainerId != userId ||
+            if (draft.companyId != companyId || principal.userId != userId ||
                 !authorize(companyStatus, role, membershipStatus)
             ) {
                 return false
             }
 
-            saved += draft to trainerId
+            saved += draft to principal.userId
             return true
         }
     }

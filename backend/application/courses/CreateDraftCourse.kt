@@ -18,7 +18,7 @@ interface DraftCourseRepository {
      */
     suspend fun saveIfAuthorized(
         draft: Course,
-        trainerId: UUID,
+        principal: AuthenticatedPrincipal,
         authorize: (CompanyStatus, CompanyRole, MembershipStatus) -> Boolean,
     ): Boolean
 }
@@ -34,7 +34,7 @@ class CreateDraftCourse(private val repository: DraftCourseRepository) {
         }
 
         val draft = Course(UUID.randomUUID(), companyId, normalizedTitle)
-        val saved = repository.saveIfAuthorized(draft, principal.userId) { companyStatus, role, membershipStatus ->
+        val saved = repository.saveIfAuthorized(draft, principal) { companyStatus, role, membershipStatus ->
             companyStatus == CompanyStatus.ACTIVE &&
                 role == CompanyRole.TRAINER &&
                 membershipStatus == MembershipStatus.ACTIVE

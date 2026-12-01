@@ -14,6 +14,8 @@ servers:
   - url: http://127.0.0.1:8080
     description: Entorno local de desarrollo Ktor SaaS
 tags:
+  - name: Courses
+    description: Operaciones sobre cursos de una empresa.
   - name: Health
     description: Comprobaciones operativas de liveness y readiness
   - name: Identity
@@ -673,6 +675,47 @@ paths:
           $ref: '#/components/responses/UnsupportedMediaTypeError'
         '503':
           $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/companies/{companyId}/courses:
+    post:
+      tags:
+        - Courses
+      summary: Crea un curso en borrador y asigna como formador a quien lo crea
+      description: Requiere una empresa activa y una membresía activa con rol trainer en esa empresa.
+      operationId: createDraftCourse
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDraftCourseRequest'
+      responses:
+        '201':
+          description: Borrador creado con su asignación inicial
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DraftCourseResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '413':
+          $ref: '#/components/responses/PayloadTooLargeError'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaTypeError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
   /api/v1/platform/companies:
     post:
       tags:
@@ -1278,6 +1321,37 @@ components:
           $ref: '#/components/schemas/MembershipResponse'
         successorMembership:
           $ref: '#/components/schemas/MembershipResponse'
+    CreateDraftCourseRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          minLength: 1
+          description: Título con al menos un carácter distinto de espacio. Se recorta antes de guardar.
+    DraftCourseResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - companyId
+        - title
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        companyId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        status:
+          type: string
+          enum:
+            - draft
     PlatformCreateCompanyRequest:
       type: object
       additionalProperties: false
