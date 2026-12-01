@@ -8,7 +8,9 @@ import com.nexora.backend.adapter.persistence.postgres.PostgresPublicCourseCatal
 import com.nexora.backend.adapter.persistence.postgres.PostgresDraftCourseEditor
 import com.nexora.backend.adapter.persistence.postgres.PostgresDraftCourseRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresEnrollmentRepository
+import com.nexora.backend.adapter.persistence.postgres.PostgresLearningRepository
 import com.nexora.backend.application.enrollment.EnrollmentService
+import com.nexora.backend.application.learning.LearningService
 import com.nexora.backend.adapter.persistence.postgres.PostgresMembershipManagementRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresPlatformCompanyRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresPlatformPool
@@ -55,6 +57,7 @@ fun main() {
     var listPublicCourses: ListPublicCourses? = null
     var readCourseTaxonomy: (suspend () -> CourseTaxonomy)? = null
     var enrollmentService: EnrollmentService? = null
+    var learningService: LearningService? = null
     if (runtimePool != null) {
         val transactionManager = JdbcTransactionManager(runtimePool)
         val companyQueryRepo = PostgresCompanyQueryRepository()
@@ -67,6 +70,7 @@ fun main() {
         listPublicCourses = ListPublicCourses(catalogRepository)
         readCourseTaxonomy = catalogRepository::taxonomy
         enrollmentService = EnrollmentService(transactionManager, PostgresEnrollmentRepository())
+        learningService = LearningService(transactionManager, PostgresLearningRepository())
         readinessChecks["database"] = runtimePool.readinessCheck(transactionManager)
         profileService = ProfileService(transactionManager, PostgresProfileRepository())
         companyQueryService = CompanyQueryService(transactionManager, companyQueryRepo)
@@ -111,6 +115,7 @@ fun main() {
             listPublicCourses = listPublicCourses,
             readCourseTaxonomy = readCourseTaxonomy,
             enrollmentService = enrollmentService,
+            learningService = learningService,
             platformCompanyService = platformCompanyService,
         )
     }

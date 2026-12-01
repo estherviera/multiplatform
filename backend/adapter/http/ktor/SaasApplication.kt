@@ -21,6 +21,7 @@ import com.nexora.backend.application.courses.ManageDraftCourse
 import com.nexora.backend.application.courses.CreateDraftCourse
 import com.nexora.backend.application.courses.EditDraftCourse
 import com.nexora.backend.application.enrollment.EnrollmentService
+import com.nexora.backend.application.learning.LearningService
 import com.nexora.backend.application.health.HealthService
 import com.nexora.backend.application.multitenant.CompanyQueryService
 import com.nexora.backend.application.multitenant.MembershipManagementService
@@ -69,6 +70,7 @@ fun Application.nexoraSaasModule(
     listPublicCourses: ListPublicCourses? = null,
     readCourseTaxonomy: (suspend () -> CourseTaxonomy)? = null,
     enrollmentService: EnrollmentService? = null,
+    learningService: LearningService? = null,
     additionalRoutes: Route.() -> Unit = {},
 ) {
     install(CallId) {
@@ -126,6 +128,7 @@ fun Application.nexoraSaasModule(
         registerCourseRoutes(createDraftCourse, editDraftCourse)
         registerCoursePublicationRoutes(manageDraftCourse, changeCoursePublication, listPublicCourses, readCourseTaxonomy)
         registerEnrollmentRoutes(enrollmentService)
+        registerLearningRoutes(learningService)
         registerPlatformCompanyRoutes(globalAdminAuthorizer, platformCompanyService, platformRateLimiter, clientIpResolver)
         additionalRoutes()
     }

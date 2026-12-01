@@ -32,6 +32,8 @@ tags:
     description: Operaciones de plataforma restringidas al administrador global verificado con MFA reciente y ejecutor SQL dedicado
   - name: Enrollments
     description: Fase 4. Matrícula gratuita, compra simulada e invitaciones a cursos.
+  - name: Learning
+    description: Fase 5. Temarios versionados, progreso individual e intentos calificados por el servidor.
 paths:
   /health/live:
     get:
@@ -1353,6 +1355,143 @@ paths:
           $ref: "#/components/responses/NotFoundError"
         "503":
           $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/companies/{companyId}/courses/{courseId}/revisions:
+    post:
+      tags:
+        - Learning
+      summary: Publica una revisión inmutable del temario (formador activo asignado). Corregir crea otra revisión
+      operationId: publishSyllabusRevision
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyIdPath"
+        - $ref: "#/components/parameters/CourseIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyllabusRequest"
+      responses:
+        "201":
+          description: Revisión publicada, con respuestas correctas para la autoría
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyllabusRevision"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/courses/{courseId}/learning:
+    get:
+      tags:
+        - Learning
+      summary: Abre el curso para su alumno inscrito. Fija la revisión vigente en el primer acceso
+      operationId: openCourseLearning
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseIdPath"
+      responses:
+        "200":
+          description: Revisión fijada sin respuestas correctas, progreso calculado e intentos propios
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearnerView"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/courses/{courseId}/lessons/{lessonId}/complete:
+    post:
+      tags:
+        - Learning
+      summary: Completa una lección de texto de la revisión fijada (idempotente, respeta prerrequisitos)
+      operationId: completeLesson
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseIdPath"
+        - $ref: "#/components/parameters/LessonIdPath"
+      responses:
+        "200":
+          description: Progreso calculado por el servidor
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LearningProgress"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/courses/{courseId}/lessons/{lessonId}/attempts:
+    post:
+      tags:
+        - Learning
+      summary: Envía un intento de ejercicio. El servidor califica, limita los intentos y completa la lección si se aprueba
+      operationId: submitExerciseAttempt
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseIdPath"
+        - $ref: "#/components/parameters/LessonIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AttemptRequest"
+      responses:
+        "201":
+          description: Intento registrado y progreso
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttemptResult"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
 components:
   securitySchemes:
     BearerAuth:
@@ -1368,6 +1507,13 @@ components:
   parameters:
     TrainerIdPath:
       name: trainerId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    LessonIdPath:
+      name: lessonId
       in: path
       required: true
       schema:
@@ -2318,3 +2464,154 @@ components:
             code:
               type: string
               description: Código en claro. Solo se muestra en esta respuesta; el servidor guarda su digest.
+    QuestionRequest:
+      type: object
+      additionalProperties: false
+      required: [prompt, options, correctOption]
+      properties:
+        prompt: {type: string, minLength: 1, maxLength: 1000}
+        options:
+          type: array
+          minItems: 2
+          maxItems: 8
+          items: {type: string, minLength: 1, maxLength: 300}
+        correctOption: {type: integer, minimum: 0}
+    ExerciseRequest:
+      type: object
+      additionalProperties: false
+      required: [maxAttempts, passingScorePercent, questions]
+      properties:
+        maxAttempts: {type: integer, minimum: 1, maximum: 20}
+        passingScorePercent: {type: integer, minimum: 0, maximum: 100}
+        questions:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/QuestionRequest'
+    LessonRequest:
+      type: object
+      additionalProperties: false
+      required: [activityKey, title, kind]
+      properties:
+        activityKey:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{0,63}$'
+          description: Identificador estable de la actividad entre revisiones. Único en el temario.
+        title: {type: string, minLength: 1, maxLength: 200}
+        kind:
+          type: string
+          enum: [text, exercise]
+        body: {type: string, maxLength: 50000}
+        resourceUrl: {type: string, format: uri, pattern: '^https://', maxLength: 2048}
+        prerequisiteKey:
+          type: string
+          description: activityKey de una lección anterior del mismo temario.
+        exercise:
+          $ref: '#/components/schemas/ExerciseRequest'
+    SyllabusRequest:
+      type: object
+      additionalProperties: false
+      required: [modules]
+      description: Temario completo (máximo 50 módulos, 500 lecciones y 1 MiB).
+      properties:
+        modules:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [title, lessons]
+            properties:
+              title: {type: string, minLength: 1, maxLength: 200}
+              lessons:
+                type: array
+                minItems: 1
+                items:
+                  $ref: '#/components/schemas/LessonRequest'
+    SyllabusRevision:
+      type: object
+      required: [id, courseId, number, publishedAt, modules]
+      description: Para el alumnado, las preguntas no incluyen correctOption.
+      properties:
+        id: {type: string, format: uuid}
+        courseId: {type: string, format: uuid}
+        number: {type: integer, minimum: 1}
+        publishedAt: {type: string, format: date-time}
+        modules:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: string, format: uuid}
+              title: {type: string}
+              lessons:
+                type: array
+                items:
+                  allOf:
+                    - $ref: '#/components/schemas/LessonRequest'
+                    - type: object
+                      required: [id]
+                      properties:
+                        id: {type: string, format: uuid}
+    LearningProgress:
+      type: object
+      additionalProperties: false
+      required: [revisionId, revisionNumber, completedLessonIds, completedLessons, totalLessons, percent]
+      properties:
+        revisionId: {type: string, format: uuid}
+        revisionNumber: {type: integer}
+        completedLessonIds:
+          type: array
+          items: {type: string, format: uuid}
+        completedLessons: {type: integer}
+        totalLessons: {type: integer}
+        percent: {type: integer, minimum: 0, maximum: 100}
+    ExerciseAttempt:
+      type: object
+      additionalProperties: false
+      required: [lessonId, number, answers, scorePercent, passed, submittedAt]
+      properties:
+        lessonId: {type: string, format: uuid}
+        number: {type: integer, minimum: 1}
+        answers:
+          type: array
+          items: {type: integer, minimum: 0}
+        scorePercent: {type: integer, minimum: 0, maximum: 100}
+        passed: {type: boolean}
+        submittedAt: {type: string, format: date-time}
+    AttemptRequest:
+      type: object
+      additionalProperties: false
+      required: [answers]
+      properties:
+        answers:
+          type: array
+          description: Índice de la opción elegida para cada pregunta, en orden.
+          items: {type: integer, minimum: 0}
+    AttemptResult:
+      type: object
+      additionalProperties: false
+      required: [attempt, progress]
+      properties:
+        attempt:
+          $ref: '#/components/schemas/ExerciseAttempt'
+        progress:
+          $ref: '#/components/schemas/LearningProgress'
+    LearnerView:
+      type: object
+      additionalProperties: false
+      required: [revision, progress, attempts, canProgress]
+      properties:
+        revision:
+          $ref: '#/components/schemas/SyllabusRevision'
+        progress:
+          $ref: '#/components/schemas/LearningProgress'
+        attempts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExerciseAttempt'
+        canProgress:
+          type: boolean
+          description: false si el curso está archivado o la empresa inactiva. El historial sigue visible.
