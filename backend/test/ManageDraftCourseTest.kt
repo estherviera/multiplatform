@@ -9,6 +9,7 @@ import com.nexora.backend.application.multitenant.DomainValidationException
 import com.nexora.backend.application.multitenant.ForbiddenOperationException
 import com.nexora.backend.domain.auth.AuthenticatedPrincipal
 import com.nexora.backend.domain.courses.Course
+import com.nexora.backend.domain.courses.CourseStatus
 import com.nexora.backend.domain.courses.DraftCourseDetails
 import com.nexora.backend.domain.multitenant.CompanyRole
 import com.nexora.backend.domain.multitenant.CompanyStatus
@@ -112,11 +113,40 @@ class ManageDraftCourseTest {
         return ManageDraftCourse(repository).execute(principal, companyId, draft.course.id, change)
     }
 
+    @Test
+    fun `company admin replaces the primary trainer of a published course but cannot reclassify it`(): Unit = runBlocking {
+        val published = draft.copy(
+            course = draft.course.copy(status = CourseStatus.PUBLISHED),
+            primaryTrainerId = assigned,
+        )
+        val admin = InMemoryRepository(CompanyRole.COMPANY_ADMIN, initial = published)
+        manage(admin, DraftCourseChange.AssignTrainer(candidate))
+        val replaced = manage(admin, DraftCourseChange.SetPrimaryTrainer(candidate))
+        assertEquals(candidate, replaced.primaryTrainerId)
+        assertEquals(CourseStatus.PUBLISHED, replaced.course.status)
+
+        assertFailsWith<ForbiddenOperationException> {
+            manage(admin, DraftCourseChange.RemoveTrainer(assigned))
+        }
+        val trainer = InMemoryRepository(CompanyRole.TRAINER, initial = published)
+        assertFailsWith<ForbiddenOperationException> {
+            manage(trainer, DraftCourseChange.Classify(category, setOf(topic)), assigned)
+        }
+        val archived = InMemoryRepository(
+            CompanyRole.COMPANY_ADMIN,
+            initial = published.copy(course = published.course.copy(status = CourseStatus.ARCHIVED)),
+        )
+        assertFailsWith<ForbiddenOperationException> {
+            manage(archived, DraftCourseChange.SetPrimaryTrainer(assigned))
+        }
+    }
+
     private inner class InMemoryRepository(
         private val role: CompanyRole,
         private val activeTrainers: Set<UUID> = setOf(assigned, candidate),
+        initial: DraftCourseDetails = draft,
     ) : DraftCourseManagementRepository {
-        var saved = draft
+        var saved = initial
             private set
 
         override suspend fun updateDraft(

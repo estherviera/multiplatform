@@ -169,6 +169,12 @@ Tras preparar el entorno y cargar las credenciales locales según la guía del b
 
 En el informe de Gradle, confirma que ambas pruebas de integración figuran como ejecutadas y aprobadas. También queda pendiente probar concurrencia con conexiones PostgreSQL independientes en el entorno local.
 
+### Versión 1.14 · Corrección: sustitución del principal en cursos publicados
+
+En la revisión de la fase 3 se detectó un bloqueo. Solo el formador principal puede archivar, y la sustitución del principal estaba limitada a borradores. Si el principal de un curso publicado perdía su membresía activa, nadie podía archivar el curso ni designar otro principal.
+
+`V12__allow_primary_trainer_replacement_on_published_courses.sql` y `ManageDraftCourse` permiten ahora que la administración de la empresa asigne formadores y sustituya al principal también en cursos publicados. Clasificar y retirar formadores siguen limitados a borradores, y un curso archivado no admite cambios. La prueba `ManageDraftCourseTest` cubre la sustitución en un curso publicado y los rechazos. La verificación de V12 contra PostgreSQL local queda pendiente junto con el resto de la integración de la fase 3.
+
 
 ## Fase 1 propuesta en cambios revisables
 

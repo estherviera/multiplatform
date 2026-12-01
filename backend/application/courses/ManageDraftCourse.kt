@@ -49,8 +49,16 @@ class ManageDraftCourse(private val repository: DraftCourseManagementRepository)
         change: DraftCourseChange,
     ): DraftCourseDetails = repository.updateDraft(principal, companyId, courseId, change) { context ->
         val (draft, access) = context
+        // Classification and removals stay draft-only. Assigning trainers and replacing the primary
+        // trainer are also allowed on published courses, so a company admin can recover a course whose
+        // primary trainer left; otherwise nobody could archive it.
+        val allowedStatuses = when (change) {
+            is DraftCourseChange.AssignTrainer, is DraftCourseChange.SetPrimaryTrainer ->
+                setOf(CourseStatus.DRAFT, CourseStatus.PUBLISHED)
+            else -> setOf(CourseStatus.DRAFT)
+        }
         if (draft.course.id != courseId || draft.course.companyId != companyId ||
-            draft.course.status != CourseStatus.DRAFT || access.companyStatus != CompanyStatus.ACTIVE ||
+            draft.course.status !in allowedStatuses || access.companyStatus != CompanyStatus.ACTIVE ||
             access.membershipStatus != MembershipStatus.ACTIVE
         ) return@updateDraft null
 
