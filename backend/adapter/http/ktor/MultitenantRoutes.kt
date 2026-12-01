@@ -162,7 +162,11 @@ internal fun persistenceUnavailable(): ServiceUnavailableApiException =
         message = "Database persistence is not configured",
     )
 
-internal fun ApplicationCall.parseCanonicalUuidParam(name: String): UUID {
+internal fun ApplicationCall.parseCanonicalUuidParam(
+    name: String,
+    errorCode: String = "invalid_company_id",
+    errorMessage: String = "Invalid company identifier",
+): UUID {
     val raw = parameters[name]?.trim()
     val parsed = if (raw.isNullOrEmpty()) {
         null
@@ -174,8 +178,8 @@ internal fun ApplicationCall.parseCanonicalUuidParam(name: String): UUID {
         }
     }
     return parsed ?: throw BadRequestApiException(
-        code = "invalid_company_id",
-        message = "Invalid company identifier",
+        code = errorCode,
+        message = errorMessage,
     )
 }
 

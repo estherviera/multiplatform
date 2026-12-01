@@ -3,6 +3,7 @@ package com.nexora.backend.bootstrap
 import com.nexora.backend.adapter.http.ktor.nexoraSaasModule
 import com.nexora.backend.adapter.persistence.postgres.JdbcTransactionManager
 import com.nexora.backend.adapter.persistence.postgres.PostgresCompanyQueryRepository
+import com.nexora.backend.adapter.persistence.postgres.PostgresDraftCourseEditor
 import com.nexora.backend.adapter.persistence.postgres.PostgresDraftCourseRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresMembershipManagementRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresPlatformCompanyRepository
@@ -10,6 +11,7 @@ import com.nexora.backend.adapter.persistence.postgres.PostgresPlatformPool
 import com.nexora.backend.adapter.persistence.postgres.PostgresProfileRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresRuntimePool
 import com.nexora.backend.application.courses.CreateDraftCourse
+import com.nexora.backend.application.courses.EditDraftCourse
 import com.nexora.backend.application.health.HealthService
 import com.nexora.backend.application.health.ReadinessCheck
 import com.nexora.backend.application.multitenant.CompanyQueryService
@@ -39,10 +41,12 @@ fun main() {
     var companyQueryService: CompanyQueryService? = null
     var membershipManagementService: MembershipManagementService? = null
     var createDraftCourse: CreateDraftCourse? = null
+    var editDraftCourse: EditDraftCourse? = null
     if (runtimePool != null) {
         val transactionManager = JdbcTransactionManager(runtimePool)
         val companyQueryRepo = PostgresCompanyQueryRepository()
         createDraftCourse = CreateDraftCourse(PostgresDraftCourseRepository(transactionManager))
+        editDraftCourse = EditDraftCourse(PostgresDraftCourseEditor(transactionManager))
         readinessChecks["database"] = runtimePool.readinessCheck(transactionManager)
         profileService = ProfileService(transactionManager, PostgresProfileRepository())
         companyQueryService = CompanyQueryService(transactionManager, companyQueryRepo)
@@ -81,6 +85,7 @@ fun main() {
             companyQueryService = companyQueryService,
             membershipManagementService = membershipManagementService,
             createDraftCourse = createDraftCourse,
+            editDraftCourse = editDraftCourse,
             platformCompanyService = platformCompanyService,
         )
     }

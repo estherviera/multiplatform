@@ -111,7 +111,7 @@ Pasaron las 4 pruebas de `CourseRoutesTest` sin Docker ni Supabase. Cubren `201`
 
 `EditDraftCourse` permite cambiar el título cuando el curso sigue en borrador, la empresa está activa y la persona tiene una membresía activa como formador y está asignada a ese curso. El puerto exige resolver el permiso y guardar el cambio en una sola transacción.
 
-Pasaron las 5 pruebas de `EditDraftCourseTest` con un adaptador en memoria. Cubren la edición autorizada, el rechazo a un formador no asignado de la misma empresa, los roles o estados sin permiso, el aislamiento entre empresas y el rechazo de un título vacío. La persistencia y la política RLS se implementan en la versión 1.9. La ruta HTTP queda pendiente.
+Pasaron las 5 pruebas de `EditDraftCourseTest` con un adaptador en memoria. Cubren la edición autorizada, el rechazo a un formador no asignado de la misma empresa, los roles o estados sin permiso, el aislamiento entre empresas y el rechazo de un título vacío. La persistencia y la política RLS se implementan en la versión 1.9. La ruta HTTP se incorpora en la versión 1.10.
 
 
 ### Versión 1.6 · Categorías, temáticas y formadores de un borrador
@@ -136,7 +136,14 @@ Pasaron las 5 pruebas de `CoursePublicationAndCatalogTest` sin Docker ni Supabas
 
 La migración `V10__allow_assigned_trainers_to_edit_draft_titles.sql` permite actualizar únicamente la columna del título de un borrador, con RLS para formadores activos asignados. `PostgresDraftCourseEditor` bloquea el borrador durante la comprobación y escritura, y utiliza la identidad de la transacción existente.
 
-La prueba PostgreSQL de persistencia de cursos verifica el cambio guardado por el formador asignado, el rechazo a un segundo formador activo de la misma empresa y que RLS también rechaza su actualización directa. El grupo usa el comando documentado en la versión 1.3 y aplica V10 mediante Flyway. Quedan pendientes la ejecución local de esa integración y la ruta HTTP de edición.
+La prueba PostgreSQL de persistencia de cursos verifica el cambio guardado por el formador asignado, el rechazo a un segundo formador activo de la misma empresa y que RLS también rechaza su actualización directa. El grupo usa el comando documentado en la versión 1.3 y aplica V10 mediante Flyway. Queda pendiente ejecutar esa integración local. La ruta HTTP se incorpora en la versión 1.10.
+
+
+### Versión 1.10 · Ruta HTTP de edición de borradores
+
+Ktor expone `PATCH /api/v1/companies/{companyId}/courses/{courseId}` con un título JSON. Usa el principal autenticado y el editor PostgreSQL de 1.9. Una edición autorizada devuelve `200 OK` con el borrador actualizado. El contrato está en [OpenAPI](openapi/nexora-saas-v1.yaml).
+
+Pasaron las 5 pruebas de `EditCourseRoutesTest` con un editor en memoria, sin Docker ni Supabase. Cubren la edición autorizada, el rechazo con `403` a un formador no asignado de la misma empresa sin cambios en el título, el aislamiento entre empresas, la validación con `400`, la autenticación con `401` y la persistencia sin configurar con `503`. Queda pendiente comprobar la ruta contra PostgreSQL y Supabase Auth locales.
 
 
 ## Fase 1 propuesta en cambios revisables

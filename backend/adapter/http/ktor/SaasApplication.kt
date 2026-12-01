@@ -15,6 +15,7 @@ import com.nexora.backend.application.auth.GlobalAdminAuthorizer
 import com.nexora.backend.application.auth.GlobalAdminPolicyConfig
 import com.nexora.backend.application.auth.TokenVerificationResult
 import com.nexora.backend.application.courses.CreateDraftCourse
+import com.nexora.backend.application.courses.EditDraftCourse
 import com.nexora.backend.application.health.HealthService
 import com.nexora.backend.application.multitenant.CompanyQueryService
 import com.nexora.backend.application.multitenant.MembershipManagementService
@@ -57,6 +58,7 @@ fun Application.nexoraSaasModule(
     ),
     clientIpResolver: ClientIpResolver = ClientIpResolver(config.trustedProxies),
     createDraftCourse: CreateDraftCourse? = null,
+    editDraftCourse: EditDraftCourse? = null,
     additionalRoutes: Route.() -> Unit = {},
 ) {
     install(CallId) {
@@ -111,7 +113,7 @@ fun Application.nexoraSaasModule(
         registerIdentityRoutes()
         registerMultitenantRoutes(profileService, companyQueryService)
         registerMembershipManagementRoutes(membershipManagementService)
-        registerCourseRoutes(createDraftCourse)
+        registerCourseRoutes(createDraftCourse, editDraftCourse)
         registerPlatformCompanyRoutes(globalAdminAuthorizer, platformCompanyService, platformRateLimiter, clientIpResolver)
         additionalRoutes()
     }

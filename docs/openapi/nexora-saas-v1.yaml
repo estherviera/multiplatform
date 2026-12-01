@@ -716,6 +716,48 @@ paths:
           $ref: '#/components/responses/UnsupportedMediaTypeError'
         '503':
           $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/companies/{companyId}/courses/{courseId}:
+    patch:
+      tags:
+        - Courses
+      summary: Cambia el título de un curso en borrador
+      description: Requiere un formador activo asignado al borrador en una empresa activa.
+      operationId: editDraftCourseTitle
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - $ref: '#/components/parameters/CourseIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDraftCourseRequest'
+      responses:
+        '200':
+          description: Borrador con el título actualizado
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DraftCourseResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '413':
+          $ref: '#/components/responses/PayloadTooLargeError'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaTypeError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
   /api/v1/platform/companies:
     post:
       tags:
@@ -790,6 +832,14 @@ components:
       name: X-Nexora-Readiness-Token
       description: Token operativo para proteger /health/ready en entornos restringidos.
   parameters:
+    CourseIdPath:
+      name: courseId
+      in: path
+      required: true
+      description: UUID canónico del curso.
+      schema:
+        type: string
+        format: uuid
     CompanyIdPath:
       name: companyId
       in: path
