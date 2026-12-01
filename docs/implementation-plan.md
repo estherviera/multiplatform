@@ -175,6 +175,48 @@ En la revisión de la fase 3 se detectó un bloqueo. Solo el formador principal 
 
 `V12__allow_primary_trainer_replacement_on_published_courses.sql` y `ManageDraftCourse` permiten ahora que la administración de la empresa asigne formadores y sustituya al principal también en cursos publicados. Clasificar y retirar formadores siguen limitados a borradores, y un curso archivado no admite cambios. La prueba `ManageDraftCourseTest` cubre la sustitución en un curso publicado y los rechazos. La verificación de V12 contra PostgreSQL local queda pendiente junto con el resto de la integración de la fase 3.
 
+## Fase 4 · Incrementos versionados
+
+La numeración `2.X` identifica los incrementos de esta fase.
+
+### Decisiones comerciales adoptadas por defecto
+
+La fase dependía de decisiones comerciales abiertas. Para avanzar se adoptan estas opciones, que conviene confirmar o cambiar antes de un despliegue real:
+
+| Decisión abierta | Opción adoptada |
+|---|---|
+| Moneda | La del curso, fijada al publicar (EUR por defecto). Sin conversión. |
+| Precio mostrado frente a precio cobrado | La orden guarda una instantánea del precio y la moneda del curso al crearse y no cambia después. Hoy el precio no puede modificarse tras publicar, así que no hay que pedir una nueva aceptación. |
+| Descuentos | Ninguno. Solo hay precio completo o invitación gratuita (100 %). |
+| Emisores de invitaciones | Solo la administración activa de la empresa del curso, sobre cursos publicados. |
+| Cupo de una invitación de pago | Validación al canjear y de nuevo al confirmar. La plaza se consume solo al completar el pago, bajo bloqueo. Sin reserva temporal. |
+| Duración y cupo por defecto | 14 días y un uso. Máximo 365 días y 10 000 usos. Una invitación con destinatario tiene un único uso. |
+| Reinscripción | Una inscripción activa por curso y usuario, y como máximo una orden completada por comprador y curso. Las bajas se definirán más adelante. |
+| Simulador de pago | Aprueba siempre por defecto. Es un puerto (`PaymentSimulator`) sustituible en pruebas o en una pasarela futura. |
+
+### Versión 2.1 · Casos de uso
+
+`EnrollmentService` ejecuta cada flujo en una transacción autenticada y serializa por comprador y curso. Un curso público gratuito se matricula sin orden. Una compra simulada se crea en estado pendiente con el precio del servidor y se repite por `Idempotency-Key`. Una clave reutilizada con otro cuerpo devuelve un conflicto. Una segunda clave sobre el mismo curso recupera la orden pendiente en lugar de abrir otro cobro. Solo la confirmación por el simulador concede la inscripción, y los estados terminales no se reabren. Las invitaciones devuelven el código una sola vez y guardan su digest. Las gratuitas matriculan al canjear. Las de pago abren una orden y consumen su plaza al completarse.
+
+Pasaron 16 pruebas de `EnrollmentServiceTest` con un almacén en memoria que deshace la transacción ante un error. Cubren las reglas de T11, T12 y T13.
+
+### Versión 2.2 · Migración V13 y adaptador PostgreSQL
+
+`V13__enrollments_simulated_orders_and_course_invitations.sql` crea `course_invitations`, `course_invitation_redemptions`, `simulated_orders` y `enrollments` con RLS denegada por defecto. Una inscripción solo se crea con `grant_enrollment`, que exige la prueba de su origen para la identidad actual. Un trigger valida que el precio de una orden coincide con el del curso y que una orden solo pasa una vez de pendiente a un estado terminal. Los índices únicos parciales garantizan una inscripción activa por curso y usuario, y como máximo una orden pendiente y una completada por comprador y curso. `lock_course_offer` bloquea empresa y curso en el mismo orden que `lock_course_change`.
+
+`PostgresEnrollmentRepository` traduce las violaciones de invariantes a errores estables (`profile_required`, `concurrent_change`, `offer_changed`, `enrollment_forbidden`). Un usuario necesita perfil antes de matricularse o comprar.
+
+### Versión 2.3 · Rutas HTTP
+
+Las rutas y sus contratos están en [OpenAPI](openapi/nexora-saas-v1.yaml), con la etiqueta `Enrollments`. El código de invitación viaja en el cuerpo y nunca en la URL, para que no aparezca en los logs. Pasaron las 5 pruebas de `EnrollmentRoutesTest`.
+
+### Pendiente en la fase 4
+
+- Aplicar V13 y ejecutar los flujos contra PostgreSQL y Supabase Auth locales. En este entorno no había PostgreSQL ni Docker, así que el SQL no se ha ejecutado todavía.
+- Pruebas de concurrencia reales con conexiones independientes: dos usuarios por la última plaza, confirmación y cancelación simultáneas, y claves distintas en paralelo.
+- Confirmar o cambiar las decisiones comerciales de la tabla anterior.
+- La lectura del contenido protegido por inscripción (resto de T11) corresponde a la fase 5.
+
 
 ## Fase 1 propuesta en cambios revisables
 
