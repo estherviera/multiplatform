@@ -107,6 +107,13 @@ Ktor expone `POST /api/v1/companies/{companyId}/courses`. Recibe un título, usa
 
 Pasaron las 4 pruebas de `CourseRoutesTest` sin Docker ni Supabase. Cubren `201` al crear, `400` para datos inválidos, `401` sin credenciales, `403` fuera de la empresa autorizada y `503` sin persistencia configurada. La prueba HTTP con PostgreSQL queda pendiente, al igual que la integración de fase 2 en este equipo. La publicación y el catálogo forman parte de incrementos posteriores.
 
+### Versión 1.5 · Edición del título de un borrador
+
+`EditDraftCourse` permite cambiar el título cuando el curso sigue en borrador, la empresa está activa y la persona tiene una membresía activa como formador y está asignada a ese curso. El puerto exige resolver el permiso y guardar el cambio en una sola transacción.
+
+Pasaron las 5 pruebas de `EditDraftCourseTest` con un adaptador en memoria. Cubren la edición autorizada, el rechazo a un formador no asignado de la misma empresa, los roles o estados sin permiso, el aislamiento entre empresas y el rechazo de un título vacío. Quedan pendientes el adaptador PostgreSQL, la política RLS de actualización y la ruta HTTP.
+
+
 ## Fase 1 propuesta en cambios revisables
 
 1. **Entorno reproducible.** Confirmar proyecto Auth de desarrollo, emisor, audiencia, tipo de clave y JWKS por canal fiable. Registrar versión PostgreSQL objetivo, red IPv4/IPv6 y modo de conexión, cuota de conexiones y coste aceptado. Preferir desarrollo local gratuito y entorno desechable compatible con Supabase. Verificar Kotlin/Ktor/JDK con una compilación aislada antes de elegir versiones.
