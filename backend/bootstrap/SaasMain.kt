@@ -7,6 +7,8 @@ import com.nexora.backend.adapter.persistence.postgres.PostgresCourseManagementR
 import com.nexora.backend.adapter.persistence.postgres.PostgresPublicCourseCatalog
 import com.nexora.backend.adapter.persistence.postgres.PostgresDraftCourseEditor
 import com.nexora.backend.adapter.persistence.postgres.PostgresDraftCourseRepository
+import com.nexora.backend.adapter.persistence.postgres.PostgresEnrollmentRepository
+import com.nexora.backend.application.enrollment.EnrollmentService
 import com.nexora.backend.adapter.persistence.postgres.PostgresMembershipManagementRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresPlatformCompanyRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresPlatformPool
@@ -52,6 +54,7 @@ fun main() {
     var changeCoursePublication: ChangeCoursePublication? = null
     var listPublicCourses: ListPublicCourses? = null
     var readCourseTaxonomy: (suspend () -> CourseTaxonomy)? = null
+    var enrollmentService: EnrollmentService? = null
     if (runtimePool != null) {
         val transactionManager = JdbcTransactionManager(runtimePool)
         val companyQueryRepo = PostgresCompanyQueryRepository()
@@ -63,6 +66,7 @@ fun main() {
         changeCoursePublication = ChangeCoursePublication(courseRepository)
         listPublicCourses = ListPublicCourses(catalogRepository)
         readCourseTaxonomy = catalogRepository::taxonomy
+        enrollmentService = EnrollmentService(transactionManager, PostgresEnrollmentRepository())
         readinessChecks["database"] = runtimePool.readinessCheck(transactionManager)
         profileService = ProfileService(transactionManager, PostgresProfileRepository())
         companyQueryService = CompanyQueryService(transactionManager, companyQueryRepo)
@@ -106,6 +110,7 @@ fun main() {
             changeCoursePublication = changeCoursePublication,
             listPublicCourses = listPublicCourses,
             readCourseTaxonomy = readCourseTaxonomy,
+            enrollmentService = enrollmentService,
             platformCompanyService = platformCompanyService,
         )
     }

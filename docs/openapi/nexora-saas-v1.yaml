@@ -30,6 +30,8 @@ tags:
     description: Gestión administrativa de roles, suspensiones y sustitución atómica de administradores
   - name: PlatformAdmin
     description: Operaciones de plataforma restringidas al administrador global verificado con MFA reciente y ejecutor SQL dedicado
+  - name: Enrollments
+    description: Fase 4. Matrícula gratuita, compra simulada e invitaciones a cursos.
 paths:
   /health/live:
     get:
@@ -1076,6 +1078,281 @@ paths:
           $ref: '#/components/responses/TooManyRequestsError'
         '503':
           $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/me/enrollments:
+    get:
+      tags:
+        - Enrollments
+      summary: Lista las inscripciones del usuario autenticado
+      operationId: listMyEnrollments
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/PageOffset"
+      responses:
+        "200":
+          description: Página de inscripciones propias
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnrollmentPage"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/courses/{courseId}/enrollments:
+    post:
+      tags:
+        - Enrollments
+      summary: Matricula en un curso público gratuito sin crear orden (idempotente)
+      operationId: enrollInFreeCourse
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseIdPath"
+      responses:
+        "201":
+          description: Inscripción creada
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Enrollment"
+        "200":
+          description: Inscripción ya existente
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Enrollment"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/courses/{courseId}/orders:
+    post:
+      tags:
+        - Enrollments
+      summary: Inicia la compra simulada de un curso público de pago con el precio del servidor
+      operationId: startSimulatedPurchase
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseIdPath"
+        - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      responses:
+        "201":
+          description: Orden pendiente creada
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimulatedOrder"
+        "200":
+          description: Orden existente devuelta por idempotencia o pendiente previa (cabecera X-Idempotency-Replayed)
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimulatedOrder"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/orders/{orderId}/confirm:
+    post:
+      tags:
+        - Enrollments
+      summary: El simulador del servidor resuelve una orden propia; solo COMPLETED concede la inscripción
+      operationId: confirmSimulatedOrder
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrderIdPath"
+      responses:
+        "200":
+          description: Resultado duradero de la orden. Repetir devuelve el mismo resultado
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderConfirmation"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/orders/{orderId}/cancel:
+    post:
+      tags:
+        - Enrollments
+      summary: Cancela una orden pendiente propia
+      operationId: cancelSimulatedOrder
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrderIdPath"
+      responses:
+        "200":
+          description: Orden cancelada
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimulatedOrder"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/course-invitations/redeem:
+    post:
+      tags:
+        - Enrollments
+      summary: Canjea un código de invitación enviado en el cuerpo, nunca en la URL
+      operationId: redeemCourseInvitation
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RedeemInvitationRequest"
+      responses:
+        "201":
+          description: Invitación gratuita canjeada: inscripción creada
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationRedemption"
+        "200":
+          description: Canje repetido o invitación de pago: inscripción existente u orden pendiente
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationRedemption"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/courses/{courseId}/invitations:
+    post:
+      tags:
+        - Enrollments
+      summary: Emite una invitación (solo administración activa de la empresa). El código se devuelve una única vez
+      operationId: issueCourseInvitation
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IssueCourseInvitationRequest"
+      responses:
+        "201":
+          description: Invitación emitida con su código
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssuedCourseInvitation"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/course-invitations/{invitationId}/revoke:
+    post:
+      tags:
+        - Enrollments
+      summary: Revoca una invitación (idempotente). No retira accesos ya concedidos
+      operationId: revokeCourseInvitation
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/InvitationIdPath"
+      responses:
+        "200":
+          description: Invitación revocada
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseInvitation"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
 components:
   securitySchemes:
     BearerAuth:
@@ -1091,6 +1368,13 @@ components:
   parameters:
     TrainerIdPath:
       name: trainerId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    OrderIdPath:
+      name: orderId
       in: path
       required: true
       schema:
@@ -1924,3 +2208,113 @@ components:
       properties:
         error:
           $ref: '#/components/schemas/ErrorDetail'
+    Enrollment:
+      type: object
+      additionalProperties: false
+      required: [id, courseId, source, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        courseId: {type: string, format: uuid}
+        source:
+          type: string
+          enum: [free, purchase, invitation]
+        orderId: {type: string, format: uuid}
+        invitationId: {type: string, format: uuid}
+        createdAt: {type: string, format: date-time}
+    EnrollmentPage:
+      type: object
+      additionalProperties: false
+      required: [items, limit, offset, hasMore]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Enrollment'
+        limit: {type: integer}
+        offset: {type: integer}
+        hasMore: {type: boolean}
+    SimulatedOrder:
+      type: object
+      additionalProperties: false
+      description: Precio y moneda son una instantánea del servidor al crear la orden y no cambian después.
+      required: [id, courseId, priceMinor, currency, status, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        courseId: {type: string, format: uuid}
+        invitationId: {type: string, format: uuid}
+        priceMinor: {type: integer, format: int64, minimum: 1}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        status:
+          type: string
+          enum: [pending, completed, failed, cancelled]
+        failureReason:
+          type: string
+          description: "Motivo estable: payment_declined, course_unavailable, already_enrolled, invitation_expired, invitation_revoked, invitation_exhausted, invitation_unavailable o cancelled_by_buyer."
+        createdAt: {type: string, format: date-time}
+        resolvedAt: {type: string, format: date-time}
+    OrderConfirmation:
+      type: object
+      additionalProperties: false
+      required: [order]
+      properties:
+        order:
+          $ref: '#/components/schemas/SimulatedOrder'
+        enrollment:
+          $ref: '#/components/schemas/Enrollment'
+    RedeemInvitationRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: {type: string, minLength: 20, maxLength: 128, pattern: '^[A-Za-z0-9_-]+$'}
+    InvitationRedemption:
+      type: object
+      additionalProperties: false
+      required: [result]
+      properties:
+        result:
+          type: string
+          enum: [enrolled, payment_required]
+        enrollment:
+          $ref: '#/components/schemas/Enrollment'
+        order:
+          $ref: '#/components/schemas/SimulatedOrder'
+    IssueCourseInvitationRequest:
+      type: object
+      additionalProperties: false
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [complimentary, simulated_purchase]
+        maxUses: {type: integer, minimum: 1, maximum: 10000, default: 1}
+        validForHours: {type: integer, minimum: 1, maximum: 8760, default: 336}
+        recipientUserId:
+          type: string
+          format: uuid
+          description: Si se indica, solo esa persona puede canjearla y maxUses debe ser 1.
+    CourseInvitation:
+      type: object
+      additionalProperties: false
+      required: [id, courseId, companyId, mode, maxUses, uses, expiresAt]
+      properties:
+        id: {type: string, format: uuid}
+        courseId: {type: string, format: uuid}
+        companyId: {type: string, format: uuid}
+        mode:
+          type: string
+          enum: [complimentary, simulated_purchase]
+        recipientUserId: {type: string, format: uuid}
+        maxUses: {type: integer}
+        uses: {type: integer}
+        expiresAt: {type: string, format: date-time}
+        revokedAt: {type: string, format: date-time}
+    IssuedCourseInvitation:
+      allOf:
+        - $ref: '#/components/schemas/CourseInvitation'
+        - type: object
+          required: [code]
+          properties:
+            code:
+              type: string
+              description: Código en claro. Solo se muestra en esta respuesta; el servidor guarda su digest.
