@@ -1,0 +1,59 @@
+# Nexora móvil
+
+Primer recorrido React Native con Expo y TypeScript. El catálogo consulta los cursos públicos de Ktor, con filtros por categoría y temática, precio y paginación.
+
+Para arrancar Ktor, elegir la base y cargar un curso de ejemplo, sigue la [guía de arranque de Nexora](../../docs/arranque-nexora.md).
+
+## Probar en Android Studio
+
+Desde la raíz del repositorio, arranca el backend Ktor en una terminal. Carga la configuración de PostgreSQL de desarrollo de la [guía del backend](../../backend/README.md) antes de ejecutar el comando. Comprueba desde Windows que `http://127.0.0.1:8080/health/ready` responde y deja Ktor en marcha.
+
+```powershell
+.\gradlew.bat -p backend runSaas
+```
+
+En Android Studio, inicia un emulador desde **Device Manager** y espera a que se vea la pantalla de inicio de Android. Abre otra terminal en la raíz y ejecuta estos comandos con Node.js 24.
+
+```powershell
+cd frontend\mobile
+npm.cmd ci
+npm.cmd run android
+```
+
+En Windows, `npm.cmd run android` busca el SDK en `ANDROID_HOME`, `ANDROID_SDK_ROOT` y la ubicación habitual de Android Studio. Si ADB indica `offline`, espera a que Android termine de arrancar y vuelve a ejecutar el comando. Si persiste, usa **Cold Boot Now** en el menú del emulador.
+
+El emulador usa `http://10.0.2.2:8080` para llegar a Ktor en Windows. El simulador iOS usa `http://127.0.0.1:8080` y requiere macOS. Para un teléfono físico configura `EXPO_PUBLIC_API_URL` en `.env.local` con una API de desarrollo accesible desde el teléfono. Esta variable es pública y solo contiene la URL. [Red del emulador Android](https://developer.android.com/studio/run/emulator-networking-address) · [Variables de Expo](https://docs.expo.dev/guides/environment-variables/)
+
+### Comprobaciones
+
+1. Abre **Explorar cursos**. Si aún no tienes cursos públicos publicados, debe aparecer «Aún no hay cursos».
+2. Si tienes cursos de prueba publicados, selecciona una categoría o temática y comprueba que cambia la lista. Con más de 12 resultados se ofrece la siguiente página.
+3. Detén Ktor. Pulsa **Actualizar** y comprueba que aparece un error. Vuelve a arrancarlo y pulsa **Reintentar**.
+
+El cliente usa la API pública y deja toda la conexión a PostgreSQL en Ktor.
+
+## Probar en el navegador
+
+En la terminal de Ktor, añade el origen de Expo a la configuración local de PostgreSQL antes de arrancar el backend. Si Ktor ya estaba en marcha, deténlo y arráncalo de nuevo para que lea la variable.
+
+```powershell
+$env:NEXORA_CORS_ALLOWED_ORIGINS = 'http://localhost:8083,http://127.0.0.1:8083'
+.\gradlew.bat -p backend runSaas
+```
+
+En otra terminal, desde la raíz del repositorio:
+
+```powershell
+cd frontend\mobile
+npm.cmd ci
+npm.cmd run web
+```
+
+Abre [Nexora en el navegador](http://localhost:8083/). En Chrome o Edge, pulsa **F12** y después **Ctrl+Mayús+M** para activar la barra de dispositivos. Selecciona **Responsive** o un modelo de teléfono. La app web consulta la API de desarrollo en `http://127.0.0.1:8080` por defecto. [Expo para web](https://docs.expo.dev/workflow/web/)
+
+## Pruebas automáticas
+
+```powershell
+npm.cmd test
+npm.cmd run typecheck
+```

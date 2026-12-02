@@ -317,6 +317,14 @@ V17 serializa la retirada de un contenido con las altas de comentarios, reaccion
 - Qué ocurre con las conversaciones si el curso cambia de tutor principal (hoy siguen con su tutor mientras esté asignado).
 - Confirmar o cambiar las decisiones de la tabla anterior.
 
+## Fase 7 · Primer recorrido móvil
+
+El cliente [React Native de Nexora](../frontend/mobile/README.md) usa Expo y TypeScript para Android e iOS. Su primera pantalla consulta `GET /api/v1/catalog/courses` y `GET /api/v1/catalog/taxonomy`. Muestra cursos públicos, empresa, precio y filtros por categoría y temática. Incluye paginación y estados de carga, error y catálogo vacío.
+
+Pasaron cuatro pruebas del cliente y la comprobación de TypeScript. Expo exportó los paquetes de JavaScript para Android e iOS. Una prueba contra Ktor y PostgreSQL desechables confirmó el filtrado y la paginación de 13 cursos públicos y la exclusión de cursos privados, archivados y en borrador.
+
+El cliente ya permite registrar cuentas e iniciar y cerrar sesión con Supabase Auth. En local se comprobó que la cuenta persiste después de reiniciar PostgreSQL y que Ktor acepta el token en la ruta de identidad. Quedan pendientes los recorridos autenticados de matrícula, aprendizaje y chat.
+
 ## Fase 1 propuesta en cambios revisables
 
 1. **Entorno reproducible.** Confirmar proyecto Auth de desarrollo, emisor, audiencia, tipo de clave y JWKS por canal fiable. Registrar versión PostgreSQL objetivo, red IPv4/IPv6 y modo de conexión, cuota de conexiones y coste aceptado. Preferir desarrollo local gratuito y entorno desechable compatible con Supabase. Verificar Kotlin/Ktor/JDK con una compilación aislada antes de elegir versiones.

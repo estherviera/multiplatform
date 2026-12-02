@@ -1,0 +1,31 @@
+{
+  "name": "nexora-mobile",
+  "version": "1.0.0",
+  "main": "index.ts",
+  "dependencies": {
+    "@expo/metro-runtime": "~58.0.18",
+    "@expo/vector-icons": "^15.0.2",
+    "expo": "~58.1.1",
+    "expo-linear-gradient": "~58.0.4",
+    "expo-status-bar": "~58.0.5",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-web": "^0.21.4"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "expo start",
+    "android": "node start-android.mjs",
+    "ios": "expo start --ios",
+    "test": "node --test test/*.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "web": "expo start --web --localhost --port 8083"
+  },
+  "private": true,
+  "type": "module"
+}
