@@ -254,6 +254,49 @@ Las rutas están en [OpenAPI](openapi/nexora-saas-v1.yaml) con la etiqueta `Lear
 - Confirmar o cambiar las decisiones de la tabla anterior.
 
 
+## Fase 6 · Incrementos versionados
+
+La numeración `4.X` identifica los incrementos de esta fase. Cubre T16 (comunidad y chat) en su parte de dominio, persistencia y API. Los adjuntos con archivos propios, el tiempo real y los avisos quedan pendientes, como se explica al final.
+
+### Decisiones adoptadas por defecto
+
+| Decisión abierta | Opción adoptada |
+|---|---|
+| Quién participa | Cada curso tiene una única comunidad. Leen y escriben el alumnado con inscripción activa y los formadores activos asignados al curso. Quien no participa recibe el mismo 404 que si el curso no existiera. |
+| Moderación | Los formadores asignados moderan. El autor puede retirar lo suyo. Retirar no borra: la fila y su texto se conservan como prueba, pero la API deja de devolver el texto y el autor. |
+| Estructura | Publicaciones con título y comentarios con un solo nivel. Texto de hasta 10 000 caracteres en publicaciones y 4 000 en comentarios. Sin edición: se retira y se vuelve a publicar. |
+| Adjuntos | Hasta 5 enlaces `https` sin credenciales por contenido. Los archivos propios esperan a T15 y a la decisión sobre Storage. |
+| Reacciones | Tres tipos (`like`, `useful`, `insightful`). Una por persona, contenido y tipo. Se añaden y quitan de forma idempotente. El cliente solo recibe totales y sus propias reacciones. |
+| Reportes | Cualquier participante reporta contenido ajeno visible, una vez. Los formadores los descartan o retiran el contenido. No hay sanciones automáticas ni suspensión de personas. |
+| Curso archivado o empresa suspendida | La comunidad y las conversaciones siguen legibles y no admiten contenido nuevo, ni reacciones ni reportes. Retirar contenido sigue permitido. |
+| Tutor | Cada alumno abre una conversación 1:1 con un formador activo asignado, por defecto el principal. Puede abrir una por tutor. Reabrir devuelve la misma. |
+| Revocar acceso | Si el formador deja de estar activo y asignado, pierde el acceso de inmediato. El alumno conserva el historial en lectura y nadie puede escribir. Sin inscripción activa tampoco se accede. |
+| Mensajes | Texto de hasta 4 000 caracteres, inmutables y numerados de forma consecutiva por la base de datos. Sin tiempo real: el cliente consulta con el cursor `after`. |
+| Lectura | Cada persona tiene una marca de lectura que solo avanza y no supera el último mensaje. La lista de conversaciones devuelve los mensajes sin leer. |
+
+### Versión 4.1 · Casos de uso
+
+`CommunityService` gestiona publicaciones, comentarios, reacciones, retirada, reportes y su resolución. `TutorChatService` abre conversaciones, envía mensajes, los lista por cursor y mueve la marca de lectura. Cada escritura vuelve a comprobar el rol bajo bloqueo compartido del curso. Pasaron 10 pruebas de `CommunityServiceTest` y 7 de `TutorChatServiceTest`, con almacenes en memoria que deshacen la transacción ante un error.
+
+### Versión 4.2 · Migración V15 y adaptadores PostgreSQL
+
+`V15__course_community_and_tutor_chat.sql` crea `community_items`, `community_reactions`, `content_reports`, `tutor_conversations`, `tutor_messages` y `tutor_conversation_reads` con RLS denegada por defecto. `app_runtime` solo inserta contenido, reportes, conversaciones y mensajes. Retirar y resolver pasan por funciones `SECURITY DEFINER` que exigen ser autor o formador del curso. Las claves foráneas compuestas atan cada reacción y reporte al curso de su contenido, y cada comentario a una publicación de su mismo curso. Los triggers impiden reaccionar, comentar o reportar contenido retirado, reportar el propio y abrir una conversación sin inscripción o tutor vigentes. Otro trigger numera cada mensaje bajo bloqueo de la conversación y otro mantiene la marca de lectura monótona. `PostgresCommunityRepository` y `PostgresTutorChatRepository` traducen los errores de la base de datos a errores estables.
+
+### Versión 4.3 · Rutas HTTP
+
+Las rutas están en [OpenAPI](openapi/nexora-saas-v1.yaml) con la etiqueta `Community`. El texto y el autor de lo retirado nunca llegan al cliente, que tampoco envía roles, totales ni números de mensaje. Pasaron las 5 pruebas de `CommunityRoutesTest`.
+
+### Pendiente en la fase 6
+
+- Aplicar V15 y ejecutar los flujos contra PostgreSQL y Supabase Auth locales. En este entorno no había PostgreSQL ni Docker, así que el SQL no se ha ejecutado todavía. En especial, probar con conexiones reales dos mensajes simultáneos en la misma conversación y la retirada concurrente con comentarios nuevos.
+- Verificar que las lecturas en transacción de solo lectura (`lock_community_access` y `lock_tutor_conversation` con `p_lock = false`) no intentan bloquear filas.
+- Tiempo real y eventos (websockets o SSE) y notificaciones. Hoy el cliente consulta con `after`.
+- Archivos adjuntos propios y chat con adjuntos, junto a T15 y Storage.
+- Límite de frecuencia de publicaciones, mensajes y reportes contra abuso.
+- Sanciones o silenciado de personas, apelaciones y exportación de pruebas de moderación.
+- Qué ocurre con las conversaciones si el curso cambia de tutor principal (hoy siguen con su tutor mientras esté asignado).
+- Confirmar o cambiar las decisiones de la tabla anterior.
+
 ## Fase 1 propuesta en cambios revisables
 
 1. **Entorno reproducible.** Confirmar proyecto Auth de desarrollo, emisor, audiencia, tipo de clave y JWKS por canal fiable. Registrar versión PostgreSQL objetivo, red IPv4/IPv6 y modo de conexión, cuota de conexiones y coste aceptado. Preferir desarrollo local gratuito y entorno desechable compatible con Supabase. Verificar Kotlin/Ktor/JDK con una compilación aislada antes de elegir versiones.

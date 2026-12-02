@@ -11,6 +11,10 @@ import com.nexora.backend.adapter.persistence.postgres.PostgresEnrollmentReposit
 import com.nexora.backend.adapter.persistence.postgres.PostgresLearningRepository
 import com.nexora.backend.application.enrollment.EnrollmentService
 import com.nexora.backend.application.learning.LearningService
+import com.nexora.backend.application.chat.TutorChatService
+import com.nexora.backend.application.community.CommunityService
+import com.nexora.backend.adapter.persistence.postgres.PostgresCommunityRepository
+import com.nexora.backend.adapter.persistence.postgres.PostgresTutorChatRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresMembershipManagementRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresPlatformCompanyRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresPlatformPool
@@ -58,6 +62,8 @@ fun main() {
     var readCourseTaxonomy: (suspend () -> CourseTaxonomy)? = null
     var enrollmentService: EnrollmentService? = null
     var learningService: LearningService? = null
+    var communityService: CommunityService? = null
+    var tutorChatService: TutorChatService? = null
     if (runtimePool != null) {
         val transactionManager = JdbcTransactionManager(runtimePool)
         val companyQueryRepo = PostgresCompanyQueryRepository()
@@ -71,6 +77,8 @@ fun main() {
         readCourseTaxonomy = catalogRepository::taxonomy
         enrollmentService = EnrollmentService(transactionManager, PostgresEnrollmentRepository())
         learningService = LearningService(transactionManager, PostgresLearningRepository())
+        communityService = CommunityService(transactionManager, PostgresCommunityRepository())
+        tutorChatService = TutorChatService(transactionManager, PostgresTutorChatRepository())
         readinessChecks["database"] = runtimePool.readinessCheck(transactionManager)
         profileService = ProfileService(transactionManager, PostgresProfileRepository())
         companyQueryService = CompanyQueryService(transactionManager, companyQueryRepo)
@@ -116,6 +124,8 @@ fun main() {
             readCourseTaxonomy = readCourseTaxonomy,
             enrollmentService = enrollmentService,
             learningService = learningService,
+            communityService = communityService,
+            tutorChatService = tutorChatService,
             platformCompanyService = platformCompanyService,
         )
     }

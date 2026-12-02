@@ -34,6 +34,8 @@ tags:
     description: Fase 4. Matrícula gratuita, compra simulada e invitaciones a cursos.
   - name: Learning
     description: Fase 5. Temarios versionados, progreso individual e intentos calificados por el servidor.
+  - name: Community
+    description: Fase 6. Comunidad de curso (publicaciones, comentarios, reacciones, reportes) y chat 1:1 con tutor.
 paths:
   /health/live:
     get:
@@ -1492,6 +1494,489 @@ paths:
           $ref: "#/components/responses/ConflictError"
         "503":
           $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/courses/{courseId}/community/posts:
+    get:
+      tags:
+        - Community
+      summary: Lista las publicaciones de la comunidad del curso, de más reciente a más antigua
+      operationId: listCommunityPosts
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseIdPath"
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: before
+          in: query
+          description: Cursor de paginación. Instante `createdAt` de la última publicación recibida.
+          schema: {type: string, format: date-time}
+      responses:
+        "200":
+          description: Correcto
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommunityFeed"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+    post:
+      tags:
+        - Community
+      summary: Crea una publicación. Solo alumnado inscrito y formadores asignados, con el curso publicado
+      operationId: createCommunityPost
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommunityPostRequest"
+      responses:
+        "201":
+          description: Publicación creada
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommunityItem"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/community/posts/{postId}:
+    get:
+      tags:
+        - Community
+      summary: Devuelve una publicación con sus comentarios
+      operationId: getCommunityThread
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PostIdPath"
+      responses:
+        "200":
+          description: Correcto
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommunityThread"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/community/posts/{postId}/comments:
+    post:
+      tags:
+        - Community
+      summary: Comenta una publicación visible (un solo nivel)
+      operationId: addCommunityComment
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PostIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommunityCommentRequest"
+      responses:
+        "201":
+          description: Comentario creado
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommunityItem"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/community/items/{itemId}:
+    delete:
+      tags:
+        - Community
+      summary: Retira una publicación o comentario. Lo hace su autor o un formador del curso, también con el curso archivado
+      operationId: removeCommunityItem
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ItemIdPath"
+      responses:
+        "204":
+          description: Contenido retirado
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/community/items/{itemId}/reactions/{kind}:
+    put:
+      tags:
+        - Community
+      summary: Añade una reacción propia. Es idempotente
+      operationId: addCommunityReaction
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ItemIdPath"
+        - name: kind
+          in: path
+          required: true
+          schema: {type: string, enum: [like, useful, insightful]}
+      responses:
+        "200":
+          description: Correcto
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReactionSummary"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+    delete:
+      tags:
+        - Community
+      summary: Quita una reacción propia. Es idempotente
+      operationId: removeCommunityReaction
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ItemIdPath"
+        - name: kind
+          in: path
+          required: true
+          schema: {type: string, enum: [like, useful, insightful]}
+      responses:
+        "200":
+          description: Correcto
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReactionSummary"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/community/items/{itemId}/reports:
+    post:
+      tags:
+        - Community
+      summary: Reporta contenido de otra persona. Un reporte por persona y contenido
+      operationId: reportCommunityItem
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ItemIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportRequest"
+      responses:
+        "201":
+          description: Reporte registrado
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentReport"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/courses/{courseId}/community/reports:
+    get:
+      tags:
+        - Community
+      summary: Lista los reportes abiertos del curso. Solo formadores asignados
+      operationId: listCommunityReports
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseIdPath"
+      responses:
+        "200":
+          description: Correcto
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportList"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/community/reports/{reportId}/resolve:
+    post:
+      tags:
+        - Community
+      summary: Cierra un reporte descartándolo o retirando el contenido. Solo formadores asignados
+      operationId: resolveCommunityReport
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ReportIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResolveReportRequest"
+      responses:
+        "200":
+          description: Correcto
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentReport"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/courses/{courseId}/tutor-conversations:
+    post:
+      tags:
+        - Community
+      summary: Abre una conversación 1:1 con un formador asignado (por defecto el principal). Si ya existe devuelve la misma
+      operationId: openTutorConversation
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenConversationRequest"
+      responses:
+        "201":
+          description: Conversación creada. Si ya existía responde 200 con el mismo cuerpo
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TutorConversation"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/me/tutor-conversations:
+    get:
+      tags:
+        - Community
+      summary: Lista mis conversaciones como alumno o como tutor, con mensajes sin leer
+      operationId: listTutorConversations
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Correcto
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationList"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/tutor-conversations/{conversationId}/messages:
+    get:
+      tags:
+        - Community
+      summary: Lee los mensajes con un cursor `after`. Un tutor desasignado deja de verlos
+      operationId: listTutorMessages
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationIdPath"
+        - name: after
+          in: query
+          description: Devuelve solo mensajes con `seq` mayor que este valor.
+          schema: {type: integer, minimum: 0, default: 0}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+      responses:
+        "200":
+          description: Correcto
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessagePage"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+    post:
+      tags:
+        - Community
+      summary: Envía un mensaje. Exige curso publicado, inscripción activa y tutor vigente
+      operationId: sendTutorMessage
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MessageRequest"
+      responses:
+        "201":
+          description: Mensaje registrado
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TutorMessage"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/tutor-conversations/{conversationId}/read:
+    post:
+      tags:
+        - Community
+      summary: Mueve mi marca de lectura. Solo avanza y no supera el último mensaje
+      operationId: markTutorConversationRead
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ConversationIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarkReadRequest"
+      responses:
+        "204":
+          description: Marca actualizada
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
 components:
   securitySchemes:
     BearerAuth:
@@ -1507,6 +1992,34 @@ components:
   parameters:
     TrainerIdPath:
       name: trainerId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PostIdPath:
+      name: postId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ItemIdPath:
+      name: itemId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ReportIdPath:
+      name: reportId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ConversationIdPath:
+      name: conversationId
       in: path
       required: true
       schema:
@@ -2615,3 +3128,168 @@ components:
         canProgress:
           type: boolean
           description: false si el curso está archivado o la empresa inactiva. El historial sigue visible.
+    CommunityPostRequest:
+      type: object
+      additionalProperties: false
+      required: [title, body]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 200}
+        body: {type: string, minLength: 1, maxLength: 10000}
+        links:
+          type: array
+          maxItems: 5
+          items: {type: string, format: uri, pattern: '^https://', maxLength: 2048}
+    CommunityCommentRequest:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body: {type: string, minLength: 1, maxLength: 4000}
+        links:
+          type: array
+          maxItems: 5
+          items: {type: string, format: uri, pattern: '^https://', maxLength: 2048}
+    ReactionSummary:
+      type: object
+      properties:
+        counts:
+          type: object
+          properties:
+            like: {type: integer}
+            useful: {type: integer}
+            insightful: {type: integer}
+        mine:
+          type: array
+          items: {type: string, enum: [like, useful, insightful]}
+    CommunityItem:
+      type: object
+      description: Publicación o comentario. Si `status` es `removed` solo se devuelven los campos de identificación; el texto y el autor nunca se envían.
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, enum: [post, comment]}
+        parentId: {type: string, format: uuid}
+        status: {type: string, enum: [visible, removed]}
+        createdAt: {type: string, format: date-time}
+        removedAt: {type: string, format: date-time}
+        authorId: {type: string, format: uuid}
+        title: {type: string}
+        body: {type: string}
+        links:
+          type: array
+          items: {type: string}
+        reactions:
+          $ref: '#/components/schemas/ReactionSummary'
+        commentCount: {type: integer, description: Solo en publicaciones}
+    CommunityFeed:
+      type: object
+      properties:
+        posts:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommunityItem'
+        nextBefore:
+          type: string
+          format: date-time
+          description: Presente cuando la página está llena. Se envía como `before` para pedir la siguiente.
+    CommunityThread:
+      type: object
+      properties:
+        post:
+          $ref: '#/components/schemas/CommunityItem'
+        comments:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommunityItem'
+        canWrite: {type: boolean, description: false si el curso está archivado o la empresa inactiva}
+        isModerator: {type: boolean}
+    ReportRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: {type: string, enum: [spam, abuse, off_topic, other]}
+        details: {type: string, maxLength: 500}
+    ContentReport:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        itemId: {type: string, format: uuid}
+        courseId: {type: string, format: uuid}
+        reporterId: {type: string, format: uuid}
+        reason: {type: string, enum: [spam, abuse, off_topic, other]}
+        details: {type: string}
+        status: {type: string, enum: [open, dismissed, actioned]}
+        createdAt: {type: string, format: date-time}
+        resolvedAt: {type: string, format: date-time}
+    ReportList:
+      type: object
+      properties:
+        reports:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentReport'
+    ResolveReportRequest:
+      type: object
+      additionalProperties: false
+      required: [resolution]
+      properties:
+        resolution: {type: string, enum: [dismiss, remove_content]}
+    OpenConversationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        tutorId:
+          type: string
+          format: uuid
+          description: Formador activo asignado al curso. Si se omite se usa el principal.
+    TutorConversation:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        courseId: {type: string, format: uuid}
+        studentId: {type: string, format: uuid}
+        tutorId: {type: string, format: uuid}
+        createdAt: {type: string, format: date-time}
+    ConversationList:
+      type: object
+      properties:
+        conversations:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/TutorConversation'
+              - type: object
+                properties:
+                  role: {type: string, enum: [student, tutor]}
+                  lastSeq: {type: integer, minimum: 0}
+                  unread: {type: integer, minimum: 0}
+                  lastMessageAt: {type: string, format: date-time}
+    MessageRequest:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body: {type: string, minLength: 1, maxLength: 4000}
+    TutorMessage:
+      type: object
+      properties:
+        seq: {type: integer, minimum: 1, description: Consecutivo dentro de la conversación, asignado por la base de datos}
+        senderId: {type: string, format: uuid}
+        body: {type: string}
+        createdAt: {type: string, format: date-time}
+    MessagePage:
+      type: object
+      properties:
+        conversation:
+          $ref: '#/components/schemas/TutorConversation'
+        canWrite: {type: boolean}
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/TutorMessage'
+    MarkReadRequest:
+      type: object
+      additionalProperties: false
+      required: [upTo]
+      properties:
+        upTo: {type: integer, minimum: 0}
