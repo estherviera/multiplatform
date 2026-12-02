@@ -8,8 +8,8 @@ private val logger = LoggerFactory.getLogger("com.nexora.backend.bootstrap.Migra
 
 fun main(args: Array<String>) {
     val command = args.firstOrNull()?.trim()?.lowercase() ?: "migrate"
-    require(command in setOf("migrate", "validate", "info")) {
-        "Unsupported migration command '$command'. Allowed commands: migrate, validate, info"
+    require(command in setOf("migrate", "validate", "info", "bootstrap-hosted")) {
+        "Unsupported migration command '$command'. Allowed commands: migrate, validate, info, bootstrap-hosted"
     }
 
     val config = FlywayConfig.fromEnv()
@@ -17,8 +17,8 @@ fun main(args: Array<String>) {
 
     val migrator = FlywayMigrator(config)
     when (command) {
-        "migrate" -> {
-            val summary = migrator.migrate()
+        "migrate", "bootstrap-hosted" -> {
+            val summary = if (command == "bootstrap-hosted") migrator.bootstrapHosted() else migrator.migrate()
             logger.info(
                 "Flyway migrate completed [schema={}, executed={}, targetVersion={}]",
                 summary.schema,
