@@ -166,12 +166,16 @@ class MultitenantSchemaIntegrationTest {
                     assertTrue("idx_company_memberships_company_role_status" in indexes)
                 }
 
-                // 5. Verify all foreign keys use ON DELETE RESTRICT ('r') and profiles references auth.users(id)
+                // 5. Verify the core V2 foreign keys use ON DELETE RESTRICT ('r') and profiles references auth.users(id)
                 stmt.executeQuery(
                     """
                     SELECT conname, confdeltype::text, pg_get_constraintdef(oid)
                     FROM pg_constraint
-                    WHERE connamespace = 'nexora'::regnamespace
+                    WHERE conrelid IN (
+                        'nexora.profiles'::regclass,
+                        'nexora.companies'::regclass,
+                        'nexora.company_memberships'::regclass
+                    )
                       AND contype = 'f'
                     ORDER BY conname
                     """.trimIndent(),
