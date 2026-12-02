@@ -11,6 +11,10 @@ import com.nexora.backend.adapter.persistence.postgres.PostgresEnrollmentReposit
 import com.nexora.backend.adapter.persistence.postgres.PostgresLearningRepository
 import com.nexora.backend.application.enrollment.EnrollmentService
 import com.nexora.backend.application.learning.LearningService
+import com.nexora.backend.application.media.PrivateMediaService
+import com.nexora.backend.adapter.persistence.postgres.PostgresPrivateMediaRepository
+import com.nexora.backend.adapter.storage.ClamAvMediaScanner
+import com.nexora.backend.adapter.storage.SupabasePrivateObjectStore
 import com.nexora.backend.application.chat.TutorChatService
 import com.nexora.backend.application.community.CommunityService
 import com.nexora.backend.adapter.persistence.postgres.PostgresCommunityRepository
@@ -64,6 +68,7 @@ fun main() {
     var learningService: LearningService? = null
     var communityService: CommunityService? = null
     var tutorChatService: TutorChatService? = null
+    var privateMediaService: PrivateMediaService? = null
     if (runtimePool != null) {
         val transactionManager = JdbcTransactionManager(runtimePool)
         val companyQueryRepo = PostgresCompanyQueryRepository()
@@ -77,6 +82,11 @@ fun main() {
         readCourseTaxonomy = catalogRepository::taxonomy
         enrollmentService = EnrollmentService(transactionManager, PostgresEnrollmentRepository())
         learningService = LearningService(transactionManager, PostgresLearningRepository())
+        privateMediaService = SupabasePrivateObjectStore.fromEnv()?.let {
+            val scannerPort = System.getenv("NEXORA_MEDIA_SCANNER_PORT")?.toIntOrNull()
+                ?: error("NEXORA_MEDIA_SCANNER_PORT is required when private storage is enabled")
+            PrivateMediaService(transactionManager, PostgresPrivateMediaRepository(), it, ClamAvMediaScanner(scannerPort))
+        }
         communityService = CommunityService(transactionManager, PostgresCommunityRepository())
         tutorChatService = TutorChatService(transactionManager, PostgresTutorChatRepository())
         readinessChecks["database"] = runtimePool.readinessCheck(transactionManager)
@@ -126,6 +136,7 @@ fun main() {
             learningService = learningService,
             communityService = communityService,
             tutorChatService = tutorChatService,
+            privateMediaService = privateMediaService,
             platformCompanyService = platformCompanyService,
         )
     }

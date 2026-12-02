@@ -1,9 +1,14 @@
 package com.nexora.backend.adapter.http.ktor
 
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.SerializationFeature
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.nexora.backend.application.chat.ConversationSummary
 import com.nexora.backend.application.chat.TutorChatService
 import com.nexora.backend.application.community.CommunityService
 import com.nexora.backend.application.community.ItemView
+import com.nexora.backend.application.multitenant.ResourceNotFoundException
+import com.nexora.backend.application.platform.PlatformRateLimiter
 import com.nexora.backend.domain.community.ContentReport
 import com.nexora.backend.domain.community.ItemStatus
 import com.nexora.backend.domain.community.ReactionKind
@@ -12,21 +17,27 @@ import com.nexora.backend.domain.community.ReportReason
 import com.nexora.backend.domain.community.ReportResolution
 import com.nexora.backend.domain.community.TutorConversation
 import com.nexora.backend.domain.community.TutorMessage
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.auth.authenticate
+import io.ktor.server.plugins.callid.callId
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondTextWriter
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
+import java.time.Duration
 import java.time.Instant
 import java.time.format.DateTimeParseException
 import java.util.Locale
 import java.util.UUID
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
 
 private const val MAX_COMMUNITY_BYTES = 65_536
 private const val DEFAULT_PAGE = 20
@@ -44,6 +55,9 @@ private data class ReadRequest(val upTo: Int? = null)
  * tutor conversations are 1:1. Roles, reaction totals and message numbers are always decided by the server.
  */
 internal fun Route.registerCommunityRoutes(community: CommunityService?, chat: TutorChatService?) {
+    val writes = PlatformRateLimiter(maxRequestsPerCaller = 30, maxGlobalRequests = 600, window = Duration.ofMinutes(1))
+    val streams = Semaphore(24)
+    val eventMapper = ObjectMapper().registerModule(JavaTimeModule()).disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
     authenticate(NEXORA_JWT_AUTH) {
         get("/api/v1/courses/{courseId}/community/posts") {
             val service = community ?: throw persistenceUnavailable()
@@ -58,6 +72,7 @@ internal fun Route.registerCommunityRoutes(community: CommunityService?, chat: T
 
         post("/api/v1/courses/{courseId}/community/posts") {
             val service = community ?: throw persistenceUnavailable()
+            if (!call.allowCommunityWrite(writes)) return@post
             val courseId = call.communityCourseId()
             val request = call.receiveBoundedJson(PostRequest::class.java, MAX_COMMUNITY_BYTES)
             val created = service.createPost(
@@ -82,6 +97,7 @@ internal fun Route.registerCommunityRoutes(community: CommunityService?, chat: T
 
         post("/api/v1/community/posts/{postId}/comments") {
             val service = community ?: throw persistenceUnavailable()
+            if (!call.allowCommunityWrite(writes)) return@post
             val postId = call.communityId("postId", "invalid_post_id")
             val request = call.receiveBoundedJson(CommentRequest::class.java, MAX_COMMUNITY_BYTES)
             val created = service.addComment(call.requireVerifiedPrincipal(), postId, request.body ?: throw invalidCommunity("body"), request.links.orEmpty())
@@ -111,6 +127,7 @@ internal fun Route.registerCommunityRoutes(community: CommunityService?, chat: T
 
         post("/api/v1/community/items/{itemId}/reports") {
             val service = community ?: throw persistenceUnavailable()
+            if (!call.allowCommunityWrite(writes)) return@post
             val itemId = call.itemId()
             val request = call.receiveBoundedJson(ReportRequest::class.java, MAX_COMMUNITY_BYTES)
             val reason = ReportReason.entries.firstOrNull { it.name.lowercase(Locale.ROOT) == request.reason }
@@ -172,11 +189,57 @@ internal fun Route.registerCommunityRoutes(community: CommunityService?, chat: T
 
         post("/api/v1/tutor-conversations/{conversationId}/messages") {
             val service = chat ?: throw persistenceUnavailable()
+            if (!call.allowCommunityWrite(writes)) return@post
             val conversationId = call.conversationId()
             val request = call.receiveBoundedJson(MessageRequest::class.java, MAX_COMMUNITY_BYTES)
             val sent = service.send(call.requireVerifiedPrincipal(), conversationId, request.body ?: throw invalidCommunity("body"))
             call.communityNoStore()
             call.respond(HttpStatusCode.Created, messageBody(sent))
+        }
+
+        get("/api/v1/me/tutor-notifications") {
+            val service = chat ?: throw persistenceUnavailable()
+            val unread = service.listConversations(call.requireVerifiedPrincipal()).filter { it.unread > 0 }
+            call.communityNoStore()
+            call.respond(mapOf("items" to unread.map {
+                mapOf("conversationId" to it.conversation.id, "unread" to it.unread, "lastSeq" to it.lastSeq)
+            }))
+        }
+
+        get("/api/v1/tutor-conversations/{conversationId}/events") {
+            val service = chat ?: throw persistenceUnavailable()
+            val actor = call.requireVerifiedPrincipal()
+            val conversationId = call.conversationId()
+            val lastEvent = call.request.headers["Last-Event-ID"]
+            var cursor = if (lastEvent == null) call.queryInt("after", 0)
+                else lastEvent.toIntOrNull() ?: throw invalidCommunity("after")
+            if (!streams.tryAcquire()) throw ServiceUnavailableApiException("chat_stream_busy", "Too many open chat streams")
+            try {
+                var page = service.messages(actor, conversationId, cursor, 50)
+                call.communityNoStore()
+                call.respondTextWriter(ContentType.Text.EventStream) {
+                    write("retry: 3000\n\n")
+                    repeat(10) { tick ->
+                        if (!Instant.now().isBefore(actor.expiresAt)) return@respondTextWriter
+                        if (tick > 0) {
+                            page = try {
+                                service.messages(actor, conversationId, cursor, 50)
+                            } catch (_: ResourceNotFoundException) {
+                                return@respondTextWriter
+                            }
+                        }
+                        if (page.messages.isEmpty()) write(": heartbeat\n\n")
+                        for (message in page.messages) {
+                            cursor = message.seq
+                            write("id: $cursor\nevent: message\ndata: ${eventMapper.writeValueAsString(messageBody(message))}\n\n")
+                        }
+                        flush()
+                        if (tick < 9 && page.messages.size < 50) delay(1500)
+                    }
+                }
+            } finally {
+                streams.release()
+            }
         }
 
         post("/api/v1/tutor-conversations/{conversationId}/read") {
@@ -187,6 +250,17 @@ internal fun Route.registerCommunityRoutes(community: CommunityService?, chat: T
             call.respond(HttpStatusCode.NoContent)
         }
     }
+}
+
+private suspend fun ApplicationCall.allowCommunityWrite(limiter: PlatformRateLimiter): Boolean {
+    val decision = limiter.tryAcquire(requireVerifiedPrincipal().userId.toString())
+    if (decision.allowed) return true
+    response.header(HttpHeaders.RetryAfter, decision.retryAfterSeconds.toString())
+    communityNoStore()
+    respond(HttpStatusCode.TooManyRequests, ApiErrorResponse(
+        ErrorDetail("community_rate_limited", "Too many community writes; retry later", callId),
+    ))
+    return false
 }
 
 private fun ApplicationCall.communityNoStore() = response.header(HttpHeaders.CacheControl, "no-store")

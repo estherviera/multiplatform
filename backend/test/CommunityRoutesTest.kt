@@ -14,17 +14,21 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import io.ktor.utils.io.readLine
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.Test
@@ -162,6 +166,54 @@ class CommunityRoutesTest {
         app(configured = false)
         assertEquals(HttpStatusCode.ServiceUnavailable, client.get("/api/v1/courses/$course/community/posts") { bearerAuth("student") }.status)
         assertEquals(HttpStatusCode.ServiceUnavailable, client.get("/api/v1/me/tutor-conversations") { bearerAuth("student") }.status)
+    }
+
+    @Test
+    fun `chat events resume from the cursor and unread notifications stay private`() = testApplication {
+        app()
+        val id = json(client.send("/api/v1/courses/$course/tutor-conversations", "{}", "student"))["id"].asText()
+        val root = "/api/v1/tutor-conversations/$id"
+        assertEquals(HttpStatusCode.Created, client.send("$root/messages", """{"body":"First"}""", "student").status)
+        assertEquals(HttpStatusCode.Created, client.send("$root/messages", """{"body":"Second"}""", "student").status)
+
+        assertEquals(HttpStatusCode.NotFound, client.get("$root/events") { bearerAuth("classmate") }.status)
+        val unread = json(client.get("/api/v1/me/tutor-notifications") { bearerAuth("trainer") })["items"]
+        assertEquals(id, unread[0]["conversationId"].asText())
+        assertEquals(2, unread[0]["unread"].asInt())
+        assertTrue(json(client.get("/api/v1/me/tutor-notifications") { bearerAuth("classmate") })["items"].isEmpty)
+
+        client.prepareGet("$root/events") {
+            bearerAuth("trainer")
+            header("Last-Event-ID", "1")
+        }.execute { response ->
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
+            val stream = response.bodyAsChannel()
+            assertEquals("retry: 3000", stream.readLine())
+            assertEquals("", stream.readLine())
+            assertEquals("id: 2", stream.readLine())
+            assertEquals("event: message", stream.readLine())
+            assertTrue(stream.readLine().orEmpty().contains("Second"))
+        }
+
+        assertEquals(HttpStatusCode.NoContent, client.send("$root/read", """{"upTo":2}""", "trainer").status)
+        assertTrue(json(client.get("/api/v1/me/tutor-notifications") { bearerAuth("trainer") })["items"].isEmpty)
+        chatStore.tutors.remove(course to trainer.userId)
+        assertEquals(HttpStatusCode.NotFound, client.get("$root/events") { bearerAuth("trainer") }.status)
+    }
+
+    @Test
+    fun `community write limit is per actor and rejects excess requests`() = testApplication {
+        app()
+        val path = "/api/v1/courses/$course/community/posts"
+        val body = """{"title":"Post","body":"Text"}"""
+        repeat(30) {
+            assertEquals(HttpStatusCode.Created, client.send(path, body, "student").status)
+        }
+        val overflow = client.send(path, body, "student")
+        assertEquals(HttpStatusCode.TooManyRequests, overflow.status)
+        assertTrue(overflow.headers[HttpHeaders.RetryAfter] != null)
+        assertEquals(HttpStatusCode.Created, client.send(path, body, "classmate").status)
     }
 
     private suspend fun HttpClient.send(path: String, body: String, token: String): HttpResponse =

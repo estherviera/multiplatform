@@ -1,6 +1,25 @@
 package com.nexora.backend
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.nexora.backend.adapter.persistence.postgres.PostgresEnrollmentRepository
+import com.nexora.backend.application.courses.CoursePublicationChange
+import com.nexora.backend.application.courses.DraftCourseChange
+import com.nexora.backend.application.enrollment.EnrollmentService
+import com.nexora.backend.application.enrollment.InvitationRedemptionResult
+import com.nexora.backend.application.enrollment.IssueInvitationCommand
+import com.nexora.backend.application.multitenant.DomainConflictException
+import com.nexora.backend.domain.courses.CourseStatus
+import com.nexora.backend.domain.courses.CourseVisibility
+import com.nexora.backend.domain.enrollment.InvitationMode
+import com.nexora.backend.domain.enrollment.OrderStatus
+import com.nexora.backend.domain.multitenant.PageRequest
+import java.util.concurrent.CyclicBarrier
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlin.test.assertIs
+import kotlin.test.assertNull
 import io.ktor.server.testing.testApplication
 import io.ktor.http.contentType
 import io.ktor.http.HttpStatusCode
@@ -499,6 +518,198 @@ class MultitenantRlsIntegrationTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `published course recovers its primary trainer after concurrent assignments`() {
+        withPublishedCourse { fixture, courseId, transactions ->
+            val repository = PostgresCourseManagementRepository(transactions)
+            val manage = ManageDraftCourse(repository)
+            val publication = ChangeCoursePublication(repository)
+            openMigratorConnection().use { conn ->
+                conn.prepareStatement(
+                    "UPDATE nexora.company_memberships SET role = 'trainer' WHERE company_id = ? AND user_id = ?",
+                ).use { statement ->
+                    statement.setObject(1, fixture.companyA)
+                    statement.setObject(2, fixture.memberA.userId)
+                    assertEquals(1, statement.executeUpdate())
+                }
+                conn.prepareStatement(
+                    "UPDATE nexora.company_memberships SET status = 'suspended' WHERE company_id = ? AND user_id = ?",
+                ).use { statement ->
+                    statement.setObject(1, fixture.companyA)
+                    statement.setObject(2, fixture.trainerA.userId)
+                    assertEquals(1, statement.executeUpdate())
+                }
+            }
+
+            val assign = DraftCourseChange.AssignTrainer(fixture.memberA.userId)
+            val assignments = race(
+                { manage.execute(fixture.adminA, fixture.companyA, courseId, assign) },
+                { manage.execute(fixture.dualUser, fixture.companyA, courseId, assign) },
+            )
+            assertTrue(assignments.all { it.trainerIds == setOf(fixture.trainerA.userId, fixture.memberA.userId) })
+
+            val replace = DraftCourseChange.SetPrimaryTrainer(fixture.memberA.userId)
+            assertFailsWith<ForbiddenOperationException> {
+                manage.execute(fixture.adminB, fixture.companyA, courseId, replace)
+            }
+            val replacement = manage.execute(fixture.adminA, fixture.companyA, courseId, replace)
+            assertEquals(CourseStatus.PUBLISHED, replacement.course.status)
+            assertEquals(fixture.memberA.userId, replacement.primaryTrainerId)
+
+            assertFailsWith<ForbiddenOperationException> {
+                publication.execute(fixture.trainerA, fixture.companyA, courseId, CoursePublicationChange.Archive)
+            }
+            val archived = publication.execute(
+                fixture.memberA, fixture.companyA, courseId, CoursePublicationChange.Archive,
+            )
+            assertEquals(CourseStatus.ARCHIVED, archived.course.status)
+            assertEquals(fixture.memberA.userId, archived.primaryTrainerId)
+        }
+    }
+
+    @Test
+    fun `parallel purchase requests reuse one order and confirm versus cancel grants at most once`() {
+        withPublishedCourse { fixture, courseId, transactions ->
+            val service = EnrollmentService(transactions, PostgresEnrollmentRepository())
+            val buyer = fixture.memberA
+            val starts = race(
+                { service.startPurchase(buyer, courseId, "parallel-first") },
+                { service.startPurchase(buyer, courseId, "parallel-second") },
+            )
+            val order = starts.single { !it.replayed }.order
+            assertEquals(listOf(order.id, order.id), starts.map { it.order.id })
+            assertEquals(1250L, order.priceMinor)
+            assertEquals("EUR", order.currency.currencyCode)
+            assertEquals(OrderStatus.PENDING, order.status)
+            assertTrue(service.listMyEnrollments(buyer, PageRequest()).items.isEmpty())
+
+            val outcomes = race(
+                { runCatching { service.confirmOrder(buyer, order.id).order.status } },
+                { runCatching { service.cancelOrder(buyer, order.id).status } },
+            )
+            val terminal = outcomes.single { it.isSuccess }.getOrThrow()
+            val conflict = assertIs<DomainConflictException>(outcomes.single { it.isFailure }.exceptionOrNull())
+            assertEquals("order_already_finalized", conflict.code)
+
+            val enrollments = service.listMyEnrollments(buyer, PageRequest()).items
+            if (terminal == OrderStatus.COMPLETED) {
+                val enrollment = enrollments.single()
+                assertEquals(order.id, enrollment.orderId)
+                assertEquals(enrollment.id, service.confirmOrder(buyer, order.id).enrollment?.id)
+            } else {
+                assertEquals(OrderStatus.CANCELLED, terminal)
+                assertTrue(enrollments.isEmpty())
+                assertEquals(terminal, service.cancelOrder(buyer, order.id).status)
+            }
+            assertTrue(service.listMyEnrollments(fixture.outsider, PageRequest()).items.isEmpty())
+        }
+    }
+
+    @Test
+    fun `competing payments for the last invitation slot grant exactly one enrollment`() {
+        withPublishedCourse { fixture, courseId, transactions ->
+            val service = EnrollmentService(transactions, PostgresEnrollmentRepository())
+            val issued = service.issueInvitation(
+                fixture.adminA, courseId, IssueInvitationCommand(InvitationMode.SIMULATED_PURCHASE),
+            )
+            val first = fixture.memberA
+            val second = fixture.outsider
+            val firstOrder = assertIs<InvitationRedemptionResult.PaymentRequired>(
+                service.redeemInvitation(first, issued.code),
+            ).order
+            val secondOrder = assertIs<InvitationRedemptionResult.PaymentRequired>(
+                service.redeemInvitation(second, issued.code),
+            ).order
+            assertEquals(OrderStatus.PENDING, firstOrder.status)
+            assertEquals(OrderStatus.PENDING, secondOrder.status)
+            assertTrue(service.listMyEnrollments(first, PageRequest()).items.isEmpty())
+            assertTrue(service.listMyEnrollments(second, PageRequest()).items.isEmpty())
+
+            val confirmations = race(
+                { service.confirmOrder(first, firstOrder.id) },
+                { service.confirmOrder(second, secondOrder.id) },
+            )
+            val winner = confirmations.single { it.order.status == OrderStatus.COMPLETED }
+            val loser = confirmations.single { it.order.status == OrderStatus.FAILED }
+            assertEquals("invitation_exhausted", loser.order.failureReason)
+            assertNull(loser.enrollment)
+            val enrollments = service.listMyEnrollments(first, PageRequest()).items +
+                service.listMyEnrollments(second, PageRequest()).items
+            assertEquals(listOf(winner.enrollment), enrollments)
+            assertEquals(issued.invitation.id, enrollments.single().invitationId)
+            assertEquals(1, service.revokeInvitation(fixture.adminA, issued.invitation.id).uses)
+        }
+    }
+
+    private fun withPublishedCourse(
+        block: suspend (TenantFixture, UUID, JdbcTransactionManager) -> Unit,
+    ) {
+        Assume.assumeTrue(
+            "Enable -Dnexora.test.localCourses=true to run course and enrollment persistence tests",
+            java.lang.Boolean.getBoolean("nexora.test.localCourses"),
+        )
+        requireEnabled()
+        runFlyway()
+        withFixture { fixture ->
+            val courseId = UUID.randomUUID()
+            try {
+                runtimePool().use { pool ->
+                    val transactions = JdbcTransactionManager(pool)
+                    val repository = PostgresCourseManagementRepository(transactions)
+                    runBlocking {
+                        openMigratorConnection().use { conn ->
+                            conn.autoCommit = false
+                            conn.prepareStatement("SELECT set_config('app.user_id', ?, true)").use { statement ->
+                                statement.setString(1, fixture.trainerA.userId.toString())
+                                statement.execute()
+                            }
+                            insertDraft(conn, courseId, fixture.companyA, fixture.trainerA.userId)
+                            conn.commit()
+                        }
+                        ManageDraftCourse(repository).execute(
+                            fixture.adminA, fixture.companyA, courseId,
+                            DraftCourseChange.SetPrimaryTrainer(fixture.trainerA.userId),
+                        )
+                        ChangeCoursePublication(repository).execute(
+                            fixture.trainerA, fixture.companyA, courseId,
+                            CoursePublicationChange.Publish(CourseVisibility.PUBLIC, priceMinor = 1250),
+                        )
+                        block(fixture, courseId, transactions)
+                    }
+                }
+            } finally {
+                openMigratorConnection().use { conn ->
+                    val statements = listOf(
+                        "DELETE FROM nexora.enrollments WHERE course_id = ?",
+                        "DELETE FROM nexora.simulated_orders WHERE course_id = ?",
+                        """DELETE FROM nexora.course_invitation_redemptions
+                            WHERE invitation_id IN (SELECT id FROM nexora.course_invitations WHERE course_id = ?)""",
+                        "DELETE FROM nexora.course_invitations WHERE course_id = ?",
+                        "UPDATE nexora.courses SET status = 'archived', primary_trainer_id = NULL WHERE id = ?",
+                        "DELETE FROM nexora.course_trainers WHERE course_id = ?",
+                        "DELETE FROM nexora.courses WHERE id = ?",
+                    )
+                    for (sql in statements) {
+                        conn.prepareStatement(sql).use { statement ->
+                            statement.setObject(1, courseId)
+                            statement.executeUpdate()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun <T> race(first: suspend () -> T, second: suspend () -> T): List<T> = coroutineScope {
+        val start = CyclicBarrier(2)
+        listOf(first, second).map { operation ->
+            async(Dispatchers.IO) {
+                start.await(5, TimeUnit.SECONDS)
+                operation()
+            }
+        }.awaitAll()
     }
 
     private fun insertDraft(conn: Connection, courseId: UUID, companyId: UUID, trainerId: UUID) {

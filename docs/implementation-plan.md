@@ -166,22 +166,22 @@ V11 guarda el estado, la visibilidad y el precio en unidades menores. El formado
 
 `GET /api/v1/catalog/courses` consulta una proyección PostgreSQL de cursos públicos publicados de empresas activas. Incluye la empresa, categoría, temáticas y el precio sin campos internos. PostgreSQL aplica filtros por empresa, categoría, temática y precio antes de paginar. El archivado retira el curso de la siguiente consulta. `GET /api/v1/catalog/taxonomy` lista los identificadores y nombres para clasificación y filtros.
 
-La suite básica verifica las reglas y las rutas HTTP con dobles de prueba. En una base PostgreSQL embebida desechable se aplicaron V1–V11 con roles no privilegiados y se verificaron edición, clasificación, asignación, publicación y archivado. El contrato OpenAPI se analizó y se comprobaron sus referencias. La integración con el entorno local de Supabase Auth y PostgreSQL está preparada y queda pendiente de ejecución.
+La suite básica verifica las reglas y las rutas HTTP con dobles de prueba. En una base PostgreSQL embebida desechable se aplicaron V1–V11 con roles no privilegiados y se verificaron edición, clasificación, asignación, publicación y archivado. El contrato OpenAPI se analizó y se comprobaron sus referencias. La integración con Supabase Auth y PostgreSQL locales pasó con datos desechables.
 
 Tras preparar el entorno y cargar las credenciales locales según la guía del backend, ejecuta:
 
 ```powershell
 .\gradlew.bat -p backend test
-.\gradlew.bat -p backend test --tests "*MultitenantRlsIntegrationTest.draft and trainer assignment*" --tests "*MultitenantRlsIntegrationTest.course publication*" "-Dnexora.test.localPostgres=true" "-Dnexora.test.localCourses=true"
+.\gradlew.bat -p backend test --tests "*MultitenantRlsIntegrationTest" "-Dnexora.test.localPostgres=true" "-Dnexora.test.localCourses=true"
 ```
 
-En el informe de Gradle, confirma que ambas pruebas de integración figuran como ejecutadas y aprobadas. También queda pendiente probar concurrencia con conexiones PostgreSQL independientes en el entorno local.
+En el informe de Gradle, confirma que las pruebas de cursos figuran como ejecutadas y aprobadas.
 
 ### Versión 1.14 · Corrección: sustitución del principal en cursos publicados
 
 En la revisión de la fase 3 se detectó un bloqueo. Solo el formador principal puede archivar, y la sustitución del principal estaba limitada a borradores. Si el principal de un curso publicado perdía su membresía activa, nadie podía archivar el curso ni designar otro principal.
 
-`V12__allow_primary_trainer_replacement_on_published_courses.sql` y `ManageDraftCourse` permiten ahora que la administración de la empresa asigne formadores y sustituya al principal también en cursos publicados. Clasificar y retirar formadores siguen limitados a borradores, y un curso archivado no admite cambios. La prueba `ManageDraftCourseTest` cubre la sustitución en un curso publicado y los rechazos. La verificación de V12 contra PostgreSQL local queda pendiente junto con el resto de la integración de la fase 3.
+`V12__allow_primary_trainer_replacement_on_published_courses.sql` y `ManageDraftCourse` permiten ahora que la administración de la empresa asigne formadores y sustituya al principal también en cursos publicados. Clasificar y retirar formadores siguen limitados a borradores, y un curso archivado no admite cambios. La prueba `ManageDraftCourseTest` cubre la sustitución en un curso publicado y los rechazos. Dos administradores asignaron en paralelo al mismo formador con conexiones independientes. La asignación quedó registrada una sola vez. Un administrador de otra empresa recibió una denegación. Con el principal anterior suspendido, el administrador de la empresa pudo sustituirlo y el nuevo principal pudo archivar el curso. Pasaron 32 pruebas unitarias y de rutas HTTP y 3 pruebas de integración de cursos.
 
 ## Fase 4 · Incrementos versionados
 
@@ -218,16 +218,19 @@ Pasaron 16 pruebas de `EnrollmentServiceTest` con un almacén en memoria que des
 
 Las rutas y sus contratos están en [OpenAPI](openapi/nexora-saas-v1.yaml), con la etiqueta `Enrollments`. El código de invitación viaja en el cuerpo y nunca en la URL, para que no aparezca en los logs. Pasaron las 5 pruebas de `EnrollmentRoutesTest`.
 
-### Pendiente en la fase 4
+### Versión 2.4 · Concurrencia en compras e invitaciones
 
-- Aplicar V13 y ejecutar los flujos contra PostgreSQL y Supabase Auth locales. En este entorno no había PostgreSQL ni Docker, así que el SQL no se ha ejecutado todavía.
-- Pruebas de concurrencia reales con conexiones independientes: dos usuarios por la última plaza, confirmación y cancelación simultáneas, y claves distintas en paralelo.
+El canje bloquea primero la oferta del curso y después la invitación, en el mismo orden que la confirmación del pago.
+
+Pasaron 21 pruebas unitarias y de rutas HTTP y 2 pruebas de integración de fase 4 tras aplicar V1–V15 en PostgreSQL con Supabase Auth locales. Con conexiones independientes, dos claves concurrentes sobre el mismo curso recuperaron una única orden con el precio del servidor. La carrera entre confirmación y cancelación dejó un único estado terminal y solo concedió una matrícula si se completó el pago. Al competir dos compradores por la última plaza de una invitación pagada, se completó una sola orden y se consumió un solo cupo. Las pruebas se ejecutan con el mismo comando de integración de la fase 3.
+
+### Pendiente en la fase 4
 - Confirmar o cambiar las decisiones comerciales de la tabla anterior.
 - La lectura del contenido protegido por inscripción (resto de T11) corresponde a la fase 5.
 
 ## Fase 5 · Incrementos versionados
 
-La numeración `3.X` identifica los incrementos de esta fase. Cubre T14 (aprendizaje). T15 (medios y Storage) queda pendiente, como se explica al final.
+La numeración `3.X` identifica los incrementos de esta fase. Cubre T14 (aprendizaje) y la primera entrega de T15 (archivos privados).
 
 ### Decisiones adoptadas por defecto
 
@@ -236,7 +239,7 @@ La numeración `3.X` identifica los incrementos de esta fase. Cubre T14 (aprendi
 | Versiones del temario | Cada publicación crea una revisión numerada e inmutable. Una corrección es una revisión nueva. Cada lección tiene un `activityKey` estable entre revisiones y un identificador propio en cada revisión. |
 | Revisión de cada alumno | Se fija la revisión vigente en el primer acceso al curso. Las correcciones posteriores no cambian su temario, su denominador ni su historial. No hay migración automática entre revisiones. |
 | Quién publica el temario | Cualquier formador activo asignado al curso, en borrador o publicado. Un curso archivado conserva su último temario. |
-| Tipos de lección | Texto, con un enlace externo `https` opcional, y ejercicio de opción múltiple corregido automáticamente. La corrección manual, los vídeos y los archivos propios quedan para más adelante. |
+| Tipos de lección | Texto, con un enlace externo `https` opcional, y ejercicio de opción múltiple corregido automáticamente. La corrección manual queda para más adelante. Los vídeos y archivos se adjuntan por separado. |
 | Intentos y nota | De 1 a 20 intentos por ejercicio. Nota en porcentaje entero, redondeada hacia abajo. Aprobar completa la lección y no se puede volver a intentar. Los intentos fallidos se conservan. |
 | Curso archivado | El alumnado sigue viendo el temario, su progreso y sus intentos, pero no puede registrar avances nuevos. |
 | Formadores como alumnos | Un formador necesita inscripción para registrar su propio progreso. |
@@ -253,18 +256,23 @@ La numeración `3.X` identifica los incrementos de esta fase. Cubre T14 (aprendi
 
 Las rutas están en [OpenAPI](openapi/nexora-saas-v1.yaml) con la etiqueta `Learning`. El alumnado nunca recibe la opción correcta. Pasaron las 4 pruebas de `LearningRoutesTest`.
 
+### Versión 3.4 · Archivos privados de lecciones
+
+V16 guarda los metadatos separados del objeto. El formador activo asignado puede adjuntar PNG, JPEG, PDF o MP4. El alumnado con matrícula activa accede a los archivos de la revisión fijada. Ktor comprueba tipo y tamaño, reserva la cuota y analiza los bytes con ClamAV antes de que Supabase Storage reciba el objeto. Solo se listan archivos publicados y la API comprueba el permiso antes de firmar un enlace de 60 segundos.
+
+Límites iniciales de desarrollo. Hasta 5 MiB por archivo, cinco archivos por destino y 50 MiB por curso sumando lecciones, publicaciones y mensajes. La prueba de V14 con dos conexiones confirmó el rechazo del segundo intento al alcanzar el máximo. Las pruebas nuevas de medios cubrieron escaneo rechazado, errores del proveedor, acceso revocado y el protocolo de firma con un servidor simulado. Las pruebas PostgreSQL de V16 comprobaron los permisos y la cuota por destino.
+
 ### Pendiente en la fase 5
 
-- Aplicar V14 y ejecutar los flujos contra PostgreSQL y Supabase Auth locales. En este entorno no había PostgreSQL ni Docker, así que el SQL no se ha ejecutado todavía.
-- Probar con conexiones reales dos intentos simultáneos sobre el mismo ejercicio.
-- T15, medios y Storage: subida de vídeos y archivos, cuarentena, enlaces temporales y cuotas. Depende de decisiones pendientes sobre proveedor, límites de tamaño y duración, y retención.
+- Probar el flujo desplegado con un bucket privado real y ClamAV con firmas actualizadas, incluyendo caducidad y descarga desde los clientes.
+- Acordar tamaños, duración de vídeo, retención y cuotas de producción. Implementar subida reanudable y limpieza de reservas huérfanas tras fallos inciertos del proveedor.
 - Consultas de progreso y notas para la administración de la empresa (fase 8) y equivalencias entre revisiones para trasladar alumnos.
 - Confirmar o cambiar las decisiones de la tabla anterior.
 
 
 ## Fase 6 · Incrementos versionados
 
-La numeración `4.X` identifica los incrementos de esta fase. Cubre T16 (comunidad y chat) en su parte de dominio, persistencia y API. Los adjuntos con archivos propios, el tiempo real y los avisos quedan pendientes, como se explica al final.
+La numeración `4.X` identifica los incrementos de esta fase. Cubre T16 (comunidad y chat) en su parte de dominio, persistencia y API. La versión 4.4 añade adjuntos privados, eventos de chat y avisos en la aplicación.
 
 ### Decisiones adoptadas por defecto
 
@@ -273,13 +281,13 @@ La numeración `4.X` identifica los incrementos de esta fase. Cubre T16 (comunid
 | Quién participa | Cada curso tiene una única comunidad. Leen y escriben el alumnado con inscripción activa y los formadores activos asignados al curso. Quien no participa recibe el mismo 404 que si el curso no existiera. |
 | Moderación | Los formadores asignados moderan. El autor puede retirar lo suyo. Retirar no borra: la fila y su texto se conservan como prueba, pero la API deja de devolver el texto y el autor. |
 | Estructura | Publicaciones con título y comentarios con un solo nivel. Texto de hasta 10 000 caracteres en publicaciones y 4 000 en comentarios. Sin edición: se retira y se vuelve a publicar. |
-| Adjuntos | Hasta 5 enlaces `https` sin credenciales por contenido. Los archivos propios esperan a T15 y a la decisión sobre Storage. |
+| Adjuntos | Hasta 5 enlaces `https` sin credenciales por contenido y hasta 5 archivos privados, sujetos a la cuota de T15. |
 | Reacciones | Tres tipos (`like`, `useful`, `insightful`). Una por persona, contenido y tipo. Se añaden y quitan de forma idempotente. El cliente solo recibe totales y sus propias reacciones. |
 | Reportes | Cualquier participante reporta contenido ajeno visible, una vez. Los formadores los descartan o retiran el contenido. No hay sanciones automáticas ni suspensión de personas. |
 | Curso archivado o empresa suspendida | La comunidad y las conversaciones siguen legibles y no admiten contenido nuevo, ni reacciones ni reportes. Retirar contenido sigue permitido. |
 | Tutor | Cada alumno abre una conversación 1:1 con un formador activo asignado, por defecto el principal. Puede abrir una por tutor. Reabrir devuelve la misma. |
 | Revocar acceso | Si el formador deja de estar activo y asignado, pierde el acceso de inmediato. El alumno conserva el historial en lectura y nadie puede escribir. Sin inscripción activa tampoco se accede. |
-| Mensajes | Texto de hasta 4 000 caracteres, inmutables y numerados de forma consecutiva por la base de datos. Sin tiempo real: el cliente consulta con el cursor `after`. |
+| Mensajes | Texto de hasta 4 000 caracteres, inmutables y numerados de forma consecutiva por la base de datos. El cliente puede consultar con `after` o recibir eventos SSE reanudables. |
 | Lectura | Cada persona tiene una marca de lectura que solo avanza y no supera el último mensaje. La lista de conversaciones devuelve los mensajes sin leer. |
 
 ### Versión 4.1 · Casos de uso
@@ -294,13 +302,17 @@ La numeración `4.X` identifica los incrementos de esta fase. Cubre T16 (comunid
 
 Las rutas están en [OpenAPI](openapi/nexora-saas-v1.yaml) con la etiqueta `Community`. El texto y el autor de lo retirado nunca llegan al cliente, que tampoco envía roles, totales ni números de mensaje. Pasaron las 5 pruebas de `CommunityRoutesTest`.
 
+### Versión 4.4 · Adjuntos, avisos de chat y moderación concurrente
+
+V16 reutiliza los archivos privados para publicaciones, comentarios y mensajes. El autor puede adjuntar a su propio contenido mientras siga autorizado. La retirada de un contenido o del acceso del tutor impide pedir nuevas firmas. Los enlaces emitidos conservan su validez hasta 60 segundos.
+
+El chat emite eventos SSE autenticados desde un cursor de mensajes y reevalúa la participación en cada consulta. Las conexiones son acotadas y reanudables. El resumen de avisos devuelve los contadores sin leer de las conversaciones visibles. Las escrituras de publicaciones, comentarios, mensajes y reportes tienen un límite compartido inicial de 30 por minuto por usuario y 600 por instancia.
+
+V17 serializa la retirada de un contenido con las altas de comentarios, reacciones y reportes. En PostgreSQL local pasaron las pruebas con dos conexiones de numeración de mensajes y retirada frente a un comentario concurrente, además de las consultas de solo lectura y las de autorización de adjuntos. Las pruebas HTTP cubrieron la reanudación del chat, los avisos privados, el rechazo a no participantes y el límite de frecuencia.
+
 ### Pendiente en la fase 6
 
-- Aplicar V15 y ejecutar los flujos contra PostgreSQL y Supabase Auth locales. En este entorno no había PostgreSQL ni Docker, así que el SQL no se ha ejecutado todavía. En especial, probar con conexiones reales dos mensajes simultáneos en la misma conversación y la retirada concurrente con comentarios nuevos.
-- Verificar que las lecturas en transacción de solo lectura (`lock_community_access` y `lock_tutor_conversation` con `p_lock = false`) no intentan bloquear filas.
-- Tiempo real y eventos (websockets o SSE) y notificaciones. Hoy el cliente consulta con `after`.
-- Archivos adjuntos propios y chat con adjuntos, junto a T15 y Storage.
-- Límite de frecuencia de publicaciones, mensajes y reportes contra abuso.
+- Conectar los avisos al cliente y acordar si se requieren avisos push o externos, además de medir y definir límites distribuidos para varias instancias.
 - Sanciones o silenciado de personas, apelaciones y exportación de pruebas de moderación.
 - Qué ocurre con las conversaciones si el curso cambia de tutor principal (hoy siguen con su tutor mientras esté asignado).
 - Confirmar o cambiar las decisiones de la tabla anterior.

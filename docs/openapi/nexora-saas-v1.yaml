@@ -1977,6 +1977,139 @@ paths:
           $ref: "#/components/responses/NotFoundError"
         "503":
           $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/media/{scope}/{targetId}:
+    parameters:
+      - name: scope
+        in: path
+        required: true
+        schema: { type: string, enum: [lesson, community, message] }
+      - name: targetId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: sequence
+        in: query
+        description: Required only for message scope, where targetId is the conversation ID.
+        schema: { type: integer, minimum: 1 }
+    get:
+      operationId: listPrivateMedia
+      summary: List visible private attachments for a target
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Attachment metadata without object URLs.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/PrivateMedia' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+    post:
+      operationId: uploadPrivateMedia
+      summary: Scan and upload a private attachment as the authorized author
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          image/png: { schema: { type: string, format: binary } }
+          image/jpeg: { schema: { type: string, format: binary } }
+          application/pdf: { schema: { type: string, format: binary } }
+          video/mp4: { schema: { type: string, format: binary } }
+      responses:
+        '201':
+          description: Published attachment metadata.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrivateMedia' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+        '413': { description: The request exceeded five MiB. }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/media/{mediaId}/download:
+    post:
+      operationId: signPrivateMedia
+      summary: Issue a 60-second download URL for a visible attachment
+      parameters:
+        - name: mediaId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: URL and its lifetime in seconds. The response is not cacheable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, expiresIn]
+                properties:
+                  url: { type: string, format: uri }
+                  expiresIn: { type: integer, enum: [60] }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/me/tutor-notifications:
+    get:
+      operationId: listTutorNotifications
+      summary: Summaries of unread messages in the caller's conversations
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Unread counts only.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [conversationId, unread, lastSeq]
+                      properties:
+                        conversationId: { type: string, format: uuid }
+                        unread: { type: integer, minimum: 1 }
+                        lastSeq: { type: integer, minimum: 1 }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/tutor-conversations/{conversationId}/events:
+    get:
+      operationId: streamTutorEvents
+      summary: Stream authorized tutor messages and resume from a sequence
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: after
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: Last-Event-ID
+          in: header
+          description: Resumption cursor. Takes precedence over after.
+          schema: { type: integer, minimum: 0 }
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Bounded SSE stream. Event IDs are message sequences.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+
 components:
   securitySchemes:
     BearerAuth:
@@ -2208,6 +2341,13 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    PrivateMedia:
+      type: object
+      required: [id, contentType, size]
+      properties:
+        id: { type: string, format: uuid }
+        contentType: { type: string, enum: [image/png, image/jpeg, application/pdf, video/mp4] }
+        size: { type: integer, minimum: 1, maximum: 5242880 }
     LivenessResponse:
       type: object
       additionalProperties: false

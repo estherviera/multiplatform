@@ -212,3 +212,18 @@ El endpoint `POST /api/v1/platform/companies` está deshabilitado por defecto si
 **Verificación real en Supabase Auth local (`supabase_auth_nexora_prephase`, GoTrue v2.197.0 sobre `127.0.0.1:55421`):** el entorno local habilita MFA TOTP (`[auth.mfa.totp]` en `infra/local/supabase/config.toml` y `GOTRUE_MFA_TOTP_ENROLL_ENABLED=true` / `GOTRUE_MFA_TOTP_VERIFY_ENABLED=true` en `infra/local/Bind-LocalPorts.cjs`, conservando el enlace exclusivo a loopback). Se ha verificado de extremo a extremo contra GoTrue real y PostgreSQL 17 real: denegación de `aal1`, inscripción/desafío/verificación TOTP con autorización positiva `aal2`, alta atómica de empresa + primer `company_admin`, visibilidad inmediata bajo RLS real, idempotencia y concurrencia por `slug`/`Idempotency-Key`, rollback completo ante administrador inelegible, auditoría de éxitos/denegaciones/fallos, invariancia de `amr[totp].timestamp` al renovar, expiración MFA, revocación inmediata tras `POST /logout` y aislamiento `42501` frente a `app_runtime`.
 
 **Pendiente de fases posteriores:** módulos educativos de Fase 3+ (cursos, catálogo público, matrículas, vídeo/Storage, chat y clientes Android/web), configuración de despliegue remoto/staging/CI y rate limiting distribuido para despliegues multirréplica.
+
+## Archivos privados y eventos de chat
+
+Los archivos de lecciones, publicaciones y mensajes requieren un bucket privado de Supabase Storage y ClamAV. Aplica primero las migraciones V16 y V17 al entorno que vayas a probar. Configura estas variables en el proceso de Ktor.
+
+| Variable | Uso |
+| --- | --- |
+| `NEXORA_STORAGE_URL` | URL base HTTPS del proyecto de Supabase. |
+| `NEXORA_STORAGE_BUCKET` | Nombre del bucket privado, `nexora-private` por defecto. |
+| `NEXORA_STORAGE_SERVICE_KEY` | Credencial secreta de servidor de Supabase. Guárdala en el gestor de secretos. |
+| `NEXORA_MEDIA_SCANNER_PORT` | Puerto TCP de ClamAV en `127.0.0.1`. Configura `StreamMaxLength` para admitir archivos de hasta 5 MiB y mantén actualizadas las firmas. |
+
+Mantén el bucket privado y sin políticas de acceso directo para el cliente. ClamAV debe escuchar en loopback. Cuando un fallo de red deje incierto si Storage guardó el objeto, su reserva sigue oculta y cuenta para la cuota hasta reconciliar el objeto y la fila. [Configuración de acceso de Storage](https://supabase.com/docs/guides/storage/security/access-control) · [Protocolo de ClamAV](https://docs.clamav.net/manual/Usage/ClamdProtocol.html)
+
+La subida recibe bytes con el tipo de contenido correspondiente. El endpoint de descarga devuelve una URL temporal que se debe tratar como credencial. Para el chat, abre SSE con la cabecera de autorización y reanuda con el último ID de evento recibido. Los contratos están en [OpenAPI](../docs/openapi/nexora-saas-v1.yaml).

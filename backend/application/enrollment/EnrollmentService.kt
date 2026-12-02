@@ -212,11 +212,11 @@ class EnrollmentService(
                 ?.takeIf { it.isAddressedTo(principal.userId) }
                 ?: throw invitationNotFound()
             repository.lockBuyerCourse(session, principal.userId, found.courseId)
+            // Confirmation already takes the course lock before the invitation lock.
+            val offer = repository.lockCourseOffer(session, found.courseId)
             val invitation = repository.lockInvitationByDigest(session, digest)
                 ?.takeIf { it.id == found.id && it.isAddressedTo(principal.userId) }
                 ?: throw invitationNotFound()
-
-            val offer = repository.lockCourseOffer(session, invitation.courseId)
             if (offer == null || !offer.isOpenForEnrollment || offer.companyId != invitation.companyId) {
                 throw DomainConflictException("course_unavailable", "The invited course is not available")
             }

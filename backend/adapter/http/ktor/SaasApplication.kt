@@ -22,6 +22,7 @@ import com.nexora.backend.application.courses.CreateDraftCourse
 import com.nexora.backend.application.courses.EditDraftCourse
 import com.nexora.backend.application.enrollment.EnrollmentService
 import com.nexora.backend.application.learning.LearningService
+import com.nexora.backend.application.media.PrivateMediaService
 import com.nexora.backend.application.chat.TutorChatService
 import com.nexora.backend.application.community.CommunityService
 import com.nexora.backend.application.health.HealthService
@@ -75,6 +76,7 @@ fun Application.nexoraSaasModule(
     learningService: LearningService? = null,
     communityService: CommunityService? = null,
     tutorChatService: TutorChatService? = null,
+    privateMediaService: PrivateMediaService? = null,
     additionalRoutes: Route.() -> Unit = {},
 ) {
     install(CallId) {
@@ -111,6 +113,7 @@ fun Application.nexoraSaasModule(
             allowHeader(HttpHeaders.ContentType)
             allowHeader(HttpHeaders.XRequestId)
             allowHeader("Idempotency-Key")
+            allowHeader("Last-Event-ID")
             exposeHeader(HttpHeaders.XRequestId)
             exposeHeader("X-Idempotency-Replayed")
             config.corsAllowedOrigins.forEach { origin ->
@@ -134,6 +137,7 @@ fun Application.nexoraSaasModule(
         registerEnrollmentRoutes(enrollmentService)
         registerLearningRoutes(learningService)
         registerCommunityRoutes(communityService, tutorChatService)
+        registerPrivateMediaRoutes(privateMediaService)
         registerPlatformCompanyRoutes(globalAdminAuthorizer, platformCompanyService, platformRateLimiter, clientIpResolver)
         additionalRoutes()
     }
