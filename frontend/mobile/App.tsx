@@ -109,7 +109,6 @@ const sidebarLinks = [
 ] as const;
 
 type CatalogView = 'explore' | 'favorites';
-type IconName = React.ComponentProps<typeof Ionicons>['name'];
 const catalogArt = require('./assets/catalog-art-reference.png');
 
 function ReferenceArt({ region, width, height }: {
@@ -132,6 +131,9 @@ function ReferenceArt({ region, width, height }: {
 function Sidebar({ view, onChange }: { view: CatalogView; onChange: (view: CatalogView) => void }) {
   return (
     <LinearGradient colors={['#17112F', '#1B1438', '#291960']} style={styles.sidebar}>
+      <View style={styles.sidebarArtwork}>
+        <ReferenceArt region={{ x: 0, y: 545, width: 228, height: 245 }} width={228} height={245} />
+      </View>
       <View style={styles.sidebarBrand}>
         <View style={styles.mark}><Text style={styles.markText}>N</Text></View>
         <Text style={styles.sidebarName}>Nexora</Text>
@@ -288,7 +290,7 @@ function Catalog({ account }: { account: React.ReactNode }) {
             <LinearGradient colors={['#20123E', '#4920B0', '#A666F0']} start={{ x: 0, y: 0.3 }} end={{ x: 1, y: 0.7 }}
               style={styles.catalogHero}>
               {contentWidth >= 630 && <View style={styles.heroArtwork}>
-                <ReferenceArt region={{ x: 778, y: 103, width: 446, height: 250 }} width={Math.min(420, contentWidth * 0.42)} height={240} />
+                <ReferenceArt region={{ x: 832, y: 103, width: 392, height: 250 }} width={Math.min(385, contentWidth * 0.39)} height={240} />
               </View>}
               <View style={[styles.heroContent, contentWidth >= 630 && styles.heroContentWide]}>
                 <Text style={styles.title} accessibilityRole="header">Explorar <Text style={styles.accentTitle}>cursos</Text></Text>
@@ -317,8 +319,10 @@ function Catalog({ account }: { account: React.ReactNode }) {
       }
       ListEmptyComponent={
         view === 'favorites' ? (
-          <View style={styles.panel}><Text style={styles.panelTitle}>Aún no tienes favoritos</Text>
-            <Text style={styles.muted}>Guarda un curso con el corazón para encontrarlo aquí.</Text></View>
+          <View style={styles.panel}>
+            <Text style={styles.panelTitle}>{query ? 'Sin resultados' : 'Aún no tienes favoritos'}</Text>
+            <Text style={styles.muted}>{query ? 'Prueba con otro término.' : 'Guarda un curso con el corazón para encontrarlo aquí.'}</Text>
+          </View>
         ) : catalog.kind === 'loading' ? (
           <View style={styles.panel} accessible accessibilityRole="progressbar">
             <ActivityIndicator color={colors.purple} />
@@ -393,7 +397,7 @@ function CourseCard({ course, category, width, favorite, onFavorite, onPress }: 
   const index = course.id === 'f0000000-0000-4000-8000-000000000030' ? 0
     : course.id === 'f0000000-0000-4000-8000-000000000010' ? 1 : -1;
   const region = index === 0 ? { x: 256, y: 707, width: 312, height: 95 }
-    : { x: 915, y: 707, width: 310, height: 95 };
+    : { x: 915, y: 716, width: 310, height: 86 };
   return (
     <View style={[styles.card, { width }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Ver curso ${course.title}`} onPress={onPress}>
@@ -559,11 +563,24 @@ function Action({ label, onPress }: { label: string; onPress: () => void }) {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.canvas },
+  dashboard: { flex: 1, flexDirection: 'row' },
+  main: { flex: 1, minWidth: 0 },
   list: { flex: 1 },
-  layout: { width: '100%', maxWidth: 1120, alignSelf: 'center', paddingHorizontal: 24, paddingBottom: 36 },
-  header: { gap: 20, marginTop: 16, marginBottom: 24 },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  accountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 12, marginBottom: 8 },
+  layout: { width: '100%', maxWidth: 1240, alignSelf: 'center', paddingHorizontal: 24, paddingBottom: 36 },
+  header: { gap: 24, marginTop: 24, marginBottom: 18 },
+  sidebar: { width: 228, paddingHorizontal: 12, paddingVertical: 16, overflow: 'hidden' },
+  sidebarArtwork: { position: 'absolute', bottom: 0, left: 0, opacity: 0.8 },
+  sidebarBrand: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, marginBottom: 45 },
+  sidebarName: { color: colors.paper, fontSize: 26, fontWeight: '800' },
+  sidebarLinks: { gap: 6 },
+  sidebarLink: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 14, borderRadius: 12 },
+  sidebarActive: { backgroundColor: '#4C2B9E' },
+  sidebarLabel: { color: colors.paper, fontWeight: '600', fontSize: 15 },
+  topbar: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16, paddingVertical: 8,
+    minHeight: 67, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.paper },
+  mobileBrand: { flexDirection: 'row', alignItems: 'center', gap: 8, flexGrow: 1 },
+  iconButton: { width: 38, height: 44, alignItems: 'center', justifyContent: 'center' },
+  accountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10, maxWidth: '100%' },
   accountLink: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
   authPanel: { alignSelf: 'center', width: '100%', maxWidth: 480, padding: 24, gap: 12, borderRadius: 22,
     backgroundColor: colors.paper, borderColor: colors.border, borderWidth: 1 },
@@ -573,12 +590,21 @@ const styles = StyleSheet.create({
   mark: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.purple },
   markText: { color: colors.paper, fontSize: 20, fontWeight: '800' },
   brand: { flex: 1, color: colors.ink, fontSize: 21, fontWeight: '800', letterSpacing: -0.5 },
-  refresh: { paddingVertical: 12, paddingLeft: 12 },
   action: { color: colors.purple, fontSize: 14, fontWeight: '700' },
   hero: { backgroundColor: colors.hero, borderRadius: 28, padding: 24, gap: 12 },
   title: { color: colors.paper, fontSize: 40, fontWeight: '800', letterSpacing: -1.6 },
   intro: { color: colors.mint, fontSize: 16, lineHeight: 23 },
-  search: { backgroundColor: colors.paper, color: colors.ink, fontSize: 16, minHeight: 48, borderRadius: 13, paddingHorizontal: 12 },
+  catalogHero: { borderRadius: 22, minHeight: 240, justifyContent: 'center', padding: 26, overflow: 'hidden' },
+  heroContent: { gap: 12 },
+  heroContentWide: { width: '59%' },
+  heroArtwork: { position: 'absolute', right: 0, top: 0 },
+  accentTitle: { color: '#C794FF' },
+  searchBox: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 13,
+    borderRadius: 13, backgroundColor: colors.paper },
+  topSearch: { flex: 1, backgroundColor: '#EEEBF5', borderRadius: 28 },
+  search: { color: colors.ink, fontSize: 15, minWidth: 0, minHeight: 46, flex: 1 },
+  section: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  sectionTitle: { flexGrow: 1, color: colors.ink, fontSize: 24, fontWeight: '800' },
   cardRow: { gap: 16 },
   detailTop: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 16 },
   detailCategory: { color: colors.mint, fontWeight: '700' },
@@ -590,19 +616,22 @@ const styles = StyleSheet.create({
   lesson: { gap: 12, alignSelf: 'stretch', marginTop: 8 },
   code: { alignSelf: 'stretch', backgroundColor: colors.hero, borderRadius: 12 },
   codeText: { color: colors.paper, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', padding: 14, lineHeight: 21 },
-  filters: { gap: 12 },
+  filters: { gap: 18 },
   filterRow: { gap: 4 },
   filterLabel: { color: colors.muted, fontSize: 13, fontWeight: '700' },
   chips: { gap: 8, paddingVertical: 3 },
-  chip: { paddingHorizontal: 14, minHeight: 44, justifyContent: 'center', borderRadius: 24, backgroundColor: colors.paper, borderColor: colors.border, borderWidth: 1 },
-  selectedChip: { backgroundColor: colors.pale, borderColor: colors.purple },
+  chip: { paddingHorizontal: 14, minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center', borderRadius: 24, backgroundColor: colors.paper, borderColor: colors.border, borderWidth: 1 },
+  selectedChip: { backgroundColor: colors.purple, borderColor: colors.purple },
   chipText: { color: colors.muted, fontSize: 14, fontWeight: '600' },
-  selectedChipText: { color: colors.purple },
-  card: { backgroundColor: colors.paper, borderColor: colors.border, borderWidth: 1, borderRadius: 22, padding: 20, gap: 8, marginBottom: 12 },
-  cardCover: { backgroundColor: '#DDEEE6', borderRadius: 14, padding: 12, minHeight: 76, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
-  coverMark: { backgroundColor: colors.hero, width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  coverInitial: { color: colors.mint, fontSize: 21, fontWeight: '800' },
-  category: { color: colors.hero, fontSize: 13, fontWeight: '700' },
+  selectedChipText: { color: colors.paper },
+  card: { backgroundColor: colors.paper, borderColor: colors.border, borderWidth: 1, borderRadius: 16, overflow: 'hidden', marginBottom: 16 },
+  cardCover: { height: 138, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  categoryBadge: { position: 'absolute', top: 12, left: 12, borderRadius: 20, backgroundColor: colors.pale,
+    paddingHorizontal: 10, paddingVertical: 6, maxWidth: '75%' },
+  category: { color: colors.hero, fontSize: 12, fontWeight: '700' },
+  cardText: { paddingHorizontal: 15, paddingVertical: 12, gap: 2 },
+  favorite: { position: 'absolute', top: 8, right: 8, width: 40, height: 40, borderRadius: 20, backgroundColor: '#27154899', alignItems: 'center', justifyContent: 'center' },
+  free: { color: '#067635' },
   courseTitle: { color: colors.ink, fontSize: 22, fontWeight: '800', letterSpacing: -0.35 },
   cardFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginTop: 6 },
   company: { color: colors.muted, flexShrink: 1, fontSize: 15 },
