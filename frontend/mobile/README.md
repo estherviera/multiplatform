@@ -24,6 +24,19 @@ En Windows, `npm.cmd run android` busca el SDK en `ANDROID_HOME`, `ANDROID_SDK_R
 
 El emulador usa `http://10.0.2.2:8080` para llegar a Ktor en Windows. El simulador iOS usa `http://127.0.0.1:8080` y requiere macOS. Para un teléfono físico configura `EXPO_PUBLIC_API_URL` en `.env.local` con una API de desarrollo accesible desde el teléfono. Esta variable es pública y solo contiene la URL. [Red del emulador Android](https://developer.android.com/studio/run/emulator-networking-address) · [Variables de Expo](https://docs.expo.dev/guides/environment-variables/)
 
+Si Android agota el tiempo de espera al usar `10.0.2.2` aunque Ktor y Supabase Auth respondan en Windows, puedes redirigir los puertos con ADB. Para la demo local, detén Metro y ejecuta estos comandos desde `frontend/mobile` con un emulador conectado:
+
+```powershell
+$adb = Join-Path $env:LOCALAPPDATA 'Android/Sdk/platform-tools/adb.exe'
+& $adb -e reverse tcp:8080 tcp:8080
+& $adb -e reverse tcp:55421 tcp:55421
+$env:EXPO_PUBLIC_API_URL = 'http://127.0.0.1:8080'
+$env:EXPO_PUBLIC_AUTH_URL = 'http://127.0.0.1:55421'
+npm.cmd run android -- --localhost
+```
+
+Si el SDK está en otra carpeta, ajusta la ruta de ADB. Si hay varios emuladores, usa `-s` con el número de serie que muestra `adb devices` en lugar de `-e`.
+
 ### Comprobaciones
 
 1. Abre **Explorar cursos**. Si aún no tienes cursos públicos publicados, debe aparecer «Aún no hay cursos».

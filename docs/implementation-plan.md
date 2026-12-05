@@ -356,7 +356,7 @@ Expo permite matricularse desde el detalle de un curso público gratuito y consu
 
 Ktor incluye `courseTitle` en la lista solo cuando el curso figura en la vista del catálogo público. Conserva los campos anteriores y devuelve la matrícula aunque el título no esté disponible. La primera matrícula gratuita crea el perfil básico de la identidad autenticada en la misma transacción si todavía falta. La consulta reutiliza RLS y la vista pública sin migraciones nuevas.
 
-Pasaron 21 pruebas de Expo, TypeScript y la suite por defecto del backend. Con Ktor, PostgreSQL local actualizado a V17 y Supabase Auth se comprobó la primera matrícula de una cuenta sin perfil, las respuestas `201` y `200` con el mismo identificador y el aislamiento entre dos cuentas. En Expo web, «Java desde cero» apareció en «Mis cursos», siguió allí tras volver a iniciar sesión y el listado de la segunda cuenta quedó vacío. La comprobación en emulador queda pendiente.
+Pasaron 21 pruebas de Expo, TypeScript y la suite por defecto del backend. Con Ktor, PostgreSQL local actualizado a V17 y Supabase Auth se comprobó la primera matrícula de una cuenta sin perfil, las respuestas `201` y `200` con el mismo identificador y el aislamiento entre dos cuentas. En Expo web, «Java desde cero» apareció en «Mis cursos», siguió allí tras volver a iniciar sesión y el listado de la segunda cuenta quedó vacío.
 
 ### Verificación de 7D
 
@@ -366,7 +366,15 @@ La semilla local de «Java desde cero» publica dos lecciones con un prerrequisi
 
 Pasaron las 27 pruebas de Expo, TypeScript y la suite por defecto del backend (141 aprobadas, 29 omitidas). La nueva regresión de aprendizaje pasó en una ejecución aparte con PostgreSQL y Supabase Auth locales.
 
-En Expo web, el avance pasó de 0 % a 50 %, se habilitó la segunda lección y el 50 % reapareció al cerrar y volver a iniciar sesión. La segunda cuenta vio «Mis cursos» vacío. Las rutas de Ktor devolvieron 50 % al repetir la misma finalización, `409` al intentar completar la segunda lección antes de la primera y `404` para lectura y escritura con la cuenta sin matrícula. Queda pendiente la comprobación en emulador.
+En Expo web, el avance pasó de 0 % a 50 %, se habilitó la segunda lección y el 50 % reapareció al cerrar y volver a iniciar sesión. La segunda cuenta vio «Mis cursos» vacío. Las rutas de Ktor devolvieron 50 % al repetir la misma finalización, `409` al intentar completar la segunda lección antes de la primera y `404` para lectura y escritura con la cuenta sin matrícula.
+
+### Cierre del primer recorrido del alumno en Android
+
+El 5 de diciembre de 2026 se ejecutó el recorrido en un emulador Pixel 4 con Android 17 y Expo Go (SDK 58), conectado a Ktor, PostgreSQL 17 y Supabase Auth locales. Una cuenta nueva se matriculó en «Java desde cero», abrió el temario desde «Mis cursos» y completó «Hola, mundo». La pantalla pasó de 0 % a 50 % y habilitó «Variables en Java». Tras cerrar y volver a iniciar sesión con la misma cuenta, el temario volvió a mostrar 50 %. Una segunda cuenta sin matrícula vio «Aún no tienes matrículas» en «Mis cursos».
+
+La conexión a Ktor por `10.0.2.2:8080` agotó el tiempo de espera en este emulador. Se completó la prueba usando `adb reverse` para los puertos 8080 y 55421 y apuntando Expo a `127.0.0.1`. Los pasos para reproducirlo están en la [guía de Expo para Android](../frontend/mobile/README.md#probar-en-android-studio).
+
+También pasaron las 27 pruebas de Expo y la comprobación de TypeScript.
 
 ## Fase 1 propuesta en cambios revisables
 
