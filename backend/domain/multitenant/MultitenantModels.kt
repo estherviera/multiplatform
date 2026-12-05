@@ -102,6 +102,39 @@ data class ReplaceAdminResult(
     val successorMembership: CompanyMembership,
 )
 
+data class CompanyBranding(
+    val companyId: UUID,
+    val displayName: String? = null,
+    val tagline: String? = null,
+    val primaryColor: String? = null,
+    val secondaryColor: String? = null,
+    val accentColor: String? = null,
+    val logoPath: String? = null,
+    val bannerPath: String? = null,
+    val updatedAt: Instant? = null,
+)
+
+data class PublicCompanyBranding(
+    val companyId: UUID,
+    val companyName: String,
+    val displayName: String? = null,
+    val tagline: String? = null,
+    val primaryColor: String? = null,
+    val secondaryColor: String? = null,
+    val accentColor: String? = null,
+    val logoPath: String? = null,
+    val bannerPath: String? = null,
+) {
+    fun hasConfiguredAttributes(): Boolean =
+        displayName != null ||
+            tagline != null ||
+            primaryColor != null ||
+            secondaryColor != null ||
+            accentColor != null ||
+            logoPath != null ||
+            bannerPath != null
+}
+
 data class PageRequest(
     val limit: Int = DEFAULT_LIMIT,
     val offset: Int = DEFAULT_OFFSET,

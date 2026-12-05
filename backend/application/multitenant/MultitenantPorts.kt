@@ -2,6 +2,7 @@ package com.nexora.backend.application.multitenant
 
 import com.nexora.backend.application.persistence.TransactionalSession
 import com.nexora.backend.domain.multitenant.Company
+import com.nexora.backend.domain.multitenant.CompanyBranding
 import com.nexora.backend.domain.multitenant.CompanyInvitation
 import com.nexora.backend.domain.multitenant.CompanyMembership
 import com.nexora.backend.domain.multitenant.CompanyRole
@@ -9,6 +10,7 @@ import com.nexora.backend.domain.multitenant.MembershipStatus
 import com.nexora.backend.domain.multitenant.PageRequest
 import com.nexora.backend.domain.multitenant.PagedResult
 import com.nexora.backend.domain.multitenant.Profile
+import com.nexora.backend.domain.multitenant.PublicCompanyBranding
 import com.nexora.backend.domain.multitenant.ReplaceAdminResult
 import com.nexora.backend.domain.multitenant.UserCompanySummary
 import java.time.Instant
@@ -110,4 +112,11 @@ interface MembershipManagementRepository {
         session: TransactionalSession,
         correlationId: String?,
     )
+}
+
+interface CompanyBrandingRepository {
+    fun findByCompanyId(session: TransactionalSession, companyId: UUID): CompanyBranding?
+    fun upsert(session: TransactionalSession, branding: CompanyBranding): CompanyBranding
+    fun setTransactionCorrelationId(session: TransactionalSession, correlationId: String?)
+    fun findPublicBrandingByCompanyId(session: TransactionalSession, companyId: UUID): PublicCompanyBranding?
 }

@@ -46,11 +46,19 @@ internal fun Route.registerCoursePublicationRoutes(
         call.response.header(HttpHeaders.CacheControl, "no-store")
         call.respond(PagedResponse(
             page.items.map {
-                mapOf(
-                    "id" to it.id, "companyId" to it.companyId, "companyName" to it.companyName,
-                    "title" to it.title, "categoryId" to it.categoryId, "topicIds" to it.topicIds,
-                    "priceMinor" to it.priceMinor, "currency" to it.currency.currencyCode,
-                )
+                buildMap<String, Any?> {
+                    put("id", it.id)
+                    put("companyId", it.companyId)
+                    put("companyName", it.companyName)
+                    put("title", it.title)
+                    put("categoryId", it.categoryId)
+                    put("topicIds", it.topicIds)
+                    put("priceMinor", it.priceMinor)
+                    put("currency", it.currency.currencyCode)
+                    it.companyBranding?.let { branding ->
+                        put("companyBranding", branding.toPublicResponse())
+                    }
+                }
             },
             page.limit, page.offset, page.hasMore,
         ))

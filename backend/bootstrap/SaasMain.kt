@@ -18,6 +18,7 @@ import com.nexora.backend.adapter.storage.SupabasePrivateObjectStore
 import com.nexora.backend.application.chat.TutorChatService
 import com.nexora.backend.application.community.CommunityService
 import com.nexora.backend.adapter.persistence.postgres.PostgresCommunityRepository
+import com.nexora.backend.adapter.persistence.postgres.PostgresCompanyBrandingRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresTutorChatRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresMembershipManagementRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresPlatformCompanyRepository
@@ -32,6 +33,7 @@ import com.nexora.backend.application.courses.CreateDraftCourse
 import com.nexora.backend.application.courses.EditDraftCourse
 import com.nexora.backend.application.health.HealthService
 import com.nexora.backend.application.health.ReadinessCheck
+import com.nexora.backend.application.multitenant.CompanyBrandingService
 import com.nexora.backend.application.multitenant.CompanyQueryService
 import com.nexora.backend.application.multitenant.MembershipManagementService
 import com.nexora.backend.application.multitenant.ProfileService
@@ -58,6 +60,7 @@ fun main() {
     var profileService: ProfileService? = null
     var companyQueryService: CompanyQueryService? = null
     var membershipManagementService: MembershipManagementService? = null
+    var companyBrandingService: CompanyBrandingService? = null
     var createDraftCourse: CreateDraftCourse? = null
     var editDraftCourse: EditDraftCourse? = null
     var manageDraftCourse: ManageDraftCourse? = null
@@ -97,6 +100,11 @@ fun main() {
             companyQueryRepository = companyQueryRepo,
             managementRepository = PostgresMembershipManagementRepository(),
         )
+        companyBrandingService = CompanyBrandingService(
+            transactionManager = transactionManager,
+            companyQueryRepository = companyQueryRepo,
+            brandingRepository = PostgresCompanyBrandingRepository(),
+        )
     }
     val platformCompanyService = platformPool?.let { pool ->
         PlatformCompanyService(PostgresPlatformCompanyRepository(pool))
@@ -126,6 +134,7 @@ fun main() {
             profileService = profileService,
             companyQueryService = companyQueryService,
             membershipManagementService = membershipManagementService,
+            companyBrandingService = companyBrandingService,
             createDraftCourse = createDraftCourse,
             editDraftCourse = editDraftCourse,
             manageDraftCourse = manageDraftCourse,

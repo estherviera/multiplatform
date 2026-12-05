@@ -5,6 +5,7 @@ import com.nexora.backend.domain.courses.CourseVisibility
 import com.nexora.backend.domain.multitenant.CompanyStatus
 import com.nexora.backend.domain.multitenant.PageRequest
 import com.nexora.backend.domain.multitenant.PagedResult
+import com.nexora.backend.domain.multitenant.PublicCompanyBranding
 import java.util.Currency
 import java.util.UUID
 
@@ -17,6 +18,7 @@ data class PublicCatalogCourse(
     val priceMinor: Long,
     val currency: Currency,
     val companyName: String? = null,
+    val companyBranding: PublicCompanyBranding? = null,
 ) {
     init {
         require(priceMinor >= 0) { "Price cannot be negative" }

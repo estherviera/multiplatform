@@ -9,7 +9,8 @@ info:
     invitaciones, roles, suspensiones y sustitución atómica de administradores protegida
     por RLS y auditoría durable, y creación atómica e idempotente de empresas por el
     administrador global verificado mediante MFA `aal2` reciente y ejecutor SQL dedicado `app_platform`.
-    Incluye gestión de borradores, equipo docente, publicación, archivado y catálogo público de cursos (fase 3).
+    Incluye gestión de borradores, equipo docente, publicación, archivado y catálogo público de cursos (fase 3),
+    y branding estructurado de empresa con proyección segura en catálogo (fase 8A).
 servers:
   - url: http://127.0.0.1:8080
     description: Entorno local de desarrollo Ktor SaaS
@@ -23,7 +24,7 @@ tags:
   - name: Profiles
     description: Consulta y gestión idempotente del perfil propio del usuario autenticado
   - name: Companies
-    description: Consultas multiempresa y membresías visibles según RLS
+    description: Consultas multiempresa, branding estructurado y membresías visibles según RLS
   - name: Invitations
     description: Invitaciones empresariales y aceptación/rechazo por su destinatario
   - name: MembershipAdmin
@@ -242,6 +243,80 @@ paths:
           $ref: '#/components/responses/UnauthorizedError'
         '404':
           $ref: '#/components/responses/NotFoundError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/companies/{companyId}/branding:
+    get:
+      tags:
+        - Companies
+      summary: Consulta el branding estructurado de una empresa activa para miembros activos
+      operationId: getCompanyBranding
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+      responses:
+        '200':
+          description: Branding estructurado de la empresa
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyBrandingResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+    put:
+      tags:
+        - Companies
+      summary: Crea o actualiza de forma auditada el branding estructurado de la empresa (solo company_admin activo)
+      description: >
+        Solo admite campos estructurados validados (texto plano sin HTML/control, colores `#RRGGBB` y
+        rutas relativas de activos sin traversal). Registra evento durable en `audit_events`.
+      operationId: upsertCompanyBranding
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertCompanyBrandingRequest'
+      responses:
+        '200':
+          description: Branding actualizado correctamente
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyBrandingResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '413':
+          $ref: '#/components/responses/PayloadTooLargeError'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaTypeError'
         '503':
           $ref: '#/components/responses/ServiceUnavailableError'
   /api/v1/companies/{companyId}/membership:
@@ -1021,6 +1096,33 @@ paths:
                 $ref: "#/components/schemas/CourseTaxonomyResponse"
         "503":
           $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/catalog/companies/{companyId}/branding:
+    get:
+      tags:
+        - Companies
+      summary: Consulta pública de branding estructurado de una empresa activa con cursos públicos publicados
+      operationId: getPublicCompanyBranding
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+      responses:
+        '200':
+          description: Proyección pública segura del branding de empresa
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicCompanyBrandingResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
   /api/v1/platform/companies:
     post:
       tags:
@@ -2756,6 +2858,119 @@ components:
         currency:
           type: string
           pattern: ^[A-Z]{3}$
+        companyBranding:
+          $ref: "#/components/schemas/PublicCompanyBrandingResponse"
+    UpsertCompanyBrandingRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 120
+          nullable: true
+        tagline:
+          type: string
+          minLength: 1
+          maxLength: 160
+          nullable: true
+        primaryColor:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+          nullable: true
+        secondaryColor:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+          nullable: true
+        accentColor:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+          nullable: true
+        logoPath:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]{0,511}$'
+          nullable: true
+        bannerPath:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]{0,511}$'
+          nullable: true
+    CompanyBrandingResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - companyId
+      properties:
+        companyId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          nullable: true
+        tagline:
+          type: string
+          nullable: true
+        primaryColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        secondaryColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        accentColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        logoPath:
+          type: string
+          nullable: true
+        bannerPath:
+          type: string
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+    PublicCompanyBrandingResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - companyId
+        - companyName
+      properties:
+        companyId:
+          type: string
+          format: uuid
+        companyName:
+          type: string
+        displayName:
+          type: string
+          nullable: true
+        tagline:
+          type: string
+          nullable: true
+        primaryColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        secondaryColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        accentColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        logoPath:
+          type: string
+          nullable: true
+        bannerPath:
+          type: string
+          nullable: true
           default: EUR
     CourseDetailsResponse:
       type: object
@@ -2818,6 +3033,119 @@ components:
         currency:
           type: string
           pattern: ^[A-Z]{3}$
+        companyBranding:
+          $ref: "#/components/schemas/PublicCompanyBrandingResponse"
+    UpsertCompanyBrandingRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 120
+          nullable: true
+        tagline:
+          type: string
+          minLength: 1
+          maxLength: 160
+          nullable: true
+        primaryColor:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+          nullable: true
+        secondaryColor:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+          nullable: true
+        accentColor:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+          nullable: true
+        logoPath:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]{0,511}$'
+          nullable: true
+        bannerPath:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]{0,511}$'
+          nullable: true
+    CompanyBrandingResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - companyId
+      properties:
+        companyId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          nullable: true
+        tagline:
+          type: string
+          nullable: true
+        primaryColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        secondaryColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        accentColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        logoPath:
+          type: string
+          nullable: true
+        bannerPath:
+          type: string
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+    PublicCompanyBrandingResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - companyId
+        - companyName
+      properties:
+        companyId:
+          type: string
+          format: uuid
+        companyName:
+          type: string
+        displayName:
+          type: string
+          nullable: true
+        tagline:
+          type: string
+          nullable: true
+        primaryColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        secondaryColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        accentColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        logoPath:
+          type: string
+          nullable: true
+        bannerPath:
+          type: string
+          nullable: true
     PublicCourseCatalogItem:
       type: object
       additionalProperties: false
@@ -2856,6 +3184,119 @@ components:
         currency:
           type: string
           pattern: ^[A-Z]{3}$
+        companyBranding:
+          $ref: "#/components/schemas/PublicCompanyBrandingResponse"
+    UpsertCompanyBrandingRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 120
+          nullable: true
+        tagline:
+          type: string
+          minLength: 1
+          maxLength: 160
+          nullable: true
+        primaryColor:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+          nullable: true
+        secondaryColor:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+          nullable: true
+        accentColor:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+          nullable: true
+        logoPath:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]{0,511}$'
+          nullable: true
+        bannerPath:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]{0,511}$'
+          nullable: true
+    CompanyBrandingResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - companyId
+      properties:
+        companyId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          nullable: true
+        tagline:
+          type: string
+          nullable: true
+        primaryColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        secondaryColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        accentColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        logoPath:
+          type: string
+          nullable: true
+        bannerPath:
+          type: string
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+    PublicCompanyBrandingResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - companyId
+        - companyName
+      properties:
+        companyId:
+          type: string
+          format: uuid
+        companyName:
+          type: string
+        displayName:
+          type: string
+          nullable: true
+        tagline:
+          type: string
+          nullable: true
+        primaryColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        secondaryColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        accentColor:
+          type: string
+          pattern: '^#[0-9A-F]{6}$'
+          nullable: true
+        logoPath:
+          type: string
+          nullable: true
+        bannerPath:
+          type: string
+          nullable: true
     PublicCourseCatalogPage:
       type: object
       additionalProperties: false

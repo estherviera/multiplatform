@@ -26,6 +26,7 @@ import com.nexora.backend.application.media.PrivateMediaService
 import com.nexora.backend.application.chat.TutorChatService
 import com.nexora.backend.application.community.CommunityService
 import com.nexora.backend.application.health.HealthService
+import com.nexora.backend.application.multitenant.CompanyBrandingService
 import com.nexora.backend.application.multitenant.CompanyQueryService
 import com.nexora.backend.application.multitenant.MembershipManagementService
 import com.nexora.backend.application.multitenant.ProfileService
@@ -58,6 +59,7 @@ fun Application.nexoraSaasModule(
     profileService: ProfileService? = null,
     companyQueryService: CompanyQueryService? = null,
     membershipManagementService: MembershipManagementService? = null,
+    companyBrandingService: CompanyBrandingService? = null,
     globalAdminAuthorizer: GlobalAdminAuthorizer = defaultGlobalAdminAuthorizer(config, accessTokenVerifier),
     platformCompanyService: PlatformCompanyService? = null,
     platformRateLimiter: PlatformRateLimiter = PlatformRateLimiter(
@@ -132,6 +134,7 @@ fun Application.nexoraSaasModule(
         registerIdentityRoutes()
         registerMultitenantRoutes(profileService, companyQueryService)
         registerMembershipManagementRoutes(membershipManagementService)
+        registerCompanyBrandingRoutes(companyBrandingService)
         registerCourseRoutes(createDraftCourse, editDraftCourse)
         registerCoursePublicationRoutes(manageDraftCourse, changeCoursePublication, listPublicCourses, readCourseTaxonomy)
         registerEnrollmentRoutes(enrollmentService)

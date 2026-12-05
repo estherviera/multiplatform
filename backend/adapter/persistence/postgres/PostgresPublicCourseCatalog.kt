@@ -8,6 +8,7 @@ import com.nexora.backend.application.courses.PublicCourseCatalogRepository
 import com.nexora.backend.application.persistence.TransactionManager
 import com.nexora.backend.domain.multitenant.PageRequest
 import com.nexora.backend.domain.multitenant.PagedResult
+import com.nexora.backend.domain.multitenant.PublicCompanyBranding
 import java.sql.Connection
 import java.util.Currency
 import java.util.UUID
@@ -31,15 +32,29 @@ class PostgresPublicCourseCatalog(
             statement.executeQuery().use { rows ->
                 buildList {
                     while (rows.next()) {
+                        val companyId = rows.getObject("company_id", UUID::class.java)
+                        val companyName = rows.getString("company_name")
+                        val branding = PublicCompanyBranding(
+                            companyId = companyId,
+                            companyName = companyName,
+                            displayName = rows.getString("branding_display_name"),
+                            tagline = rows.getString("branding_tagline"),
+                            primaryColor = rows.getString("branding_primary_color"),
+                            secondaryColor = rows.getString("branding_secondary_color"),
+                            accentColor = rows.getString("branding_accent_color"),
+                            logoPath = rows.getString("branding_logo_path"),
+                            bannerPath = rows.getString("branding_banner_path"),
+                        ).takeIf { it.hasConfiguredAttributes() }
                         add(PublicCatalogCourse(
                             id = rows.getObject("id", UUID::class.java),
-                            companyId = rows.getObject("company_id", UUID::class.java),
+                            companyId = companyId,
                             title = rows.getString("title"),
                             categoryId = rows.getObject("category_id", UUID::class.java),
                             topicIds = rows.uuidSet("topic_ids"),
                             priceMinor = rows.getLong("price_minor"),
                             currency = Currency.getInstance(rows.getString("currency")),
-                            companyName = rows.getString("company_name"),
+                            companyName = companyName,
+                            companyBranding = branding,
                         ))
                     }
                 }
@@ -70,7 +85,9 @@ class PostgresPublicCourseCatalog(
                 SELECT ?::uuid AS company, ?::uuid AS category, ?::uuid AS topic,
                        ?::text AS currency, ?::bigint AS min_price, ?::bigint AS max_price
             )
-            SELECT c.id, c.company_id, c.company_name, c.title, c.category_id, c.topic_ids, c.price_minor, c.currency
+            SELECT c.id, c.company_id, c.company_name, c.title, c.category_id, c.topic_ids, c.price_minor, c.currency,
+                   c.branding_display_name, c.branding_tagline, c.branding_primary_color,
+                   c.branding_secondary_color, c.branding_accent_color, c.branding_logo_path, c.branding_banner_path
             FROM nexora.public_course_catalog c CROSS JOIN filters f
             WHERE (f.company IS NULL OR c.company_id = f.company)
               AND (f.category IS NULL OR c.category_id = f.category)

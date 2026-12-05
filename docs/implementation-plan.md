@@ -376,6 +376,16 @@ La conexión a Ktor por `10.0.2.2:8080` agotó el tiempo de espera en este emula
 
 También pasaron las 27 pruebas de Expo y la comprobación de TypeScript.
 
+## Fase 8 · Incrementos versionados
+
+### Versión 8A · Branding estructurado de empresa
+
+La migración `V18__company_branding.sql` introduce `nexora.company_branding` con restricciones estrictas para texto plano sin etiquetas HTML ni caracteres de control, colores hexadecimales `#RRGGBB` normalizados y rutas relativas de activos sin *traversal* ni esquemas arbitrarios. El rol `app_runtime` queda sujeto a RLS: lectura para miembros activos de empresas activas y escritura por columna restringida a `company_admin` activo, con auditoría automática infalsificable en `nexora.audit_events` (`company.branding_updated`).
+
+Además, V18 amplía de forma retrocompatible `nexora.public_course_catalog` y añade `nexora.public_company_branding` (`security_barrier = true`), proyectando los atributos configurados solo cuando la empresa está activa y tiene cursos públicos publicados. Ktor expone `GET/PUT /api/v1/companies/{companyId}/branding` y `GET /api/v1/catalog/companies/{companyId}/branding`, descritos en [OpenAPI](openapi/nexora-saas-v1.yaml).
+
+En PostgreSQL 17.11 y Supabase Auth locales, con Flyway `V1`–`V18` validado (`validated=18`), pasaron las **174 pruebas en 39 suites del backend** (`0` fallos, `0` errores, `0` omitidas, incluyendo `CompanyBrandingRoutesUnitTest`, `CompanyBrandingIntegrationTest` y `PlatformAdversarialSecurityTest`) y las **27 pruebas de Expo + `tsc --noEmit`**.
+
 ## Fase 1 propuesta en cambios revisables
 
 1. **Entorno reproducible.** Confirmar proyecto Auth de desarrollo, emisor, audiencia, tipo de clave y JWKS por canal fiable. Registrar versión PostgreSQL objetivo, red IPv4/IPv6 y modo de conexión, cuota de conexiones y coste aceptado. Preferir desarrollo local gratuito y entorno desechable compatible con Supabase. Verificar Kotlin/Ktor/JDK con una compilación aislada antes de elegir versiones.

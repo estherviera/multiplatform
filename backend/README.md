@@ -101,6 +101,9 @@ Por defecto escucha en `http://127.0.0.1:8080`. Variables de entorno soportadas:
 | POST | `/api/v1/companies/{companyId}/memberships/{userId}/reactivate` | `Authorization: Bearer <jwt>` (`company_admin`) | Reactivación auditada de membresía suspendida (no salta aceptación de invitaciones) |
 | POST | `/api/v1/companies/{companyId}/admins/replace` | `Authorization: Bearer <jwt>` (`company_admin`) | Sustitución atómica y auditada de un administrador activo por un sucesor activo (`413` > 16 KiB, `415`) |
 | POST | `/api/v1/platform/companies` | `Authorization: Bearer <jwt>` (admin global + sesión viva + MFA `aal2` reciente) | Alta atómica e idempotente (`Idempotency-Key`) de empresa + primer `company_admin` vía `app_platform` (`201`/`200`, `400`, `401`, `403`, `409`, `413` > 8 KiB, `429`, `503`) |
+| GET | `/api/v1/companies/{companyId}/branding` | `Authorization: Bearer <jwt>` (miembro activo) | Consulta del branding estructurado de una empresa activa (`200`, `404` si es ajena/suspendida, `Cache-Control: no-store`) |
+| PUT | `/api/v1/companies/{companyId}/branding` | `Authorization: Bearer <jwt>` (`company_admin`) | Alta/actualización de branding estructurado sin HTML/JS ni traversal (`200`, `400`, `403`, `404`, `413`, `415`) con auditoría |
+| GET | `/api/v1/catalog/companies/{companyId}/branding` | Pública | Proyección pública segura del branding de una empresa activa con cursos públicos publicados (`200`, `404`) |
 
 Todas las respuestas incluyen la cabecera `X-Request-Id`. Los errores HTTP devuelven un sobre JSON uniforme sin trazas, contraseñas, tokens ni detalles internos:
 
@@ -182,6 +185,7 @@ try {
 - `V6__defer_membership_audit_trigger.sql` (Fase 2C.2 · endurecimiento): convierte el trigger de auditoría de `company_memberships` en `CONSTRAINT TRIGGER ... DEFERRABLE INITIALLY DEFERRED` (`trg_z_company_memberships_audit`) para evitar deadlocks (`40P01`) con el bloqueo diferido `FOR UPDATE` del trigger de último administrador activo bajo concurrencia.
 - `V7__platform_company_creation_and_idempotency.sql` (Fase 2C.3B): crea `nexora_platform.idempotency_keys` (con RLS y cero acceso directo), la función fija `nexora_platform.create_company_with_initial_admin(...)` (alta atómica e idempotente de empresa + primer `company_admin` activo + auditoría durable, respetando `trg_companies_require_active_admin`) y `nexora_platform.record_platform_audit_event(...)` (auditoría en transacción separada para denegaciones, fallos y rate limiting), concediendo `EXECUTE` exclusivamente al rol dedicado `app_platform`.
 - `V8__harden_platform_functions_and_audit_controls.sql` (Fase 2C.3C): corrige el recorte de `p_correlation_id` con espacio en frontera de 64 caracteres, restringe `p_target_type` en `record_platform_audit_event` a `('platform_companies', 'company')` y acota `p_metadata` a objeto JSON `<= 4096` bytes.
+- `V18__company_branding.sql` (Fase 8A): añade `nexora.company_branding` con checks de texto plano, `#RRGGBB` y rutas seguras, RLS para miembros/administradores de la empresa, auditoría automática en `audit_events`, ampliación retrocompatible de `nexora.public_course_catalog` y vista `nexora.public_company_branding`.
 
 ### Administración global y creación segura de empresas (Fases 2C.3A y 2C.3B)
 
