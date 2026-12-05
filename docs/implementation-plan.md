@@ -350,6 +350,14 @@ Las 16 pruebas de Expo y la comprobación de TypeScript pasaron. Las regresiones
 Con Ktor y Supabase Auth locales, se probaron los módulos del cliente por HTTP. Ktor verificó el token del registro y del inicio de sesión, devolvió `401` al recibir un token inválido y aceptó la solicitud previa CORS de Expo web. También se comprobó que el cliente limpia la cuenta al salir. Esta ejecución queda registrada como prueba de los módulos del cliente y del contrato HTTP. La comprobación visual en navegador o emulador queda pendiente.
 
 
+### Verificación de 7C
+
+Expo permite matricularse desde el detalle de un curso público gratuito y consultar el listado paginado en «Mis cursos». Usa la sesión verificada de 7B. Un `401` limpia la cuenta y las solicitudes pendientes dejan de actualizar la vista al salir o cambiar de sesión. Los fallos temporales permiten reintentar.
+
+Ktor incluye `courseTitle` en la lista solo cuando el curso figura en la vista del catálogo público. Conserva los campos anteriores y devuelve la matrícula aunque el título no esté disponible. La primera matrícula gratuita crea el perfil básico de la identidad autenticada en la misma transacción si todavía falta. La consulta reutiliza RLS y la vista pública sin migraciones nuevas.
+
+Pasaron 21 pruebas de Expo, TypeScript y la suite por defecto del backend. Con Ktor, PostgreSQL local actualizado a V17 y Supabase Auth se comprobó la primera matrícula de una cuenta sin perfil, las respuestas `201` y `200` con el mismo identificador y el aislamiento entre dos cuentas. En Expo web, «Java desde cero» apareció en «Mis cursos», siguió allí tras volver a iniciar sesión y el listado de la segunda cuenta quedó vacío. La comprobación en emulador queda pendiente.
+
 ## Fase 1 propuesta en cambios revisables
 
 1. **Entorno reproducible.** Confirmar proyecto Auth de desarrollo, emisor, audiencia, tipo de clave y JWKS por canal fiable. Registrar versión PostgreSQL objetivo, red IPv4/IPv6 y modo de conexión, cuota de conexiones y coste aceptado. Preferir desarrollo local gratuito y entorno desechable compatible con Supabase. Verificar Kotlin/Ktor/JDK con una compilación aislada antes de elegir versiones.

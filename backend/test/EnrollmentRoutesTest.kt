@@ -53,6 +53,7 @@ class EnrollmentRoutesTest {
         offers[freeCourse] = CourseOffer(freeCourse, company, CourseStatus.PUBLISHED, CourseVisibility.PUBLIC, 0, eur, true)
         offers[paidCourse] = CourseOffer(paidCourse, company, CourseStatus.PUBLISHED, CourseVisibility.PUBLIC, 4_900, eur, true)
         offers[privateCourse] = CourseOffer(privateCourse, company, CourseStatus.PUBLISHED, CourseVisibility.PRIVATE, 0, eur, true)
+        publicCourseTitles[freeCourse] = "Curso gratuito"
         admins += company to admin.userId
     }
     private val service = EnrollmentService(store.transactions, store)
@@ -71,9 +72,14 @@ class EnrollmentRoutesTest {
         assertEquals(HttpStatusCode.OK, retry.status)
         assertEquals(json(first)["id"], json(retry)["id"])
         assertEquals("free", json(first)["source"].asText())
+        assertFalse(json(first).has("courseTitle"))
 
         val mine = json(client.get("/api/v1/me/enrollments") { bearerAuth("student-token") })
         assertEquals(1, mine["items"].size())
+        assertEquals(json(first)["id"], mine["items"][0]["id"])
+        assertEquals("Curso gratuito", mine["items"][0]["courseTitle"].asText())
+        val other = json(client.get("/api/v1/me/enrollments") { bearerAuth("admin-token") })
+        assertTrue(other["items"].isEmpty)
     }
 
     @Test
@@ -109,6 +115,8 @@ class EnrollmentRoutesTest {
         val redeemed = client.postJson("/api/v1/course-invitations/redeem", """{"code":"$code"}""")
         assertEquals(HttpStatusCode.Created, redeemed.status)
         assertEquals("enrolled", json(redeemed)["result"].asText())
+        val mine = json(client.get("/api/v1/me/enrollments") { bearerAuth("student-token") })
+        assertFalse(mine["items"][0].has("courseTitle"))
 
         val forbidden = client.postJson(
             "/api/v1/courses/$privateCourse/invitations", """{"mode":"complimentary"}""", token = "student-token",

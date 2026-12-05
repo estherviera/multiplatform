@@ -297,7 +297,7 @@ class EnrollmentService(
             else repository.revokeInvitation(session, invitation.id, clock.instant())
         }
 
-    suspend fun listMyEnrollments(principal: AuthenticatedPrincipal, page: PageRequest): PagedResult<Enrollment> =
+    suspend fun listMyEnrollments(principal: AuthenticatedPrincipal, page: PageRequest): PagedResult<ListedEnrollment> =
         transactionManager.inAuthenticatedTransaction(principal, readOnly = true) { session ->
             repository.listEnrollments(session, principal.userId, page)
         }

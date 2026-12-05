@@ -1,6 +1,7 @@
 package com.nexora.backend.adapter.persistence.postgres
 
 import com.nexora.backend.application.enrollment.EnrollmentRepository
+import com.nexora.backend.application.enrollment.ListedEnrollment
 import com.nexora.backend.application.enrollment.StoredOrderRequest
 import com.nexora.backend.application.multitenant.DomainConflictException
 import com.nexora.backend.application.multitenant.ForbiddenOperationException
@@ -71,6 +72,12 @@ class PostgresEnrollmentRepository : EnrollmentRepository {
     ): Enrollment {
         check(userId == session.principal?.userId) { "Enrollments are granted to the authenticated principal only" }
         return translating {
+            if (source == EnrollmentSource.FREE) {
+                session.connection.prepareStatement(ENSURE_LEARNER_PROFILE).use { statement ->
+                    statement.setObject(1, userId)
+                    statement.executeUpdate()
+                }
+            }
             query(session, "SELECT * FROM nexora.grant_enrollment(?, ?, ?::uuid, ?::uuid)", {
                 setObject(1, courseId)
                 setString(2, source.name.lowercase(Locale.ROOT))
@@ -80,12 +87,12 @@ class PostgresEnrollmentRepository : EnrollmentRepository {
         }
     }
 
-    override fun listEnrollments(session: TransactionalSession, userId: UUID, page: PageRequest): PagedResult<Enrollment> {
-        val window = query(session, "$SELECT_ENROLLMENT WHERE user_id = ? ORDER BY created_at DESC, id LIMIT ? OFFSET ?", {
+    override fun listEnrollments(session: TransactionalSession, userId: UUID, page: PageRequest): PagedResult<ListedEnrollment> {
+        val window = query(session, LIST_ENROLLMENTS, {
             setObject(1, userId)
             setInt(2, page.limit + 1)
             setInt(3, page.offset)
-        }, ::enrollment)
+        }) { rows -> ListedEnrollment(enrollment(rows), rows.getString("course_title")) }
         return PagedResult(window.take(page.limit), page.limit, page.offset, window.size > page.limit)
     }
 
@@ -285,6 +292,18 @@ class PostgresEnrollmentRepository : EnrollmentRepository {
 
         const val ENROLLMENT_COLUMNS = "id, course_id, user_id, source, order_id, invitation_id, created_at"
         const val SELECT_ENROLLMENT = "SELECT $ENROLLMENT_COLUMNS FROM nexora.enrollments"
+        const val ENSURE_LEARNER_PROFILE = """
+            INSERT INTO nexora.profiles (id, display_name) VALUES (?, 'Estudiante')
+            ON CONFLICT (id) DO NOTHING
+        """
+        const val LIST_ENROLLMENTS = """
+            SELECT e.*, c.title AS course_title
+            FROM (
+                $SELECT_ENROLLMENT WHERE user_id = ? ORDER BY created_at DESC, id LIMIT ? OFFSET ?
+            ) e
+            LEFT JOIN nexora.public_course_catalog c ON c.id = e.course_id
+            ORDER BY e.created_at DESC, e.id
+        """
 
         const val ORDER_COLUMNS = """id, buyer_id, course_id, invitation_id, price_minor, currency, status,
             failure_reason, request_hash, created_at, resolved_at"""

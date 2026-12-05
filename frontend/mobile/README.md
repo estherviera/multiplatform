@@ -40,6 +40,12 @@ Arranca Ktor y Supabase Auth con la demo local descrita en la [guía de arranque
 2. Con Ktor detenido, inicia sesión y espera el aviso. El catálogo permanece accesible. Vuelve a arrancar Ktor y pulsa **Reintentar** para verificar la cuenta con la sesión en memoria.
 3. Pulsa **Cerrar sesión**. El correo desaparece incluso si la verificación aún está en curso. Si Ktor rechaza el token con `401`, la app pide volver a iniciar sesión.
 
+## Probar la matrícula gratuita
+
+1. Con la demo local y una cuenta iniciada, abre **Java desde cero** en el catálogo y pulsa **Matricularme**.
+2. Entra en **Mis cursos** y comprueba que aparece. Cierra sesión, vuelve a entrar con la misma cuenta y comprueba que la matrícula se mantiene.
+3. Entra con una segunda cuenta y verifica que su listado está vacío. El curso de pago **Introducción a Nexora** queda fuera del flujo de matrícula gratuita.
+
 ## Probar en el navegador
 
 En la terminal de Ktor, añade el origen de Expo a la configuración local de PostgreSQL antes de arrancar el backend. Si Ktor ya estaba en marcha, deténlo y arráncalo de nuevo para que lea la variable.

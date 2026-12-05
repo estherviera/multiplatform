@@ -39,7 +39,11 @@ internal fun Route.registerEnrollmentRoutes(service: EnrollmentService?) {
             val enrollments = service.required()
             val page = enrollments.listMyEnrollments(call.requireVerifiedPrincipal(), call.parsePageRequest())
             call.noStore()
-            call.respond(PagedResponse(page.items.map(::enrollmentBody), page.limit, page.offset, page.hasMore))
+            val items = page.items.map { item ->
+                val body = enrollmentBody(item.enrollment)
+                item.courseTitle?.let { body + ("courseTitle" to it) } ?: body
+            }
+            call.respond(PagedResponse(items, page.limit, page.offset, page.hasMore))
         }
 
         post("/api/v1/courses/{courseId}/enrollments") {

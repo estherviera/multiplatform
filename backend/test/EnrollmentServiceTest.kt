@@ -340,8 +340,8 @@ class EnrollmentServiceTest {
         service.enrollInFreeCourse(principal(other), freeCourse)
 
         val page = service.listMyEnrollments(principal(student), PageRequest())
-        assertEquals(listOf(student), page.items.map { it.userId })
-        assertNotEquals(page.items.single().id, store.enrollments.values.first { it.userId == other }.id)
+        assertEquals(listOf(student), page.items.map { it.enrollment.userId })
+        assertNotEquals(page.items.single().enrollment.id, store.enrollments.values.first { it.userId == other }.id)
     }
 
     private suspend fun issue(mode: InvitationMode, maxUses: Int = 1) =

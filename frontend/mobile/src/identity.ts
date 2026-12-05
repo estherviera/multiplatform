@@ -1,3 +1,5 @@
+import { createAuthorizedKtorRequest } from './ktor.ts';
+
 export type VerifiedIdentity = {
   userId: string;
   expiresAt: string;
@@ -6,33 +8,13 @@ export type VerifiedIdentity = {
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function createIdentityApi(baseUrl: string, request: typeof fetch = fetch) {
+  const send = createAuthorizedKtorRequest(baseUrl, request);
   return {
     async verify(accessToken: string, signal: AbortSignal): Promise<VerifiedIdentity | null> {
-      const url = new URL('/api/v1/auth/me', baseUrl);
-      const loopback = ['127.0.0.1', 'localhost', '10.0.2.2'].includes(url.hostname);
-      if (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) {
-        throw new Error('La verificación de cuenta requiere HTTPS.');
-      }
-
-      const controller = new AbortController();
-      const abort = () => controller.abort();
-      signal.addEventListener('abort', abort, { once: true });
-      if (signal.aborted) abort();
-      const timer = setTimeout(abort, 8_000);
-      try {
-        const response = await request(url, {
-          method: 'GET',
-          headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` },
-          redirect: 'error',
-          signal: controller.signal,
-        });
-        if (response.status === 401) return null;
-        if (!response.ok) throw new Error('No se pudo verificar la cuenta.');
-        return parseIdentity(await response.json());
-      } finally {
-        clearTimeout(timer);
-        signal.removeEventListener('abort', abort);
-      }
+      const { status, data } = await send('/api/v1/auth/me', 'GET', accessToken, signal);
+      if (status === 401) return null;
+      if (status !== 200) throw new Error('No se pudo verificar la cuenta.');
+      return parseIdentity(data);
     },
   };
 }

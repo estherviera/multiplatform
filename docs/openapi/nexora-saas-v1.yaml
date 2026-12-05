@@ -1095,7 +1095,7 @@ paths:
         - $ref: "#/components/parameters/PageOffset"
       responses:
         "200":
-          description: Página de inscripciones propias
+          description: Página de inscripciones propias con el título si el curso figura en el catálogo público
           headers:
             Cache-Control:
               $ref: "#/components/headers/NoStoreCacheControl"
@@ -1114,6 +1114,7 @@ paths:
       tags:
         - Enrollments
       summary: Matricula en un curso público gratuito sin crear orden (idempotente)
+      description: Si la cuenta todavía no tiene perfil, crea uno básico al conceder la primera matrícula.
       operationId: enrollInFreeCourse
       security:
         - BearerAuth: []
@@ -3014,6 +3015,9 @@ components:
       properties:
         id: {type: string, format: uuid}
         courseId: {type: string, format: uuid}
+        courseTitle:
+          type: string
+          description: Título incluido solo en el listado y cuando el curso figura en el catálogo público.
         source:
           type: string
           enum: [free, purchase, invitation]

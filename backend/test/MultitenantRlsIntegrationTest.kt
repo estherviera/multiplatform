@@ -595,7 +595,7 @@ class MultitenantRlsIntegrationTest {
 
             val enrollments = service.listMyEnrollments(buyer, PageRequest()).items
             if (terminal == OrderStatus.COMPLETED) {
-                val enrollment = enrollments.single()
+                val enrollment = enrollments.single().enrollment
                 assertEquals(order.id, enrollment.orderId)
                 assertEquals(enrollment.id, service.confirmOrder(buyer, order.id).enrollment?.id)
             } else {
@@ -637,8 +637,8 @@ class MultitenantRlsIntegrationTest {
             assertNull(loser.enrollment)
             val enrollments = service.listMyEnrollments(first, PageRequest()).items +
                 service.listMyEnrollments(second, PageRequest()).items
-            assertEquals(listOf(winner.enrollment), enrollments)
-            assertEquals(issued.invitation.id, enrollments.single().invitationId)
+            assertEquals(listOf(winner.enrollment), enrollments.map { it.enrollment })
+            assertEquals(issued.invitation.id, enrollments.single().enrollment.invitationId)
             assertEquals(1, service.revokeInvitation(fixture.adminA, issued.invitation.id).uses)
         }
     }

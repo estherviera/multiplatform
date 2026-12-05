@@ -1,6 +1,7 @@
 package com.nexora.backend
 
 import com.nexora.backend.application.enrollment.EnrollmentRepository
+import com.nexora.backend.application.enrollment.ListedEnrollment
 import com.nexora.backend.application.enrollment.EnrollmentService
 import com.nexora.backend.application.enrollment.InvitationRedemptionResult
 import com.nexora.backend.application.enrollment.IssueInvitationCommand
@@ -101,9 +102,12 @@ class InMemoryEnrollmentStore(private val clock: Clock) : EnrollmentRepository {
             .also { enrollments[it.id] = it }
     }
 
-    override fun listEnrollments(session: TransactionalSession, userId: UUID, page: PageRequest): PagedResult<Enrollment> {
+    val publicCourseTitles = mutableMapOf<UUID, String>()
+
+    override fun listEnrollments(session: TransactionalSession, userId: UUID, page: PageRequest): PagedResult<ListedEnrollment> {
         val mine = enrollments.values.filter { it.userId == userId }
-        return PagedResult(mine.drop(page.offset).take(page.limit), page.limit, page.offset, mine.size > page.offset + page.limit)
+        val items = mine.drop(page.offset).take(page.limit).map { ListedEnrollment(it, publicCourseTitles[it.courseId]) }
+        return PagedResult(items, page.limit, page.offset, mine.size > page.offset + page.limit)
     }
 
     override fun findOrderByIdempotencyKey(session: TransactionalSession, buyerId: UUID, idempotencyKey: String) =

@@ -3,8 +3,9 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AuthSession, createAuthApi } from './src/auth';
+import { createEnrollmentApi, EnrollmentPage } from './src/enrollments';
 import { createIdentityApi } from './src/identity';
-import { createSessionStore } from './src/session';
+import { createSessionStore, RunVerified } from './src/session';
 import {
   ActivityIndicator,
   FlatList,
@@ -33,12 +34,18 @@ const localApi = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://12
 const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim() || localApi;
 const api = createCatalogApi(apiUrl);
 const identity = createIdentityApi(apiUrl);
+const enrollments = createEnrollmentApi(apiUrl);
 const localAuth = Platform.OS === 'android' ? 'http://10.0.2.2:55421' : 'http://127.0.0.1:55421';
 const auth = createAuthApi(
   process.env.EXPO_PUBLIC_AUTH_URL?.trim() || (__DEV__ ? localAuth : undefined),
   process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim(),
 );
 type AuthMode = 'signin' | 'signup';
+type EnrollmentAccess = {
+  userId?: string;
+  signIn?: () => void;
+  runVerified: RunVerified;
+};
 
 const colors = {
   canvas: '#F8F7FD',
@@ -98,9 +105,15 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="dark" />
       <SafeAreaView style={styles.safeArea}>
-        {mode ? <AuthForm mode={mode} onChangeMode={setMode} onBack={() => setMode(undefined)}
-          onSignedIn={signedIn => { void session.start(signedIn); setMode(undefined); }} /> : <Catalog account={account} />}
-
+        <View style={mode ? styles.hidden : styles.main}>
+          <Catalog account={account} enrollmentAccess={{
+            userId: accountState.kind === 'verified' ? accountState.identity.userId : undefined,
+            signIn: accountState.kind === 'signedOut' ? () => setMode('signin') : undefined,
+            runVerified: session.runVerified,
+          }} />
+        </View>
+        {mode && <AuthForm mode={mode} onChangeMode={setMode} onBack={() => setMode(undefined)}
+          onSignedIn={signedIn => { void session.start(signedIn); setMode(undefined); }} />}
       </SafeAreaView>
     </SafeAreaProvider>
   );
@@ -109,14 +122,14 @@ export default function App() {
 const sidebarLinks = [
   { label: 'Inicio', icon: 'home-outline', view: 'explore' },
   { label: 'Explorar cursos', icon: 'layers-outline', view: 'explore' },
-  { label: 'Mis cursos', icon: 'school-outline' },
+  { label: 'Mis cursos', icon: 'school-outline', view: 'enrolled' },
   { label: 'Comunidad', icon: 'people-outline' },
   { label: 'Mensajes', icon: 'chatbubble-ellipses-outline' },
   { label: 'Calendario', icon: 'calendar-outline' },
   { label: 'Favoritos', icon: 'heart-outline', view: 'favorites' },
 ] as const;
 
-type CatalogView = 'explore' | 'favorites';
+type CatalogView = 'explore' | 'favorites' | 'enrolled';
 const catalogArt = require('./assets/catalog-art-reference.png');
 
 function ReferenceArt({ region, width, height }: {
@@ -178,7 +191,7 @@ function SearchField({ search, onChange, top = false }: {
   );
 }
 
-function Catalog({ account }: { account: React.ReactNode }) {
+function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enrollmentAccess: EnrollmentAccess }) {
   const { width } = useWindowDimensions();
   const desktop = width >= 890;
   const contentWidth = Math.min(width - (desktop ? 228 : 0), 1240);
@@ -187,6 +200,7 @@ function Catalog({ account }: { account: React.ReactNode }) {
   const [view, setView] = useState<CatalogView>('explore');
   const [favorites, setFavorites] = useState<Record<string, PublicCourse>>({});
   const changeView = (destination: CatalogView) => {
+    setSelected(undefined);
     setView(destination);
     list.current?.scrollToOffset({ offset: 0, animated: false });
   };
@@ -255,7 +269,12 @@ function Catalog({ account }: { account: React.ReactNode }) {
 
   if (selected) {
     return <CourseDetail course={selected} category={categoryNames.get(selected.categoryId ?? '')}
-      onBack={() => setSelected(undefined)} account={account} />;
+      onBack={() => setSelected(undefined)} account={account} enrollmentAction={selected.priceMinor === 0 && (
+        enrollmentAccess.userId
+          ? <EnrollButton key={enrollmentAccess.userId} courseId={selected.id} runVerified={enrollmentAccess.runVerified}
+              onViewCourses={() => changeView('enrolled')} />
+          : enrollmentAccess.signIn && <Action label="Inicia sesión para matricularte" onPress={enrollmentAccess.signIn} />
+      )} />;
   }
 
   return (
@@ -263,23 +282,35 @@ function Catalog({ account }: { account: React.ReactNode }) {
       {desktop && <Sidebar view={view} onChange={changeView} />}
       <View style={styles.main}>
         <View style={styles.topbar}>
-          {desktop ? <SearchField search={search} onChange={setSearch} top /> : (
+          {desktop && view !== 'enrolled' ? <SearchField search={search} onChange={setSearch} top /> : (
             <View style={styles.mobileBrand}>
               <View style={styles.mark}><Text style={styles.markText}>N</Text></View>
               <Text style={styles.brand}>Nexora</Text>
             </View>
           )}
-          <Pressable accessibilityRole="button" accessibilityLabel="Actualizar catálogo"
+          {view !== 'enrolled' && <Pressable accessibilityRole="button" accessibilityLabel="Actualizar catálogo"
             onPress={() => setRefresh(previous => previous + 1)} style={styles.iconButton}>
             <Ionicons name="refresh-outline" size={22} color={colors.muted} />
-          </Pressable>
+          </Pressable>}
+          {!desktop && <Pressable accessibilityRole="button"
+            accessibilityLabel={view === 'enrolled' ? 'Explorar cursos' : 'Mis cursos'}
+            onPress={() => changeView(view === 'enrolled' ? 'explore' : 'enrolled')} style={styles.iconButton}>
+            <Ionicons name={view === 'enrolled' ? 'layers-outline' : 'school-outline'} size={22} color={colors.purple} />
+          </Pressable>}
           <Pressable accessibilityRole="button" accessibilityLabel="Favoritos" accessibilityState={{ selected: view === 'favorites' }}
             onPress={() => changeView(view === 'favorites' ? 'explore' : 'favorites')} style={styles.iconButton}>
             <Ionicons name={view === 'favorites' ? 'heart' : 'heart-outline'} size={22} color={colors.purple} />
           </Pressable>
           {account}
         </View>
-    <FlatList
+    {view === 'enrolled' ? (
+      enrollmentAccess.userId
+        ? <MyCourses key={enrollmentAccess.userId} runVerified={enrollmentAccess.runVerified} />
+        : <View style={[styles.layout, styles.header]}>
+            <Text style={styles.sectionTitle} accessibilityRole="header">Mis cursos</Text>
+            {enrollmentAccess.signIn && <Action label="Inicia sesión para ver tus cursos" onPress={enrollmentAccess.signIn} />}
+          </View>
+    ) : <FlatList
       key={columns}
       ref={list}
       numColumns={columns}
@@ -359,9 +390,95 @@ function Catalog({ account }: { account: React.ReactNode }) {
             <Action label="Siguiente" onPress={() => goToPage(offset + PAGE_SIZE)} />}
         </View>
       ) : undefined}
-    />
+    />}
       </View>
     </View>
+  );
+}
+
+function MyCourses({ runVerified }: { runVerified: RunVerified }) {
+  const [offset, setOffset] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const [page, setPage] = useState<EnrollmentPage>();
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setPage(undefined);
+    setFailed(false);
+    runVerified((token, signal) => enrollments.list(offset, token, signal)).then(result => {
+      if (active && result) setPage(result);
+    }).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => { active = false; };
+  }, [offset, refresh, runVerified]);
+
+  return (
+    <ScrollView contentContainerStyle={[styles.layout, styles.header]}>
+      <Text style={styles.sectionTitle} accessibilityRole="header">Mis cursos</Text>
+      {failed ? (
+        <View style={styles.panel} accessibilityLiveRegion="polite">
+          <Text style={styles.muted}>No se pudieron cargar tus cursos.</Text>
+          <Action label="Reintentar" onPress={() => setRefresh(previous => previous + 1)} />
+        </View>
+      ) : !page ? (
+        <View style={styles.panel} accessible accessibilityRole="progressbar">
+          <ActivityIndicator color={colors.purple} />
+          <Text style={styles.muted}>Cargando tus cursos…</Text>
+        </View>
+      ) : (
+        <>
+          {page.items.length === 0 && (
+            <Text style={styles.muted}>{offset === 0 ? 'Aún no tienes matrículas.' : 'No hay matrículas en esta página.'}</Text>
+          )}
+          {page.items.map(item => (
+            <View style={styles.detailPanel} key={item.id}>
+              <Text style={styles.panelTitle}>{item.courseTitle ?? 'Curso con título no disponible'}</Text>
+            </View>
+          ))}
+          {(offset > 0 || page.hasMore) && <View style={styles.pagination}>
+            {offset > 0 && <Action label="Anterior" onPress={() => setOffset(Math.max(0, offset - page.limit))} />}
+            {page.hasMore && offset + page.limit <= MAX_OFFSET &&
+              <Action label="Siguiente" onPress={() => setOffset(offset + page.limit)} />}
+          </View>}
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+function EnrollButton({ courseId, runVerified, onViewCourses }: {
+  courseId: string; runVerified: RunVerified; onViewCourses: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [message, setMessage] = useState('');
+
+  async function enroll() {
+    setBusy(true);
+    setMessage('');
+    try {
+      const result = await runVerified((token, signal) => enrollments.enroll(courseId, token, signal));
+      if (result) setDone(true);
+    } catch (error) {
+      setMessage(error instanceof Error && error.name === 'Error' ? error.message : 'No se pudo completar la matrícula.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return done ? (
+    <>
+      <Text style={styles.muted} accessibilityLiveRegion="polite">Ya tienes una matrícula en este curso.</Text>
+      <Action label="Ver mis cursos" onPress={onViewCourses} />
+    </>
+  ) : (
+    <>
+      {message !== '' && <Text style={styles.muted} accessibilityLiveRegion="polite">{message}</Text>}
+      <Action label={busy ? 'Matriculando…' : message ? 'Reintentar matrícula' : 'Matricularme'}
+        onPress={enroll} disabled={busy} />
+    </>
   );
 }
 
@@ -430,8 +547,8 @@ function CourseCard({ course, category, width, favorite, onFavorite, onPress }: 
   );
 }
 
-function CourseDetail({ course, category, onBack, account }: {
-  course: PublicCourse; category?: string; onBack: () => void; account: React.ReactNode;
+function CourseDetail({ course, category, onBack, account, enrollmentAction }: {
+  course: PublicCourse; category?: string; onBack: () => void; account: React.ReactNode; enrollmentAction: React.ReactNode;
 }) {
   const { width } = useWindowDimensions();
   const wide = width >= 820;
@@ -484,6 +601,7 @@ function CourseDetail({ course, category, onBack, account }: {
           <Text style={styles.muted}>{course.companyName}</Text>
           {category && <Text style={styles.muted}>{category}</Text>}
           <Text style={styles.price}>{formatCoursePrice(course.priceMinor, course.currency)}</Text>
+          {enrollmentAction}
         </View>
       </View>
     </ScrollView>
@@ -572,6 +690,7 @@ function Action({ label, onPress, disabled }: { label: string; onPress: () => vo
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.canvas },
+  hidden: { display: 'none' },
   dashboard: { flex: 1, flexDirection: 'row' },
   main: { flex: 1, minWidth: 0 },
   list: { flex: 1 },

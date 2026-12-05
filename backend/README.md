@@ -213,6 +213,12 @@ El endpoint `POST /api/v1/platform/companies` está deshabilitado por defecto si
 
 **Pendiente de fases posteriores:** módulos educativos de Fase 3+ (cursos, catálogo público, matrículas, vídeo/Storage, chat y clientes Android/web), configuración de despliegue remoto/staging/CI y rate limiting distribuido para despliegues multirréplica.
 
+## Matrícula gratuita y listado personal
+
+`POST /api/v1/courses/{courseId}/enrollments` matricula al usuario autenticado en un curso público gratuito. Devuelve `201` al crear la matrícula y `200` si la cuenta ya la tiene. Si es su primera matrícula y la cuenta aún carece de perfil, crea un perfil básico en la misma transacción. Un perfil existente conserva su nombre y avatar.
+
+`GET /api/v1/me/enrollments` pagina las matrículas de la identidad del token. Cada entrada puede incluir `courseTitle` cuando el curso figura en el catálogo público. La matrícula sigue en el listado si su título no está disponible en ese catálogo.
+
 ## Archivos privados y eventos de chat
 
 Los archivos de lecciones, publicaciones y mensajes requieren un bucket privado de Supabase Storage y ClamAV. Aplica primero las migraciones V16 y V17 al entorno que vayas a probar. Configura estas variables en el proceso de Ktor.

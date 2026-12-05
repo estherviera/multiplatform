@@ -19,6 +19,8 @@ data class StoredOrderRequest(
     val requestHash: String,
 )
 
+data class ListedEnrollment(val enrollment: Enrollment, val courseTitle: String?)
+
 /**
  * Persistence for phase 4. Every method runs inside the caller's authenticated transaction; the
  * service decides the rules and the adapter keeps the database invariants (uniqueness, locks, RLS).
@@ -43,7 +45,7 @@ interface EnrollmentRepository {
         invitationId: UUID?,
     ): Enrollment
 
-    fun listEnrollments(session: TransactionalSession, userId: UUID, page: PageRequest): PagedResult<Enrollment>
+    fun listEnrollments(session: TransactionalSession, userId: UUID, page: PageRequest): PagedResult<ListedEnrollment>
 
     fun findOrderByIdempotencyKey(session: TransactionalSession, buyerId: UUID, idempotencyKey: String): StoredOrderRequest?
 
