@@ -115,8 +115,8 @@ class PostgresLearningRepository : LearningRepository {
         translating {
             session.connection.prepareStatement(PIN_REVISION).use { statement ->
                 statement.setObject(1, enrollmentId)
-                statement.setTimestamp(2, Timestamp.from(pinnedAt))
-                statement.setObject(3, revisionId)
+                statement.setObject(2, revisionId)
+                statement.setTimestamp(3, Timestamp.from(pinnedAt))
                 statement.setObject(4, revisionId)
                 check(statement.executeUpdate() == 1) { "Expected to pin one revision" }
             }

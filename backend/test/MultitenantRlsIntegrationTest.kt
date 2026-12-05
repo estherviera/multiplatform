@@ -2,16 +2,23 @@ package com.nexora.backend
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.nexora.backend.adapter.persistence.postgres.PostgresEnrollmentRepository
+import com.nexora.backend.adapter.persistence.postgres.PostgresLearningRepository
 import com.nexora.backend.application.courses.CoursePublicationChange
 import com.nexora.backend.application.courses.DraftCourseChange
 import com.nexora.backend.application.enrollment.EnrollmentService
 import com.nexora.backend.application.enrollment.InvitationRedemptionResult
 import com.nexora.backend.application.enrollment.IssueInvitationCommand
+import com.nexora.backend.application.learning.LearningService
+import com.nexora.backend.application.learning.LessonDraft
+import com.nexora.backend.application.learning.ModuleDraft
+import com.nexora.backend.application.learning.SyllabusDraft
 import com.nexora.backend.application.multitenant.DomainConflictException
+import com.nexora.backend.application.multitenant.ResourceNotFoundException
 import com.nexora.backend.domain.courses.CourseStatus
 import com.nexora.backend.domain.courses.CourseVisibility
 import com.nexora.backend.domain.enrollment.InvitationMode
 import com.nexora.backend.domain.enrollment.OrderStatus
+import com.nexora.backend.domain.learning.LessonKind
 import com.nexora.backend.domain.multitenant.PageRequest
 import java.util.concurrent.CyclicBarrier
 import kotlinx.coroutines.Dispatchers
@@ -643,7 +650,29 @@ class MultitenantRlsIntegrationTest {
         }
     }
 
+    @Test
+    fun `first learner access pins the revision and retains progress in PostgreSQL`() = withPublishedCourse(priceMinor = 0) { fixture, courseId, transactions ->
+        val enrollments = EnrollmentService(transactions, PostgresEnrollmentRepository())
+        val learning = LearningService(transactions, PostgresLearningRepository())
+        val revision = learning.publishRevision(
+            fixture.trainerA, fixture.companyA, courseId,
+            SyllabusDraft(listOf(ModuleDraft("Inicio", listOf(
+                LessonDraft("saludo", "Hola", LessonKind.TEXT, body = "Un saludo."),
+                LessonDraft("variables", "Variables", LessonKind.TEXT, body = "Una variable.", prerequisiteKey = "saludo"),
+            )))),
+        )
+        val learner = fixture.memberA
+        val firstLesson = revision.modules.single().lessons.first()
+        enrollments.enrollInFreeCourse(learner, courseId)
+
+        assertEquals(revision.id, learning.openCourse(learner, courseId).revision.id)
+        repeat(2) { assertEquals(50, learning.completeLesson(learner, courseId, firstLesson.id).percent) }
+        assertEquals(50, learning.openCourse(learner, courseId).progress.percent)
+        assertFailsWith<ResourceNotFoundException> { learning.openCourse(fixture.outsider, courseId) }
+    }
+
     private fun withPublishedCourse(
+        priceMinor: Long = 1250,
         block: suspend (TenantFixture, UUID, JdbcTransactionManager) -> Unit,
     ) {
         Assume.assumeTrue(
@@ -674,7 +703,7 @@ class MultitenantRlsIntegrationTest {
                         )
                         ChangeCoursePublication(repository).execute(
                             fixture.trainerA, fixture.companyA, courseId,
-                            CoursePublicationChange.Publish(CourseVisibility.PUBLIC, priceMinor = 1250),
+                            CoursePublicationChange.Publish(CourseVisibility.PUBLIC, priceMinor = priceMinor),
                         )
                         block(fixture, courseId, transactions)
                     }
@@ -682,7 +711,15 @@ class MultitenantRlsIntegrationTest {
             } finally {
                 openMigratorConnection().use { conn ->
                     val statements = listOf(
+                        """DELETE FROM nexora.lesson_completions WHERE enrollment_id IN
+                            (SELECT id FROM nexora.enrollments WHERE course_id = ?)""",
+                        "DELETE FROM nexora.enrollment_revisions WHERE course_id = ?",
                         "DELETE FROM nexora.enrollments WHERE course_id = ?",
+                        """DELETE FROM nexora.revision_lessons WHERE revision_id IN
+                            (SELECT id FROM nexora.course_revisions WHERE course_id = ?)""",
+                        """DELETE FROM nexora.revision_modules WHERE revision_id IN
+                            (SELECT id FROM nexora.course_revisions WHERE course_id = ?)""",
+                        "DELETE FROM nexora.course_revisions WHERE course_id = ?",
                         "DELETE FROM nexora.simulated_orders WHERE course_id = ?",
                         """DELETE FROM nexora.course_invitation_redemptions
                             WHERE invitation_id IN (SELECT id FROM nexora.course_invitations WHERE course_id = ?)""",

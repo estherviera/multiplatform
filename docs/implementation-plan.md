@@ -358,6 +358,16 @@ Ktor incluye `courseTitle` en la lista solo cuando el curso figura en la vista d
 
 Pasaron 21 pruebas de Expo, TypeScript y la suite por defecto del backend. Con Ktor, PostgreSQL local actualizado a V17 y Supabase Auth se comprobó la primera matrícula de una cuenta sin perfil, las respuestas `201` y `200` con el mismo identificador y el aislamiento entre dos cuentas. En Expo web, «Java desde cero» apareció en «Mis cursos», siguió allí tras volver a iniciar sesión y el listado de la segunda cuenta quedó vacío. La comprobación en emulador queda pendiente.
 
+### Verificación de 7D
+
+En Expo, «Mis cursos» abre la revisión del temario que Ktor fija para la matrícula. El alumno puede leer y completar lecciones de texto, consultar su avance y ver el historial de un curso de solo lectura. La interfaz indica los prerrequisitos pendientes. La sesión de 7B protege las solicitudes y descarta las respuestas de una cuenta que ya salió.
+
+La semilla local de «Java desde cero» publica dos lecciones con un prerrequisito. Se ejecutó dos veces sobre PostgreSQL y quedó una sola revisión con dos lecciones. Se corrigió el orden de los parámetros JDBC que impedía fijar la revisión en el primer acceso, sin cambiar el contrato ni añadir una migración.
+
+Pasaron las 27 pruebas de Expo, TypeScript y la suite por defecto del backend (141 aprobadas, 29 omitidas). La nueva regresión de aprendizaje pasó en una ejecución aparte con PostgreSQL y Supabase Auth locales.
+
+En Expo web, el avance pasó de 0 % a 50 %, se habilitó la segunda lección y el 50 % reapareció al cerrar y volver a iniciar sesión. La segunda cuenta vio «Mis cursos» vacío. Las rutas de Ktor devolvieron 50 % al repetir la misma finalización, `409` al intentar completar la segunda lección antes de la primera y `404` para lectura y escritura con la cuenta sin matrícula. Queda pendiente la comprobación en emulador.
+
 ## Fase 1 propuesta en cambios revisables
 
 1. **Entorno reproducible.** Confirmar proyecto Auth de desarrollo, emisor, audiencia, tipo de clave y JWKS por canal fiable. Registrar versión PostgreSQL objetivo, red IPv4/IPv6 y modo de conexión, cuota de conexiones y coste aceptado. Preferir desarrollo local gratuito y entorno desechable compatible con Supabase. Verificar Kotlin/Ktor/JDK con una compilación aislada antes de elegir versiones.

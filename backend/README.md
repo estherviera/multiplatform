@@ -219,6 +219,12 @@ El endpoint `POST /api/v1/platform/companies` está deshabilitado por defecto si
 
 `GET /api/v1/me/enrollments` pagina las matrículas de la identidad del token. Cada entrada puede incluir `courseTitle` cuando el curso figura en el catálogo público. La matrícula sigue en el listado si su título no está disponible en ese catálogo.
 
+## Temario y progreso del alumno
+
+`GET /api/v1/courses/{courseId}/learning` abre el temario para la cuenta matriculada y fija la revisión en el primer acceso. `POST /api/v1/courses/{courseId}/lessons/{lessonId}/complete` guarda la finalización de una lección de texto y devuelve el progreso calculado por Ktor. El servidor comprueba la matrícula, el estado del curso y los prerrequisitos. Repetir una finalización conserva el mismo avance.
+
+La demo local publica un módulo con dos lecciones de texto para **Java desde cero** si el curso aún carece de temario.
+
 ## Archivos privados y eventos de chat
 
 Los archivos de lecciones, publicaciones y mensajes requieren un bucket privado de Supabase Storage y ClamAV. Aplica primero las migraciones V16 y V17 al entorno que vayas a probar. Configura estas variables en el proceso de Ktor.

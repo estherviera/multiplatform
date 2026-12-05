@@ -46,6 +46,12 @@ Arranca Ktor y Supabase Auth con la demo local descrita en la [guía de arranque
 2. Entra en **Mis cursos** y comprueba que aparece. Cierra sesión, vuelve a entrar con la misma cuenta y comprueba que la matrícula se mantiene.
 3. Entra con una segunda cuenta y verifica que su listado está vacío. El curso de pago **Introducción a Nexora** queda fuera del flujo de matrícula gratuita.
 
+## Probar el temario y el progreso
+
+1. Con la demo local, matricúlate en **Java desde cero** y abre el curso desde **Mis cursos**.
+2. Lee **Hola, mundo** y pulsa **Marcar como completada**. El progreso debe pasar al 50 % y habilitar **Variables en Java**.
+3. Cierra sesión, vuelve a entrar con la misma cuenta y abre el curso. **Hola, mundo** debe seguir completada. Con una segunda cuenta sin matrícula, el curso queda fuera de su listado.
+
 ## Probar en el navegador
 
 En la terminal de Ktor, añade el origen de Expo a la configuración local de PostgreSQL antes de arrancar el backend. Si Ktor ya estaba en marcha, deténlo y arráncalo de nuevo para que lea la variable.

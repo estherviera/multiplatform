@@ -3,8 +3,9 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AuthSession, createAuthApi } from './src/auth';
-import { createEnrollmentApi, EnrollmentPage } from './src/enrollments';
+import { createEnrollmentApi, Enrollment, EnrollmentPage } from './src/enrollments';
 import { createIdentityApi } from './src/identity';
+import { completedActivityKeys, createLearningApi, LearningView, Lesson, textLessonStatus } from './src/learning';
 import { createSessionStore, RunVerified } from './src/session';
 import {
   ActivityIndicator,
@@ -35,6 +36,7 @@ const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim() || localApi;
 const api = createCatalogApi(apiUrl);
 const identity = createIdentityApi(apiUrl);
 const enrollments = createEnrollmentApi(apiUrl);
+const learning = createLearningApi(apiUrl);
 const localAuth = Platform.OS === 'android' ? 'http://10.0.2.2:55421' : 'http://127.0.0.1:55421';
 const auth = createAuthApi(
   process.env.EXPO_PUBLIC_AUTH_URL?.trim() || (__DEV__ ? localAuth : undefined),
@@ -401,6 +403,7 @@ function MyCourses({ runVerified }: { runVerified: RunVerified }) {
   const [refresh, setRefresh] = useState(0);
   const [page, setPage] = useState<EnrollmentPage>();
   const [failed, setFailed] = useState(false);
+  const [selected, setSelected] = useState<Enrollment>();
 
   useEffect(() => {
     let active = true;
@@ -413,6 +416,11 @@ function MyCourses({ runVerified }: { runVerified: RunVerified }) {
     });
     return () => { active = false; };
   }, [offset, refresh, runVerified]);
+
+  if (selected) {
+    return <CourseLearning key={selected.courseId} course={selected} runVerified={runVerified}
+      onBack={() => setSelected(undefined)} />;
+  }
 
   return (
     <ScrollView contentContainerStyle={[styles.layout, styles.header]}>
@@ -433,9 +441,10 @@ function MyCourses({ runVerified }: { runVerified: RunVerified }) {
             <Text style={styles.muted}>{offset === 0 ? 'Aún no tienes matrículas.' : 'No hay matrículas en esta página.'}</Text>
           )}
           {page.items.map(item => (
-            <View style={styles.detailPanel} key={item.id}>
+            <Pressable style={styles.detailPanel} key={item.id} accessibilityRole="button"
+              onPress={() => setSelected(item)}>
               <Text style={styles.panelTitle}>{item.courseTitle ?? 'Curso con título no disponible'}</Text>
-            </View>
+            </Pressable>
           ))}
           {(offset > 0 || page.hasMore) && <View style={styles.pagination}>
             {offset > 0 && <Action label="Anterior" onPress={() => setOffset(Math.max(0, offset - page.limit))} />}
@@ -446,6 +455,129 @@ function MyCourses({ runVerified }: { runVerified: RunVerified }) {
       )}
     </ScrollView>
   );
+}
+
+function CourseLearning({ course, runVerified, onBack }: {
+  course: Enrollment; runVerified: RunVerified; onBack: () => void;
+}) {
+  const [view, setView] = useState<LearningView>();
+  const [loadError, setLoadError] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const [selected, setSelected] = useState<Lesson>();
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const savePending = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    runVerified((token, signal) => learning.open(course.courseId, token, signal)).then(result => {
+      if (active && result) setView(result);
+    }).catch(error => {
+      if (active) setLoadError(learningError(error, 'No se pudo cargar el temario.'));
+    });
+    return () => { active = false; };
+  }, [course.courseId, refresh, runVerified]);
+
+  function reload() {
+    setView(undefined);
+    setSelected(undefined);
+    setLoadError('');
+    setSaveError('');
+    setRefresh(previous => previous + 1);
+  }
+
+  async function complete(lesson: Lesson, revisionId: string) {
+    if (savePending.current) return;
+    savePending.current = true;
+    setSaving(true);
+    setSaveError('');
+    try {
+      const progress = await runVerified((token, signal) =>
+        learning.complete(course.courseId, revisionId, lesson.id, token, signal));
+      if (progress) setView(current => current?.revision.id === revisionId ? { ...current, progress } : current);
+    } catch (error) {
+      setSaveError(learningError(error, 'No se pudo guardar el progreso.'));
+    } finally {
+      savePending.current = false;
+      setSaving(false);
+    }
+  }
+
+  const completed = view ? completedActivityKeys(view) : new Set<string>();
+
+  return (
+    <ScrollView contentContainerStyle={[styles.layout, styles.header]}>
+      <View style={styles.detailTop}>
+        <Text style={styles.sectionTitle} accessibilityRole="header">{course.courseTitle ?? 'Temario del curso'}</Text>
+        <Action label="Volver a Mis cursos" onPress={onBack} />
+      </View>
+      {loadError ? (
+        <View style={styles.panel} accessibilityLiveRegion="polite">
+          <Text style={styles.muted}>{loadError}</Text>
+          <Action label="Reintentar" onPress={reload} />
+        </View>
+      ) : !view ? (
+        <View style={styles.panel} accessible accessibilityRole="progressbar">
+          <ActivityIndicator color={colors.purple} />
+          <Text style={styles.muted}>Cargando temario…</Text>
+        </View>
+      ) : (
+        <>
+          <Text style={styles.panelTitle} accessibilityLiveRegion="polite">
+            {view.progress.percent} % completado ({view.progress.completedLessons} de {view.progress.totalLessons} lecciones)
+          </Text>
+          {!view.canProgress && <Text style={styles.muted}>Curso de solo lectura.</Text>}
+          {view.revision.modules.map(module => (
+            <View key={module.id} style={styles.detailPanel}>
+              <Text style={styles.panelTitle} accessibilityRole="header">{module.title}</Text>
+              {module.lessons.map(lesson => {
+                const status = textLessonStatus(lesson, completed, view.canProgress);
+                const isOpen = selected?.id === lesson.id;
+                return (
+                  <View key={lesson.id} style={styles.lesson}>
+                    {status === 'locked' || status === 'exercise' ? (
+                      <>
+                        <Text style={styles.panelTitle}>{lesson.title}</Text>
+                        <Text style={styles.muted}>
+                          {status === 'locked' ? 'Completa primero la lección requerida.' :
+                            completed.has(lesson.activityKey) ? 'Ejercicio completado.' : 'Ejercicio pendiente.'}
+                        </Text>
+                      </>
+                    ) : (
+                      <Pressable accessibilityRole="button" accessibilityState={{ expanded: isOpen }} disabled={saving}
+                        onPress={() => { setSelected(isOpen ? undefined : lesson); setSaveError(''); }}>
+                        <Text style={styles.action}>{lesson.title}</Text>
+                      </Pressable>
+                    )}
+                    {status === 'completed' && <Text style={styles.muted}>Lección completada</Text>}
+                    {isOpen && status !== 'locked' && status !== 'exercise' && (
+                      <>
+                        <Text style={styles.muted} selectable>{lesson.body}</Text>
+                        {status === 'available' && (
+                          <Action label={saving ? 'Guardando…' : saveError ? 'Reintentar guardado' : 'Marcar como completada'} disabled={saving}
+                            onPress={() => complete(lesson, view.revision.id)} />
+                        )}
+                        {saveError !== '' && (
+                          <>
+                            <Text style={styles.muted} accessibilityLiveRegion="polite">{saveError}</Text>
+                            <Action label="Actualizar temario" onPress={reload} />
+                          </>
+                        )}
+                      </>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          ))}
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+function learningError(error: unknown, fallback: string): string {
+  return error instanceof Error && error.name === 'Error' ? error.message : fallback;
 }
 
 function EnrollButton({ courseId, runVerified, onViewCourses }: {
