@@ -32,6 +32,14 @@ El emulador usa `http://10.0.2.2:8080` para llegar a Ktor en Windows. El simulad
 
 El cliente usa la API pública y deja toda la conexión a PostgreSQL en Ktor.
 
+## Probar la sesión con Ktor
+
+Arranca Ktor y Supabase Auth con la demo local descrita en la [guía de arranque](../../docs/arranque-nexora.md#demo-local-con-cuentas-persistentes). Si configuras ambos servicios por separado, Ktor debe verificar los tokens del mismo proyecto de Supabase que usa Expo.
+
+1. Regístrate o inicia sesión. Expo consulta `GET /api/v1/auth/me` y muestra el correo cuando Ktor verifica la identidad. Si el registro requiere confirmar el correo, confirma primero e inicia sesión después.
+2. Con Ktor detenido, inicia sesión y espera el aviso. El catálogo permanece accesible. Vuelve a arrancar Ktor y pulsa **Reintentar** para verificar la cuenta con la sesión en memoria.
+3. Pulsa **Cerrar sesión**. El correo desaparece incluso si la verificación aún está en curso. Si Ktor rechaza el token con `401`, la app pide volver a iniciar sesión.
+
 ## Probar en el navegador
 
 En la terminal de Ktor, añade el origen de Expo a la configuración local de PostgreSQL antes de arrancar el backend. Si Ktor ya estaba en marcha, deténlo y arráncalo de nuevo para que lea la variable.

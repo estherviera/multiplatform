@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AuthSession, createAuthApi } from './src/auth';
+import { createIdentityApi } from './src/identity';
+import { createSessionStore } from './src/session';
 import {
   ActivityIndicator,
   FlatList,
@@ -28,7 +30,9 @@ import {
 } from './src/catalog';
 
 const localApi = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://127.0.0.1:8080';
-const api = createCatalogApi(process.env.EXPO_PUBLIC_API_URL?.trim() || localApi);
+const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim() || localApi;
+const api = createCatalogApi(apiUrl);
+const identity = createIdentityApi(apiUrl);
 const localAuth = Platform.OS === 'android' ? 'http://10.0.2.2:55421' : 'http://127.0.0.1:55421';
 const auth = createAuthApi(
   process.env.EXPO_PUBLIC_AUTH_URL?.trim() || (__DEV__ ? localAuth : undefined),
@@ -55,35 +59,38 @@ type CourseState =
 
 export default function App() {
   const [mode, setMode] = useState<AuthMode>();
-  const [session, setSession] = useState<AuthSession>();
-  const [signingOut, setSigningOut] = useState(false);
+  const [session] = useState(() => createSessionStore(identity.verify, auth.signOut));
+  const accountState = useSyncExternalStore(session.subscribe, session.getSnapshot);
 
-  const terminate = async () => {
-    if (!session || signingOut) return;
-    setSigningOut(true);
-    try {
-      await auth.signOut(session);
-    } catch {
-      // Clear this device's session even if the server is temporarily unreachable.
-    } finally {
-      setSession(undefined);
-      setSigningOut(false);
-    }
-  };
-
-  const account = session ? (
+  const account = accountState.kind === 'signedOut' ? (
     <View style={styles.accountRow}>
-      <Text style={styles.muted} numberOfLines={1}>{session.user.email}</Text>
-      <Pressable accessibilityRole="button" disabled={signingOut} onPress={terminate} style={styles.accountLink}>
-        <Text style={styles.action}>{signingOut ? 'Cerrando…' : 'Cerrar sesión'}</Text>
-      </Pressable>
-    </View>
-  ) : (
-    <View style={styles.accountRow}>
+      {accountState.rejected && (
+        <Text style={styles.muted} accessibilityLiveRegion="polite">
+          La sesión no es válida. Vuelve a iniciar sesión.
+        </Text>
+      )}
       <Pressable accessibilityRole="button" onPress={() => setMode('signin')} style={styles.accountLink}>
         <Text style={styles.action}>Iniciar sesión</Text>
       </Pressable>
       <Action label="Registrarse" onPress={() => setMode('signup')} />
+    </View>
+  ) : (
+    <View style={styles.accountRow}>
+      {accountState.kind === 'checking' && (
+        <Text style={styles.muted} accessibilityLiveRegion="polite">Verificando cuenta…</Text>
+      )}
+      {accountState.kind === 'unavailable' && (
+        <>
+          <Text style={styles.muted} accessibilityLiveRegion="polite">No se pudo verificar tu cuenta.</Text>
+          <Action label="Reintentar" onPress={session.retry} />
+        </>
+      )}
+      {accountState.kind === 'verified' && (
+        <Text style={styles.muted} numberOfLines={1}>{accountState.email}</Text>
+      )}
+      <Pressable accessibilityRole="button" onPress={session.signOut} style={styles.accountLink}>
+        <Text style={styles.action}>Cerrar sesión</Text>
+      </Pressable>
     </View>
   );
 
@@ -92,7 +99,8 @@ export default function App() {
       <StatusBar style="dark" />
       <SafeAreaView style={styles.safeArea}>
         {mode ? <AuthForm mode={mode} onChangeMode={setMode} onBack={() => setMode(undefined)}
-          onSignedIn={signedIn => { setSession(signedIn); setMode(undefined); }} /> : <Catalog account={account} />}
+          onSignedIn={signedIn => { void session.start(signedIn); setMode(undefined); }} /> : <Catalog account={account} />}
+
       </SafeAreaView>
     </SafeAreaProvider>
   );
@@ -526,7 +534,7 @@ function AuthForm({ mode, onChangeMode, onSignedIn, onBack }: {
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.layout}>
       <View style={styles.detailTop}>
         <Text style={styles.brand}>Nexora</Text>
-        <Action label="Volver al catálogo" onPress={onBack} />
+        <Action label="Volver al catálogo" onPress={onBack} disabled={busy} />
       </View>
       <View style={styles.authPanel}>
         <Text style={styles.panelTitle} accessibilityRole="header">{signup ? 'Crear cuenta' : 'Iniciar sesión'}</Text>
@@ -553,9 +561,10 @@ function AuthForm({ mode, onChangeMode, onSignedIn, onBack }: {
   );
 }
 
-function Action({ label, onPress }: { label: string; onPress: () => void }) {
+function Action({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.button}>
+    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled}
+      style={[styles.button, disabled && styles.disabled]}>
       <Text style={styles.buttonText}>{label}</Text>
     </Pressable>
   );

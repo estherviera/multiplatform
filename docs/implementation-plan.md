@@ -339,6 +339,17 @@ Cada incremento requiere pruebas de regresión proporcionales y resultados regis
 recorrido de alumno requiere una ejecución en Expo con Ktor, PostgreSQL y Supabase Auth en un entorno desechable.
 Después del recorrido gratuito se planificarán los archivos privados, la comunidad y el chat con tutor.
 
+### Verificación de 7B
+
+Expo consulta `GET /api/v1/auth/me` con el token de Supabase tras iniciar sesión o recibir una sesión al registrarse. Solo muestra la cuenta cuando la identidad de Ktor coincide con la del usuario de Supabase. Si el registro exige confirmación por correo, la verificación espera al inicio de sesión.
+
+Un `401` limpia la sesión local y pide volver a entrar. Ante un fallo de red o un `503`, la sesión sigue en memoria y la verificación se puede repetir desde el catálogo. Cerrar sesión borra la cuenta de inmediato y descarta las respuestas de identidad pendientes.
+
+Las 16 pruebas de Expo y la comprobación de TypeScript pasaron. Las regresiones cubren la identidad tras acceso y registro, el rechazo, el reintento, la respuesta inválida y el cierre con una petición pendiente.
+
+Con Ktor y Supabase Auth locales, se probaron los módulos del cliente por HTTP. Ktor verificó el token del registro y del inicio de sesión, devolvió `401` al recibir un token inválido y aceptó la solicitud previa CORS de Expo web. También se comprobó que el cliente limpia la cuenta al salir. Esta ejecución queda registrada como prueba de los módulos del cliente y del contrato HTTP. La comprobación visual en navegador o emulador queda pendiente.
+
+
 ## Fase 1 propuesta en cambios revisables
 
 1. **Entorno reproducible.** Confirmar proyecto Auth de desarrollo, emisor, audiencia, tipo de clave y JWKS por canal fiable. Registrar versión PostgreSQL objetivo, red IPv4/IPv6 y modo de conexión, cuota de conexiones y coste aceptado. Preferir desarrollo local gratuito y entorno desechable compatible con Supabase. Verificar Kotlin/Ktor/JDK con una compilación aislada antes de elegir versiones.
