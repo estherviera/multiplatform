@@ -1,52 +1,30 @@
 # Nexora
 
-Nexora es un proyecto de comunidades y formación. El repositorio reúne una app Android y una API local. La app usa sus propios datos en el dispositivo. La conexión entre la app y la API queda pendiente.
+Nexora es una plataforma de comunidades y formación. Expo es el cliente principal para el desarrollo del SaaS. El servidor usa Kotlin y Ktor, con PostgreSQL para los datos y Supabase Auth para las cuentas.
 
-## Qué está implementado
+| Ruta | Contenido |
+| --- | --- |
+| `frontend/mobile/` | Cliente Expo y TypeScript. Consulta el catálogo público de Ktor y permite registrarse e iniciar y cerrar sesión. |
+| `backend/` | API SaaS con perfiles, empresas, cursos, matrículas, aprendizaje, comunidad y tutoría. Incluye la API de demostración con SQLite. |
+| `frontend/android/` | Prototipo Android con Kotlin y Compose. Guarda sus datos y sesiones en el dispositivo. |
 
-- **App Android.** Kotlin y Jetpack Compose, con navegación por comunidades y cursos, pantallas de acceso y perfil, y datos locales con Room y DataStore.
-- **Backend.** API en Kotlin/JVM con SQLite para comprobar el estado del servidor y crear, listar, consultar, renombrar y eliminar comunidades. Los datos permanecen guardados después de reiniciar el servidor.
-- **Pruebas.** Pruebas unitarias de Android y pruebas de integración del backend. Las del backend cubren las operaciones por HTTP, la persistencia en SQLite y las respuestas ante datos inválidos o comunidades inexistentes.
+## Arranque
 
-## Estructura
+La [guía de arranque](docs/arranque-nexora.md) explica cómo iniciar Ktor, preparar un curso de ejemplo y abrir el cliente Expo. La [guía de Expo](frontend/mobile/README.md) detalla cómo probarlo en el emulador Android y en el navegador. Consulta también el [contrato OpenAPI](docs/openapi/nexora-saas-v1.yaml) y la [configuración del backend](backend/README.md).
 
-```text
-frontend/android/       App Android, módulo :app de Gradle
-backend/
-  domain/              Entidades y reglas
-  application/         Casos de uso y puertos
-  adapter/http/        Rutas HTTP
-  adapter/persistence/ Repositorio SQLite
-  bootstrap/           Punto de arranque
-  test/                Pruebas de integración
-gradle/                Configuración y wrapper de Gradle
-```
+## Comprobaciones
 
-## Cómo ejecutarlo
-
-Abre la raíz del repositorio en Android Studio. Para ejecutar la app, sincroniza Gradle y selecciona el módulo `app` y un emulador o dispositivo.
-
-Desde la raíz, ejecuta estas comprobaciones en PowerShell:
+Desde la raíz, con JDK 17 y Node.js 24:
 
 ```powershell
-.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest
 .\gradlew.bat -p backend test
+npm.cmd --prefix frontend/mobile ci
+npm.cmd --prefix frontend/mobile test
+npm.cmd --prefix frontend/mobile run typecheck
 ```
 
-Para arrancar la API local:
+Para compilar y comprobar el prototipo Android, usa `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`. La [guía del backend](backend/README.md#ejecución-de-pruebas-unitarias-y-de-integración-local) recoge los pasos adicionales para las pruebas con PostgreSQL y Supabase Auth.
 
-```powershell
-.\gradlew.bat -p backend run
-```
+## Próxima entrega
 
-Con el servidor arrancado, puedes abrir [el estado del servidor](http://127.0.0.1:3000/health) y [el listado de comunidades](http://127.0.0.1:3000/api/communities). El listado devuelve `{"items":[]}` en una base de datos nueva.
-
-## Próxima etapa
-
-La preparación del backend SaaS, las decisiones aceptadas y los resultados de verificación están en el [informe previo a la Fase 1](docs/preparacion-fase-1.md). El entorno PostgreSQL desechable tiene una [guía independiente](docs/postgres-local.md).
-
-1. Implementar el registro, el inicio de sesión y las sesiones en la API.
-2. Asociar comunidades con propietarios y miembros, y proteger las operaciones de edición y borrado.
-3. Añadir publicaciones y comentarios, y conectar los clientes con la API.
-
-Consulta la [guía de Android](GUIA.md) y la [documentación de la API](backend/README.md) para ver más detalles.
+La fase 7 conectará en Expo la matrícula gratuita, la lista de cursos del alumno, el acceso a la primera lección y el guardado del progreso. Los [incrementos y criterios de aceptación](docs/implementation-plan.md#fase-7--primer-recorrido-móvil) están en el plan de implementación.

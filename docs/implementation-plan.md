@@ -325,6 +325,20 @@ Pasaron cuatro pruebas del cliente y la comprobación de TypeScript. Expo export
 
 El cliente ya permite registrar cuentas e iniciar y cerrar sesión con Supabase Auth. En local se comprobó que la cuenta persiste después de reiniciar PostgreSQL y que Ktor acepta el token en la ruta de identidad. Quedan pendientes los recorridos autenticados de matrícula, aprendizaje y chat.
 
+### Próximos incrementos
+
+| Incremento | Alcance | Criterio de aceptación |
+| --- | --- | --- |
+| 7A · Base de desarrollo | Establecer Expo como cliente principal del SaaS, documentar el arranque y añadir comprobaciones automáticas. | La guía enlaza el arranque de catálogo desde una copia limpia. GitHub Actions ejecuta las pruebas del backend, las de Expo y TypeScript en cada PR. |
+| 7B · Sesión con Ktor | Usar la sesión de Supabase para consultar la identidad en Ktor y gestionar expiración y cierre de sesión. | Una cuenta activa obtiene su identidad de Ktor. Una sesión expirada se recupera o pide volver a entrar. Tras cerrar sesión, se limpian los datos de la cuenta en el cliente. |
+| 7C · Matrícula gratuita | Matricular desde el catálogo y mostrar las inscripciones en «Mis cursos». | Un curso gratuito aparece en «Mis cursos» tras matricularse. Repetir la acción conserva una sola inscripción y un fallo de conexión permite reintentar. |
+| 7D · Lección y progreso | Abrir el temario, mostrar una lección y guardar progreso con la API existente. | El progreso guardado reaparece al volver a abrir la app. Una segunda cuenta sin matrícula queda fuera del contenido protegido. |
+
+Cada incremento se cierra con un commit descriptivo que incluye solo los cambios de esa entrega.
+Cada incremento requiere pruebas de regresión proporcionales y resultados registrados en el plan. El cierre del
+recorrido de alumno requiere una ejecución en Expo con Ktor, PostgreSQL y Supabase Auth en un entorno desechable.
+Después del recorrido gratuito se planificarán los archivos privados, la comunidad y el chat con tutor.
+
 ## Fase 1 propuesta en cambios revisables
 
 1. **Entorno reproducible.** Confirmar proyecto Auth de desarrollo, emisor, audiencia, tipo de clave y JWKS por canal fiable. Registrar versión PostgreSQL objetivo, red IPv4/IPv6 y modo de conexión, cuota de conexiones y coste aceptado. Preferir desarrollo local gratuito y entorno desechable compatible con Supabase. Verificar Kotlin/Ktor/JDK con una compilación aislada antes de elegir versiones.
