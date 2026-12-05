@@ -32,6 +32,7 @@ import com.nexora.backend.application.multitenant.MembershipManagementService
 import com.nexora.backend.application.multitenant.ProfileService
 import com.nexora.backend.application.platform.PlatformCompanyService
 import com.nexora.backend.application.platform.PlatformRateLimiter
+import com.nexora.backend.application.reporting.CompanyReportingService
 import com.nexora.backend.bootstrap.AppConfig
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -60,6 +61,7 @@ fun Application.nexoraSaasModule(
     companyQueryService: CompanyQueryService? = null,
     membershipManagementService: MembershipManagementService? = null,
     companyBrandingService: CompanyBrandingService? = null,
+    companyReportingService: CompanyReportingService? = null,
     globalAdminAuthorizer: GlobalAdminAuthorizer = defaultGlobalAdminAuthorizer(config, accessTokenVerifier),
     platformCompanyService: PlatformCompanyService? = null,
     platformRateLimiter: PlatformRateLimiter = PlatformRateLimiter(
@@ -135,6 +137,7 @@ fun Application.nexoraSaasModule(
         registerMultitenantRoutes(profileService, companyQueryService)
         registerMembershipManagementRoutes(membershipManagementService)
         registerCompanyBrandingRoutes(companyBrandingService)
+        registerReportingRoutes(companyReportingService)
         registerCourseRoutes(createDraftCourse, editDraftCourse)
         registerCoursePublicationRoutes(manageDraftCourse, changeCoursePublication, listPublicCourses, readCourseTaxonomy)
         registerEnrollmentRoutes(enrollmentService)

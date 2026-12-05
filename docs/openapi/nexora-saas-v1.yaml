@@ -10,7 +10,8 @@ info:
     por RLS y auditoría durable, y creación atómica e idempotente de empresas por el
     administrador global verificado mediante MFA `aal2` reciente y ejecutor SQL dedicado `app_platform`.
     Incluye gestión de borradores, equipo docente, publicación, archivado y catálogo público de cursos (fase 3),
-    y branding estructurado de empresa con proyección segura en catálogo (fase 8A).
+    branding estructurado de empresa con proyección segura en catálogo (fase 8A),
+    e informes académicos de solo lectura con consulta de auditoría por empresa (fase 8B).
 servers:
   - url: http://127.0.0.1:8080
     description: Entorno local de desarrollo Ktor SaaS
@@ -37,6 +38,8 @@ tags:
     description: Fase 5. Temarios versionados, progreso individual e intentos calificados por el servidor.
   - name: Community
     description: Fase 6. Comunidad de curso (publicaciones, comentarios, reacciones, reportes) y chat 1:1 con tutor.
+  - name: Reporting
+    description: Fase 8B. Informes académicos de solo lectura por empresa/curso con auditoría obligatoria y consulta RLS de auditoría.
 paths:
   /health/live:
     get:
@@ -1119,6 +1122,163 @@ paths:
                 $ref: '#/components/schemas/PublicCompanyBrandingResponse'
         '400':
           $ref: '#/components/responses/BadRequestError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/companies/{companyId}/reports/overview:
+    get:
+      tags:
+        - Reporting
+      summary: Resumen académico agregado por cursos de la empresa (solo company_admin activo, solo lectura, auditado)
+      operationId: getCompanyOverviewReport
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - name: from
+          in: query
+          required: false
+          description: Límite inferior inclusivo ISO-8601 UTC sobre fecha de matrícula.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: Límite superior inclusivo ISO-8601 UTC sobre fecha de matrícula.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Resumen agregado de cursos y matrículas de la empresa
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompanyOverviewReportResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/companies/{companyId}/courses/{courseId}/reports/progress:
+    get:
+      tags:
+        - Reporting
+      summary: Informe paginado de progreso y calificaciones por inscripción de un curso (company_admin o formador asignado, solo lectura, auditado)
+      operationId: getCourseProgressReport
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - name: courseId
+          in: path
+          required: true
+          description: UUID canónico del curso.
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - $ref: '#/components/parameters/PageLimit'
+        - $ref: '#/components/parameters/PageOffset'
+      responses:
+        '200':
+          description: Página de progreso y calificaciones individuales sin datos privados de chat ni emails
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagedLearnerProgressReportResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/companies/{companyId}/audit-events:
+    get:
+      tags:
+        - Reporting
+      summary: Lista paginada y filtrada de eventos durables de auditoría de la empresa (solo company_admin activo)
+      operationId: listCompanyAuditEvents
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - name: action
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^[a-z0-9._-]{1,80}$'
+        - name: outcome
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [succeeded, denied, failed]
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - $ref: '#/components/parameters/PageLimit'
+        - $ref: '#/components/parameters/PageOffset'
+      responses:
+        '200':
+          description: Eventos durables de auditoría de la empresa filtrados por RLS
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagedAuditEventResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
         '404':
           $ref: '#/components/responses/NotFoundError'
         '503':
@@ -3878,3 +4038,219 @@ components:
       required: [upTo]
       properties:
         upTo: {type: integer, minimum: 0}
+    CourseReportSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - courseId
+        - title
+        - status
+        - visibility
+        - enrollmentCount
+        - completedCount
+        - averageProgressPercent
+      properties:
+        courseId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        status:
+          type: string
+          enum: [draft, published, archived]
+        visibility:
+          type: string
+          enum: [public, unlisted, private]
+        enrollmentCount:
+          type: integer
+          format: int64
+          minimum: 0
+        completedCount:
+          type: integer
+          format: int64
+          minimum: 0
+        averageProgressPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        averageExerciseScorePercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+          nullable: true
+    CompanyOverviewReportResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - companyId
+        - totalCourses
+        - draftCourses
+        - publishedCourses
+        - archivedCourses
+        - totalEnrollments
+        - activeLearners
+        - completedEnrollments
+        - averageProgressPercent
+        - courses
+      properties:
+        companyId:
+          type: string
+          format: uuid
+        from:
+          type: string
+          format: date-time
+          nullable: true
+        to:
+          type: string
+          format: date-time
+          nullable: true
+        totalCourses:
+          type: integer
+          minimum: 0
+        draftCourses:
+          type: integer
+          minimum: 0
+        publishedCourses:
+          type: integer
+          minimum: 0
+        archivedCourses:
+          type: integer
+          minimum: 0
+        totalEnrollments:
+          type: integer
+          format: int64
+          minimum: 0
+        activeLearners:
+          type: integer
+          format: int64
+          minimum: 0
+        completedEnrollments:
+          type: integer
+          format: int64
+          minimum: 0
+        averageProgressPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        courses:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourseReportSummary'
+    LearnerProgressReportItem:
+      type: object
+      additionalProperties: false
+      required:
+        - enrollmentId
+        - userId
+        - displayName
+        - enrollmentSource
+        - enrolledAt
+        - completedLessons
+        - totalLessons
+        - progressPercent
+        - exerciseAttemptsCount
+        - passedExercisesCount
+      properties:
+        enrollmentId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        enrollmentSource:
+          type: string
+          enum: [free, purchase, invitation]
+        enrolledAt:
+          type: string
+          format: date-time
+        revisionNumber:
+          type: integer
+          minimum: 1
+          nullable: true
+        completedLessons:
+          type: integer
+          minimum: 0
+        totalLessons:
+          type: integer
+          minimum: 0
+        progressPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        exerciseAttemptsCount:
+          type: integer
+          minimum: 0
+        passedExercisesCount:
+          type: integer
+          minimum: 0
+        bestAverageScorePercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+          nullable: true
+    PagedLearnerProgressReportResponse:
+      type: object
+      additionalProperties: false
+      required: [items, limit, offset, hasMore]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LearnerProgressReportItem'
+        limit:
+          type: integer
+        offset:
+          type: integer
+        hasMore:
+          type: boolean
+    AuditEventItem:
+      type: object
+      additionalProperties: false
+      required: [id, occurredAt, action, targetType, targetId, outcome, metadata]
+      properties:
+        id:
+          type: string
+          format: uuid
+        occurredAt:
+          type: string
+          format: date-time
+        actorUserId:
+          type: string
+          format: uuid
+          nullable: true
+        companyId:
+          type: string
+          format: uuid
+          nullable: true
+        action:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type: string
+        outcome:
+          type: string
+          enum: [succeeded, denied, failed]
+        correlationId:
+          type: string
+          nullable: true
+        metadata:
+          type: object
+          additionalProperties: true
+    PagedAuditEventResponse:
+      type: object
+      additionalProperties: false
+      required: [items, limit, offset, hasMore]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEventItem'
+        limit:
+          type: integer
+        offset:
+          type: integer
+        hasMore:
+          type: boolean

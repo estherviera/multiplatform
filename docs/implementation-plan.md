@@ -386,6 +386,14 @@ Además, V18 amplía de forma retrocompatible `nexora.public_course_catalog` y a
 
 En PostgreSQL 17.11 y Supabase Auth locales, con Flyway `V1`–`V18` validado (`validated=18`), pasaron las **174 pruebas en 39 suites del backend** (`0` fallos, `0` errores, `0` omitidas, incluyendo `CompanyBrandingRoutesUnitTest`, `CompanyBrandingIntegrationTest` y `PlatformAdversarialSecurityTest`) y las **27 pruebas de Expo + `tsc --noEmit`**.
 
+### Versión 8B · Informes académicos de solo lectura y auditoría (`T19`)
+
+La migración `V19__company_reports_and_audit_queries.sql` añade índices de apoyo y funciones `SECURITY DEFINER` con `search_path = pg_catalog` exclusivas para `app_runtime` (`course_exists_in_company`, `can_read_course_report`, `report_company_overview`, `report_company_active_learners` y `report_course_progress`) que calculan estadísticas y calificaciones agregadas en solo lectura sin exponer correos electrónicos, mensajes privados de tutoría ni respuestas correctas, dejando un evento durable en `nexora.audit_events` (`report.company_overview_viewed` y `report.course_progress_viewed`) por cada consulta.
+
+Ktor expone `GET /api/v1/companies/{companyId}/reports/overview`, `GET /api/v1/companies/{companyId}/courses/{courseId}/reports/progress` (restringido a `company_admin` o `trainer` asignado) y `GET /api/v1/companies/{companyId}/audit-events` (solo `company_admin` sobre su empresa bajo RLS), descritos en [OpenAPI](openapi/nexora-saas-v1.yaml).
+
+En PostgreSQL 17.11 y Supabase Auth locales, con Flyway `V1`–`V19` validado (`validated=19`), pasaron las **178 pruebas en 41 suites del backend** (`0` fallos, `0` errores, `0` omitidas, incluyendo `CompanyReportingRoutesUnitTest` y `CompanyReportingIntegrationTest`) y las **27 pruebas de Expo + `tsc --noEmit`**.
+
 ## Fase 1 propuesta en cambios revisables
 
 1. **Entorno reproducible.** Confirmar proyecto Auth de desarrollo, emisor, audiencia, tipo de clave y JWKS por canal fiable. Registrar versión PostgreSQL objetivo, red IPv4/IPv6 y modo de conexión, cuota de conexiones y coste aceptado. Preferir desarrollo local gratuito y entorno desechable compatible con Supabase. Verificar Kotlin/Ktor/JDK con una compilación aislada antes de elegir versiones.

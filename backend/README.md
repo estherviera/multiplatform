@@ -104,6 +104,9 @@ Por defecto escucha en `http://127.0.0.1:8080`. Variables de entorno soportadas:
 | GET | `/api/v1/companies/{companyId}/branding` | `Authorization: Bearer <jwt>` (miembro activo) | Consulta del branding estructurado de una empresa activa (`200`, `404` si es ajena/suspendida, `Cache-Control: no-store`) |
 | PUT | `/api/v1/companies/{companyId}/branding` | `Authorization: Bearer <jwt>` (`company_admin`) | Alta/actualización de branding estructurado sin HTML/JS ni traversal (`200`, `400`, `403`, `404`, `413`, `415`) con auditoría |
 | GET | `/api/v1/catalog/companies/{companyId}/branding` | Pública | Proyección pública segura del branding de una empresa activa con cursos públicos publicados (`200`, `404`) |
+| GET | `/api/v1/companies/{companyId}/reports/overview` | `Authorization: Bearer <jwt>` (`company_admin`) | Resumen académico agregado de cursos y matrículas de la empresa en solo lectura (`200`, `403`, `404`) con auditoría obligatoria |
+| GET | `/api/v1/companies/{companyId}/courses/{courseId}/reports/progress` | `Authorization: Bearer <jwt>` (`company_admin` o formador asignado) | Progreso y calificaciones por inscripción de un curso en solo lectura sin emails ni chats (`200`, `403`, `404`) con auditoría |
+| GET | `/api/v1/companies/{companyId}/audit-events` | `Authorization: Bearer <jwt>` (`company_admin`) | Listado paginado y filtrado de `audit_events` de la empresa bajo RLS (`200`, `403`, `404`) |
 
 Todas las respuestas incluyen la cabecera `X-Request-Id`. Los errores HTTP devuelven un sobre JSON uniforme sin trazas, contraseñas, tokens ni detalles internos:
 
@@ -186,6 +189,7 @@ try {
 - `V7__platform_company_creation_and_idempotency.sql` (Fase 2C.3B): crea `nexora_platform.idempotency_keys` (con RLS y cero acceso directo), la función fija `nexora_platform.create_company_with_initial_admin(...)` (alta atómica e idempotente de empresa + primer `company_admin` activo + auditoría durable, respetando `trg_companies_require_active_admin`) y `nexora_platform.record_platform_audit_event(...)` (auditoría en transacción separada para denegaciones, fallos y rate limiting), concediendo `EXECUTE` exclusivamente al rol dedicado `app_platform`.
 - `V8__harden_platform_functions_and_audit_controls.sql` (Fase 2C.3C): corrige el recorte de `p_correlation_id` con espacio en frontera de 64 caracteres, restringe `p_target_type` en `record_platform_audit_event` a `('platform_companies', 'company')` y acota `p_metadata` a objeto JSON `<= 4096` bytes.
 - `V18__company_branding.sql` (Fase 8A): añade `nexora.company_branding` con checks de texto plano, `#RRGGBB` y rutas seguras, RLS para miembros/administradores de la empresa, auditoría automática en `audit_events`, ampliación retrocompatible de `nexora.public_course_catalog` y vista `nexora.public_company_branding`.
+- `V19__company_reports_and_audit_queries.sql` (Fase 8B): añade funciones `SECURITY DEFINER` de solo lectura (`report_company_overview`, `report_company_active_learners`, `report_course_progress`, `course_exists_in_company`, `can_read_course_report`) con auditoría durable obligatoria en `audit_events` e índices para informes por empresa y curso.
 
 ### Administración global y creación segura de empresas (Fases 2C.3A y 2C.3B)
 
