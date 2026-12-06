@@ -77,7 +77,7 @@ Rutas futuras orientativas desde la raíz. Cada fila corresponde a una entrega i
 | 6. Comunidad y chat | F3–F5, decisiones de moderación/tutor | Comunidad 1:1 de curso, posts, comentarios, reacciones, adjuntos, reportes y conversaciones | T15–T16. Elegir/asignar tutor según curso, revocar acceso y comprobar cada canal de lectura, escritura y eventos. |
 | 7. Clientes | Contratos estabilizados por funcionalidad | frontend/android, futuro frontend/web, pruebas de contrato y UI | T17–T18. Dos clientes recorren acceso, catálogo, matrícula, vídeo, progreso y chat. Probar dos sesiones en el mismo dispositivo, reconexión y actualización de Room. |
 | 8. Complementos | Datos y permisos F2–F7 | Informes, notificaciones, certificados, branding y auditoría | **8A–8F completada en rama `ale` (verificada el 6 de diciembre de 2026).** `V18`–`V21`, informes de solo lectura (`T19`), certificados inmutables ligados a revisión (`T20`), bandeja duradera de notificaciones in-app/preferencias (`T20`), branding estructurado seguro e integración en cliente Expo (`frontend/mobile/`, `T18`/`T20`). Excluidos push FCM/APNs, SMTP, prototipo heredado `frontend/android/` y ensayos de restauración de Fase 9. |
-| 9. Verificación final | Entregas anteriores | Builds backend, Android y web, CI, OpenAPI y documentación | Repetir matriz completa con rol real y modo de conexión de despliegue, revisar dependencias y restauración. Archivar evidencia depurada de datos personales y registrar cualquier fallo antes de liberar. |
+| 9. Verificación final | Entregas anteriores | Backend, Expo, Android, OpenAPI, dependencias y restauración | **Verificación local ejecutada.** Quedan el entorno alojado y el alcance completo de T18. Véase [evidencia y criterios de cierre](#fase-9--verificación-final). |
 
 ## Fase 2 · Cierre de la auditoría 2D
 
@@ -427,6 +427,29 @@ En `frontend/mobile/` se integra la Fase 8 manteniendo el aislamiento estricto d
 - **Migraciones (`V1`–`V21`)**: `Flyway validate` (`validated=21`) e `info` con las 21 migraciones en estado `Success`, confirmando `V1`–`V17` intactas y compatibilidad declarada en `HostedFlywayConfigTest`.
 - **Build y regresión**: `.\gradlew.bat -p backend build "-Dnexora.test.localPostgres=true" "-Dnexora.test.localAuth=true" "-Dnexora.test.localCourses=true" --rerun-tasks` completado con **184 pruebas en 45 suites** (`0` fallos, `0` errores, `0` omitidas), junto con **33/33 pruebas unitarias de Expo** y `tsc --noEmit`.
 - **Fuera de alcance declarado**: notificaciones push externas (FCM/APNs), correo SMTP, el prototipo heredado `frontend/android/` y el ensayo de restauración en entorno aislado propio de la Fase 9.
+
+## Fase 9 · Verificación final
+
+**6 de diciembre de 2026 · rama `esther`.** Se verificó el proyecto en Windows con JDK 21 para el backend, JDK 25 para el daemon de Android y Node.js 24 para Expo. Se usaron cuentas y cursos sintéticos en localhost.
+
+| Comprobación | Evidencia |
+| --- | --- |
+| Backend e integración | `gradlew.bat -p backend build` con `-Dnexora.test.localPostgres=true`, `-Dnexora.test.localAuth=true` y `-Dnexora.test.localCourses=true` sobre PostgreSQL 17.11, Supabase Auth v2.197.0 y roles dedicados. Resultado de la regresión: 184 pruebas en 45 suites, sin fallos ni omisiones. |
+| Conexión de la demo | `GET /health/ready` devolvió HTTP 200 y `checks.database=ok`. Flyway validó V1–V21 y actualizó el esquema de V17 a V21. El navegador leyó el catálogo y escribió matrícula, progreso y certificado mediante Ktor. El artefacto con las dependencias actualizadas también respondió con la base lista y devolvió los dos cursos de prueba. |
+| Modo alojado en laboratorio | Se ejecutaron `prepare-roles.sql`, `bootstrap-hosted`, `link-auth-profiles.sql`, `migrate` y `validate` con `FLYWAY_MODE=hosted` y TLS `verify-full` en PostgreSQL desechable local. El historial llegó a V21 por la ruta B2 y V3–V21. |
+| Restauración (T20) | `pg_dump -Fc` y `pg_restore --exit-on-error --single-transaction` sobre una base vacía creada desde `template0` en la instancia desechable. Se conservaron 2 usuarios sintéticos, 2 cursos, 1 revisión y 20 entradas versionadas exitosas. Flyway validó la base restaurada. `app_runtime`, `app_migrator` y `app_platform` se autenticaron por TCP con TLS verificado. El rol `app_runtime` recuperó los 2 cursos públicos. |
+| OpenAPI (T17) | Se eliminaron las definiciones repetidas de branding, se corrigieron las apariciones del campo fuera del catálogo y se reparó el esquema de la secuencia del chat. `npm test` comprueba la validez de OpenAPI 3.0 y las referencias internas con Swagger Parser. |
+| Expo web (T18 y T20) | En navegador se verificaron registro, matrícula, progreso 0–50–100 %, reapertura tras cerrar sesión, certificado emitido y aviso marcado como leído. Una segunda cuenta vio «Mis cursos» vacío. Se repitió la emisión tras corregir el contador y el aviso apareció sin abrir la bandeja. |
+| Expo y Android | 34 pruebas de Expo, TypeScript, huella de Expo y exportaciones a web, Android e iOS. Se ejecutaron `:app:assembleDebug`, `:app:testDebugUnitTest`, `:app:lintDebug` y `:app:connectedDebugAndroidTest` para el prototipo en Pixel 7 con Android 17. La repetición de Windows usó un daemon nuevo y un PATH de proceso sin una comilla sobrante que impedía iniciar el ejecutor Java. Se abrió Expo Go y Metro compiló su paquete Android. |
+| Dependencias | `npm audit` devolvió 0 avisos tras fijar `minimatch` 11.0.10 para `@expo/fingerprint`. Se actualizaron Jackson a 2.22.3, Logback a 1.5.34 y Guava a 33.7.2-android según la auditoría OSV del classpath de ejecución. La repetición consultó 273 coordenadas Maven de backend y Android y devolvió 0 componentes con avisos. |
+
+Los workflows ejecutan compilación del backend, validación del contrato, exportación de Expo a las tres plataformas y lint de Android. Las pruebas que requieren la base desechable o un emulador forman parte de la comprobación local.
+
+### Criterios de cierre pendientes
+
+- Repetir la verificación de conexión con `app_runtime` y `app_migrator` por el Session pooler de Nexora Project (`eu-west-1`), con TLS `verify-full`, y contrastar el historial Flyway con el entorno alojado. El ensayo local cubre la ruta de migración, la restauración y la conexión TLS directa. Para la comprobación alojada se necesita acceso al proyecto y al rol de servicio.
+- Repetir T18 completo cuando Expo tenga conectados los recorridos de compra, archivos o vídeo privados, comunidad y chat de la Fase 7. El recorrido de texto gratuito y los complementos disponibles ya tienen evidencia. La exportación de iOS se ejecutó en Windows y queda la ejecución en un dispositivo iOS.
+- Probar archivos privados con almacenamiento y escaneo reales en el entorno de despliegue. Los resultados de integración local cubren el contrato y los adaptadores bajo el alcance de las fases 5 y 6.
 
 ## Fase 1 propuesta en cambios revisables
 

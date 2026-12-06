@@ -25,6 +25,6 @@ npm.cmd --prefix frontend/mobile run typecheck
 
 Para compilar y comprobar el prototipo Android, usa `.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`. La [guía del backend](backend/README.md#ejecución-de-pruebas-unitarias-y-de-integración-local) recoge los pasos adicionales para las pruebas con PostgreSQL y Supabase Auth.
 
-## Próxima entrega
+## Estado de entrega
 
-La fase 7 conectará en Expo la matrícula gratuita, la lista de cursos del alumno, el acceso a la primera lección y el guardado del progreso. Los [incrementos y criterios de aceptación](docs/implementation-plan.md#fase-7--primer-recorrido-móvil) están en el plan de implementación.
+Expo permite registrarse, consultar el catálogo, matricularse en cursos gratuitos, completar lecciones de texto y recibir certificados y avisos. El [plan de implementación](docs/implementation-plan.md#fase-9--verificación-final) recoge la verificación de la Fase 9 y los criterios pendientes de cierre.
