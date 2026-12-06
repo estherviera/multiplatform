@@ -410,6 +410,15 @@ Ktor expone `GET /api/v1/me/notifications`, `POST /api/v1/me/notifications/{noti
 
 En PostgreSQL 17.11 y Supabase Auth locales, con Flyway `V1`–`V21` validado (`validated=21`), pasaron las **184 pruebas en 45 suites del backend** (`0` fallos, `0` errores, `0` omitidas, incluyendo `NotificationRoutesUnitTest` y `NotificationIntegrationTest`) y las **27 pruebas de Expo + `tsc --noEmit`**.
 
+### Versión 8E · Integración cliente Expo (marca, certificados y notificaciones)
+
+En `frontend/mobile/` se integra la Fase 8 manteniendo el aislamiento estricto de sesión (`runVerified`, descarte ante `401` o cierre de sesión y limpieza al cambiar de cuenta, `T18`/`T20`):
+
+- **`src/catalog.ts` y `App.tsx`**: sanitización de `companyBranding` (`parseSafeCompanyBranding` / `safeAccentColor`, texto plano sin HTML ni secuencias de control, colores `#RRGGBB` validados y rutas relativas sin traversal) aplicada de forma segura en tarjetas y detalle de curso.
+- **`src/certificates.ts` y `App.tsx`**: sección «Mis certificados» en «Mis cursos» y emisión/consulta del certificado inmutable al alcanzar el 100 % en `CourseLearning`.
+- **`src/notifications.ts`, `src/ktor.ts` y `App.tsx`**: soporte `PUT` JSON en `createAuthorizedKtorRequest`, indicador superior con contador no leído, bandeja paginada (`markRead` / `markAllRead`) y conmutadores persistentes para `notification_preferences`.
+- **Pruebas**: `test/catalog.test.mjs` ampliado junto con `test/certificates.test.mjs` y `test/notifications.test.mjs`. Se superaron **33/33 pruebas unitarias de Expo**, `tsc --noEmit` y la regresión del backend (**184/184 pruebas en 45 suites**, `0` fallos, `0` errores, `0` omitidas).
+
 ## Fase 1 propuesta en cambios revisables
 
 1. **Entorno reproducible.** Confirmar proyecto Auth de desarrollo, emisor, audiencia, tipo de clave y JWKS por canal fiable. Registrar versión PostgreSQL objetivo, red IPv4/IPv6 y modo de conexión, cuota de conexiones y coste aceptado. Preferir desarrollo local gratuito y entorno desechable compatible con Supabase. Verificar Kotlin/Ktor/JDK con una compilación aislada antes de elegir versiones.

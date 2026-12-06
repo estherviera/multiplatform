@@ -3,9 +3,16 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AuthSession, createAuthApi } from './src/auth';
+import { CourseCertificate, createCertificateApi } from './src/certificates';
 import { createEnrollmentApi, Enrollment, EnrollmentPage } from './src/enrollments';
 import { createIdentityApi } from './src/identity';
 import { completedActivityKeys, createLearningApi, LearningView, Lesson, textLessonStatus } from './src/learning';
+import {
+  createNotificationApi,
+  InAppNotification,
+  NotificationInboxPage,
+  NotificationPreferences,
+} from './src/notifications';
 import { createSessionStore, RunVerified } from './src/session';
 import {
   ActivityIndicator,
@@ -29,6 +36,7 @@ import {
   MAX_OFFSET,
   PAGE_SIZE,
   PublicCourse,
+  safeAccentColor,
 } from './src/catalog';
 
 const localApi = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://127.0.0.1:8080';
@@ -37,6 +45,8 @@ const api = createCatalogApi(apiUrl);
 const identity = createIdentityApi(apiUrl);
 const enrollments = createEnrollmentApi(apiUrl);
 const learning = createLearningApi(apiUrl);
+const certificates = createCertificateApi(apiUrl);
+const notificationsApi = createNotificationApi(apiUrl);
 const localAuth = Platform.OS === 'android' ? 'http://10.0.2.2:55421' : 'http://127.0.0.1:55421';
 const auth = createAuthApi(
   process.env.EXPO_PUBLIC_AUTH_URL?.trim() || (__DEV__ ? localAuth : undefined),
@@ -131,7 +141,7 @@ const sidebarLinks = [
   { label: 'Favoritos', icon: 'heart-outline', view: 'favorites' },
 ] as const;
 
-type CatalogView = 'explore' | 'favorites' | 'enrolled';
+type CatalogView = 'explore' | 'favorites' | 'enrolled' | 'notifications';
 const catalogArt = require('./assets/catalog-art-reference.png');
 
 function ReferenceArt({ region, width, height }: {
@@ -222,6 +232,7 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
   const [categoryId, setCategoryId] = useState<string>();
   const [topicId, setTopicId] = useState<string>();
   const [offset, setOffset] = useState(0);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const list = useRef<FlatList<PublicCourse>>(null);
   const goToPage = (newOffset: number) => {
     list.current?.scrollToOffset({ offset: 0, animated: false });
@@ -255,11 +266,26 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
     return () => controller.abort();
   }, [categoryId, topicId, offset, refresh]);
 
+  useEffect(() => {
+    if (!enrollmentAccess.userId) {
+      setUnreadNotifications(0);
+      return;
+    }
+    let active = true;
+    enrollmentAccess.runVerified((token, signal) => notificationsApi.list(0, true, token, signal)).then(result => {
+      if (active && result) setUnreadNotifications(result.unreadCount);
+    }).catch(() => {
+      if (active) setUnreadNotifications(0);
+    });
+    return () => { active = false; };
+  }, [enrollmentAccess.userId, enrollmentAccess.runVerified]);
+
   const page = catalog.kind === 'ready' ? catalog.page : undefined;
   const categoryNames = new Map(taxonomy?.categories.map(({ id, label }) => [id, label]));
   const query = search.trim().toLocaleLowerCase('es');
   const visibleCourses = (view === 'favorites' ? Object.values(favorites) : page?.items ?? []).filter(item =>
-    !query || [item.title, item.companyName].some(value => value.toLocaleLowerCase('es').includes(query)),
+    !query || [item.title, item.companyName, item.companyBranding?.displayName ?? '']
+      .some(value => value.toLocaleLowerCase('es').includes(query)),
   );
   const filtered = Boolean(categoryId || topicId || query);
   const clearFilters = () => {
@@ -284,13 +310,13 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
       {desktop && <Sidebar view={view} onChange={changeView} />}
       <View style={styles.main}>
         <View style={styles.topbar}>
-          {desktop && view !== 'enrolled' ? <SearchField search={search} onChange={setSearch} top /> : (
+          {desktop && view !== 'enrolled' && view !== 'notifications' ? <SearchField search={search} onChange={setSearch} top /> : (
             <View style={styles.mobileBrand}>
               <View style={styles.mark}><Text style={styles.markText}>N</Text></View>
               <Text style={styles.brand}>Nexora</Text>
             </View>
           )}
-          {view !== 'enrolled' && <Pressable accessibilityRole="button" accessibilityLabel="Actualizar catálogo"
+          {(view === 'explore' || view === 'favorites') && <Pressable accessibilityRole="button" accessibilityLabel="Actualizar catálogo"
             onPress={() => setRefresh(previous => previous + 1)} style={styles.iconButton}>
             <Ionicons name="refresh-outline" size={22} color={colors.muted} />
           </Pressable>}
@@ -303,9 +329,37 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
             onPress={() => changeView(view === 'favorites' ? 'explore' : 'favorites')} style={styles.iconButton}>
             <Ionicons name={view === 'favorites' ? 'heart' : 'heart-outline'} size={22} color={colors.purple} />
           </Pressable>
+          {enrollmentAccess.userId && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Notificaciones (${unreadNotifications} sin leer)`}
+              accessibilityState={{ selected: view === 'notifications' }}
+              onPress={() => changeView(view === 'notifications' ? 'explore' : 'notifications')}
+              style={styles.iconButton}
+            >
+              <Ionicons
+                name={view === 'notifications' ? 'notifications' : 'notifications-outline'}
+                size={22}
+                color={colors.purple}
+              />
+              {unreadNotifications > 0 && (
+                <View style={styles.unreadBadge}>
+                  <Text style={styles.unreadBadgeText}>{unreadNotifications > 99 ? '99+' : unreadNotifications}</Text>
+                </View>
+              )}
+            </Pressable>
+          )}
           {account}
         </View>
-    {view === 'enrolled' ? (
+    {view === 'notifications' ? (
+      enrollmentAccess.userId
+        ? <NotificationsPanel key={enrollmentAccess.userId} runVerified={enrollmentAccess.runVerified}
+            onUnreadChange={setUnreadNotifications} />
+        : <View style={[styles.layout, styles.header]}>
+            <Text style={styles.sectionTitle} accessibilityRole="header">Notificaciones</Text>
+            {enrollmentAccess.signIn && <Action label="Inicia sesión para ver tus notificaciones" onPress={enrollmentAccess.signIn} />}
+          </View>
+    ) : view === 'enrolled' ? (
       enrollmentAccess.userId
         ? <MyCourses key={enrollmentAccess.userId} runVerified={enrollmentAccess.runVerified} />
         : <View style={[styles.layout, styles.header]}>
@@ -403,6 +457,8 @@ function MyCourses({ runVerified }: { runVerified: RunVerified }) {
   const [refresh, setRefresh] = useState(0);
   const [page, setPage] = useState<EnrollmentPage>();
   const [failed, setFailed] = useState(false);
+  const [myCertificates, setMyCertificates] = useState<CourseCertificate[]>([]);
+  const [certLoadFailed, setCertLoadFailed] = useState(false);
   const [selected, setSelected] = useState<Enrollment>();
 
   useEffect(() => {
@@ -417,9 +473,24 @@ function MyCourses({ runVerified }: { runVerified: RunVerified }) {
     return () => { active = false; };
   }, [offset, refresh, runVerified]);
 
+  useEffect(() => {
+    let active = true;
+    setCertLoadFailed(false);
+    runVerified((token, signal) => certificates.list(0, token, signal)).then(result => {
+      if (active && result) setMyCertificates(result.items);
+    }).catch(() => {
+      if (active) setCertLoadFailed(true);
+    });
+    return () => { active = false; };
+  }, [refresh, runVerified]);
+
   if (selected) {
-    return <CourseLearning key={selected.courseId} course={selected} runVerified={runVerified}
-      onBack={() => setSelected(undefined)} />;
+    const existingCertificate = myCertificates.find(item => item.enrollmentId === selected.id);
+    return <CourseLearning key={selected.courseId} course={selected} existingCertificate={existingCertificate}
+      onCertificateIssued={issued => setMyCertificates(current =>
+        current.some(item => item.id === issued.id) ? current : [issued, ...current],
+      )}
+      runVerified={runVerified} onBack={() => setSelected(undefined)} />;
   }
 
   return (
@@ -440,12 +511,16 @@ function MyCourses({ runVerified }: { runVerified: RunVerified }) {
           {page.items.length === 0 && (
             <Text style={styles.muted}>{offset === 0 ? 'Aún no tienes matrículas.' : 'No hay matrículas en esta página.'}</Text>
           )}
-          {page.items.map(item => (
-            <Pressable style={styles.detailPanel} key={item.id} accessibilityRole="button"
-              onPress={() => setSelected(item)}>
-              <Text style={styles.panelTitle}>{item.courseTitle ?? 'Curso con título no disponible'}</Text>
-            </Pressable>
-          ))}
+          {page.items.map(item => {
+            const issued = myCertificates.find(cert => cert.enrollmentId === item.id);
+            return (
+              <Pressable style={styles.detailPanel} key={item.id} accessibilityRole="button"
+                onPress={() => setSelected(item)}>
+                <Text style={styles.panelTitle}>{item.courseTitle ?? 'Curso con título no disponible'}</Text>
+                {issued && <Text style={styles.brandTagline}>Certificado emitido · {issued.certificateNumber}</Text>}
+              </Pressable>
+            );
+          })}
           {(offset > 0 || page.hasMore) && <View style={styles.pagination}>
             {offset > 0 && <Action label="Anterior" onPress={() => setOffset(Math.max(0, offset - page.limit))} />}
             {page.hasMore && offset + page.limit <= MAX_OFFSET &&
@@ -453,12 +528,249 @@ function MyCourses({ runVerified }: { runVerified: RunVerified }) {
           </View>}
         </>
       )}
+      <Text style={styles.sectionTitle} accessibilityRole="header">Mis certificados</Text>
+      {certLoadFailed ? (
+        <Text style={styles.muted}>No se pudieron cargar tus certificados ahora.</Text>
+      ) : myCertificates.length === 0 ? (
+        <Text style={styles.muted}>Cuando completes el 100 % de un curso podrás emitir su certificado aquí.</Text>
+      ) : (
+        myCertificates.map(cert => <CertificateSummaryCard key={cert.id} certificate={cert} />)
+      )}
     </ScrollView>
   );
 }
 
-function CourseLearning({ course, runVerified, onBack }: {
-  course: Enrollment; runVerified: RunVerified; onBack: () => void;
+function CertificateSummaryCard({ certificate }: { certificate: CourseCertificate }) {
+  return (
+    <View style={styles.detailPanel}>
+      <Text style={styles.brandTagline}>{certificate.certificateNumber}</Text>
+      <Text style={styles.panelTitle}>{certificate.courseTitle}</Text>
+      <Text style={styles.muted}>
+        {certificate.companyName} · Titular: {certificate.learnerName} · Revisión #{certificate.revisionNumber}
+      </Text>
+      <Text style={styles.muted}>
+        Lecciones: {certificate.completedLessons}/{certificate.totalLessons}
+        {certificate.averageExerciseScorePercent != null ? ` · Nota media: ${certificate.averageExerciseScorePercent}%` : ''}
+        {` · Emitido: ${formatShortDate(certificate.issuedAt)}`}
+      </Text>
+    </View>
+  );
+}
+
+function NotificationsPanel({ runVerified, onUnreadChange }: {
+  runVerified: RunVerified;
+  onUnreadChange: (count: number) => void;
+}) {
+  const [offset, setOffset] = useState(0);
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [inbox, setInbox] = useState<NotificationInboxPage>();
+  const [inboxError, setInboxError] = useState('');
+  const [actionBusyId, setActionBusyId] = useState<string>();
+  const [markAllBusy, setMarkAllBusy] = useState(false);
+  const [preferences, setPreferences] = useState<NotificationPreferences>();
+  const [prefError, setPrefError] = useState('');
+  const [prefSaved, setPrefSaved] = useState('');
+  const [savingPrefs, setSavingPrefs] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setInboxError('');
+    runVerified((token, signal) => notificationsApi.list(offset, unreadOnly, token, signal)).then(result => {
+      if (active && result) {
+        setInbox(result);
+        onUnreadChange(result.unreadCount);
+      }
+    }).catch(error => {
+      if (active) setInboxError(learningError(error, 'No se pudieron cargar tus notificaciones.'));
+    });
+    return () => { active = false; };
+  }, [offset, unreadOnly, refresh, runVerified, onUnreadChange]);
+
+  useEffect(() => {
+    let active = true;
+    setPrefError('');
+    runVerified((token, signal) => notificationsApi.getPreferences(token, signal)).then(result => {
+      if (active && result) setPreferences(result);
+    }).catch(error => {
+      if (active) setPrefError(learningError(error, 'No se pudieron cargar las preferencias.'));
+    });
+    return () => { active = false; };
+  }, [refresh, runVerified]);
+
+  async function markRead(notificationId: string) {
+    if (actionBusyId) return;
+    setActionBusyId(notificationId);
+    setInboxError('');
+    try {
+      const updated = await runVerified((token, signal) => notificationsApi.markRead(notificationId, token, signal));
+      if (updated) {
+        setRefresh(previous => previous + 1);
+      }
+    } catch (error) {
+      setInboxError(learningError(error, 'No se pudo marcar la notificación como leída.'));
+    } finally {
+      setActionBusyId(undefined);
+    }
+  }
+
+  async function markAllRead() {
+    if (markAllBusy) return;
+    setMarkAllBusy(true);
+    setInboxError('');
+    try {
+      const result = await runVerified((token, signal) => notificationsApi.markAllRead(token, signal));
+      if (result) {
+        onUnreadChange(result.unreadCount);
+        setRefresh(previous => previous + 1);
+      }
+    } catch (error) {
+      setInboxError(learningError(error, 'No se pudieron marcar las notificaciones como leídas.'));
+    } finally {
+      setMarkAllBusy(false);
+    }
+  }
+
+  async function togglePreference(
+    field: 'inAppEnabled' | 'invitationEventsEnabled' | 'certificateEventsEnabled' | 'communityEventsEnabled',
+  ) {
+    if (!preferences || savingPrefs) return;
+    const next = { ...preferences, [field]: !preferences[field] };
+    setSavingPrefs(true);
+    setPrefError('');
+    setPrefSaved('');
+    try {
+      const updated = await runVerified((token, signal) => notificationsApi.updatePreferences({
+        inAppEnabled: next.inAppEnabled,
+        invitationEventsEnabled: next.invitationEventsEnabled,
+        certificateEventsEnabled: next.certificateEventsEnabled,
+        communityEventsEnabled: next.communityEventsEnabled,
+      }, token, signal));
+      if (updated) {
+        setPreferences(updated);
+        setPrefSaved('Preferencias actualizadas.');
+      }
+    } catch (error) {
+      setPrefError(learningError(error, 'No se pudieron guardar tus preferencias.'));
+    } finally {
+      setSavingPrefs(false);
+    }
+  }
+
+  return (
+    <ScrollView contentContainerStyle={[styles.layout, styles.header]}>
+      <View style={styles.detailTop}>
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          Notificaciones {inbox ? `(${inbox.unreadCount} sin leer)` : ''}
+        </Text>
+        <Action label="Actualizar" onPress={() => setRefresh(previous => previous + 1)} />
+      </View>
+
+      <View style={styles.chips}>
+        <Pressable accessibilityRole="button" accessibilityState={{ selected: !unreadOnly }}
+          style={[styles.chip, !unreadOnly && styles.selectedChip]}
+          onPress={() => { setOffset(0); setUnreadOnly(false); }}>
+          <Text style={[styles.chipText, !unreadOnly && styles.selectedChipText]}>Todas</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityState={{ selected: unreadOnly }}
+          style={[styles.chip, unreadOnly && styles.selectedChip]}
+          onPress={() => { setOffset(0); setUnreadOnly(true); }}>
+          <Text style={[styles.chipText, unreadOnly && styles.selectedChipText]}>Solo no leídas</Text>
+        </Pressable>
+        {inbox && inbox.unreadCount > 0 && (
+          <Action label={markAllBusy ? 'Marcando…' : 'Marcar todas como leídas'} disabled={markAllBusy} onPress={markAllRead} />
+        )}
+      </View>
+
+      {inboxError !== '' && (
+        <View style={styles.panel} accessibilityLiveRegion="polite">
+          <Text style={styles.muted}>{inboxError}</Text>
+          <Action label="Reintentar" onPress={() => setRefresh(previous => previous + 1)} />
+        </View>
+      )}
+
+      {!inbox && inboxError === '' ? (
+        <View style={styles.panel} accessible accessibilityRole="progressbar">
+          <ActivityIndicator color={colors.purple} />
+          <Text style={styles.muted}>Cargando notificaciones…</Text>
+        </View>
+      ) : inbox && inbox.items.length === 0 ? (
+        <View style={styles.panel}>
+          <Text style={styles.muted}>
+            {unreadOnly ? 'No tienes notificaciones pendientes sin leer.' : 'Aún no tienes notificaciones.'}
+          </Text>
+        </View>
+      ) : inbox && (
+        <>
+          {inbox.items.map((item: InAppNotification) => (
+            <View key={item.id} style={styles.detailPanel}>
+              <Text style={styles.brandTagline}>
+                {item.readAt ? `Leída · ${formatShortDate(item.createdAt)}` : `Sin leer · ${formatShortDate(item.createdAt)}`}
+              </Text>
+              <Text style={styles.panelTitle}>{item.title}</Text>
+              <Text style={styles.muted}>{item.body}</Text>
+              {!item.readAt && (
+                <Action label={actionBusyId === item.id ? 'Marcando…' : 'Marcar leída'}
+                  disabled={actionBusyId === item.id} onPress={() => markRead(item.id)} />
+              )}
+            </View>
+          ))}
+          {(offset > 0 || inbox.hasMore) && (
+            <View style={styles.pagination}>
+              {offset > 0 && <Action label="Anterior" onPress={() => setOffset(Math.max(0, offset - inbox.limit))} />}
+              {inbox.hasMore && offset + inbox.limit <= MAX_OFFSET &&
+                <Action label="Siguiente" onPress={() => setOffset(offset + inbox.limit)} />}
+            </View>
+          )}
+        </>
+      )}
+
+      <View style={styles.detailPanel}>
+        <Text style={styles.panelTitle} accessibilityRole="header">Preferencias de notificaciones</Text>
+        {prefError !== '' && <Text style={styles.muted} accessibilityLiveRegion="polite">{prefError}</Text>}
+        {prefSaved !== '' && <Text style={styles.brandTagline} accessibilityLiveRegion="polite">{prefSaved}</Text>}
+        {preferences ? (
+          <>
+            <PreferenceRow label="Notificaciones in-app habilitadas" value={preferences.inAppEnabled}
+              disabled={savingPrefs} onToggle={() => togglePreference('inAppEnabled')} />
+            <PreferenceRow label="Invitaciones a empresas" value={preferences.invitationEventsEnabled}
+              disabled={savingPrefs} onToggle={() => togglePreference('invitationEventsEnabled')} />
+            <PreferenceRow label="Certificados emitidos" value={preferences.certificateEventsEnabled}
+              disabled={savingPrefs} onToggle={() => togglePreference('certificateEventsEnabled')} />
+            <PreferenceRow label="Comentarios en comunidad" value={preferences.communityEventsEnabled}
+              disabled={savingPrefs} onToggle={() => togglePreference('communityEventsEnabled')} />
+          </>
+        ) : (
+          <Text style={styles.muted}>Cargando preferencias…</Text>
+        )}
+      </View>
+    </ScrollView>
+  );
+}
+
+function PreferenceRow({ label, value, disabled, onToggle }: {
+  label: string; value: boolean; disabled: boolean; onToggle: () => void;
+}) {
+  return (
+    <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value, disabled }}
+      disabled={disabled} onPress={onToggle} style={[styles.chip, value && styles.selectedChip]}>
+      <Ionicons name={value ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={value ? colors.paper : colors.muted} />
+      <Text style={[styles.chipText, value && styles.selectedChipText]}>{label}: {value ? 'Sí' : 'No'}</Text>
+    </Pressable>
+  );
+}
+
+function formatShortDate(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString('es-ES');
+}
+
+function CourseLearning({ course, existingCertificate, onCertificateIssued, runVerified, onBack }: {
+  course: Enrollment;
+  existingCertificate?: CourseCertificate;
+  onCertificateIssued: (certificate: CourseCertificate) => void;
+  runVerified: RunVerified;
+  onBack: () => void;
 }) {
   const [view, setView] = useState<LearningView>();
   const [loadError, setLoadError] = useState('');
@@ -466,7 +778,14 @@ function CourseLearning({ course, runVerified, onBack }: {
   const [selected, setSelected] = useState<Lesson>();
   const [saveError, setSaveError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [issuedCert, setIssuedCert] = useState<CourseCertificate | undefined>(existingCertificate);
+  const [issuingCert, setIssuingCert] = useState(false);
+  const [certError, setCertError] = useState('');
   const savePending = useRef(false);
+
+  useEffect(() => {
+    if (existingCertificate) setIssuedCert(existingCertificate);
+  }, [existingCertificate]);
 
   useEffect(() => {
     let active = true;
@@ -503,6 +822,23 @@ function CourseLearning({ course, runVerified, onBack }: {
     }
   }
 
+  async function requestCertificate() {
+    if (issuingCert) return;
+    setIssuingCert(true);
+    setCertError('');
+    try {
+      const issued = await runVerified((token, signal) => certificates.issue(course.id, token, signal));
+      if (issued) {
+        setIssuedCert(issued);
+        onCertificateIssued(issued);
+      }
+    } catch (error) {
+      setCertError(learningError(error, 'No se pudo emitir el certificado.'));
+    } finally {
+      setIssuingCert(false);
+    }
+  }
+
   const completed = view ? completedActivityKeys(view) : new Set<string>();
 
   return (
@@ -526,6 +862,16 @@ function CourseLearning({ course, runVerified, onBack }: {
           <Text style={styles.panelTitle} accessibilityLiveRegion="polite">
             {view.progress.percent} % completado ({view.progress.completedLessons} de {view.progress.totalLessons} lecciones)
           </Text>
+          {issuedCert ? (
+            <CertificateSummaryCard certificate={issuedCert} />
+          ) : view.progress.percent === 100 && (
+            <View style={styles.detailPanel}>
+              <Text style={styles.panelTitle}>Curso completado al 100 %</Text>
+              {certError !== '' && <Text style={styles.muted} accessibilityLiveRegion="polite">{certError}</Text>}
+              <Action label={issuingCert ? 'Emitiendo certificado…' : 'Emitir certificado'}
+                disabled={issuingCert} onPress={requestCertificate} />
+            </View>
+          )}
           {!view.canProgress && <Text style={styles.muted}>Curso de solo lectura.</Text>}
           {view.revision.modules.map(module => (
             <View key={module.id} style={styles.detailPanel}>
@@ -655,6 +1001,8 @@ function CourseCard({ course, category, width, favorite, onFavorite, onPress }: 
     : course.id === 'f0000000-0000-4000-8000-000000000010' ? 1 : -1;
   const region = index === 0 ? { x: 256, y: 707, width: 312, height: 95 }
     : { x: 915, y: 716, width: 310, height: 86 };
+  const brandName = course.companyBranding?.displayName || course.companyName;
+  const accent = safeAccentColor(course.companyBranding, colors.purple);
   return (
     <View style={[styles.card, { width }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Ver curso ${course.title}`} onPress={onPress}>
@@ -666,7 +1014,10 @@ function CourseCard({ course, category, width, favorite, onFavorite, onPress }: 
         <View style={styles.cardText}>
           <Text style={styles.courseTitle} accessibilityRole="header">{course.title}</Text>
           <View style={styles.cardFooter}>
-            <Text style={styles.company}>{course.companyName}</Text>
+            <View style={styles.brandRow}>
+              <View style={[styles.brandDot, { backgroundColor: accent }]} />
+              <Text style={styles.company}>{brandName}</Text>
+            </View>
             <Text style={[styles.price, course.priceMinor === 0 && styles.free]}>{formatCoursePrice(course.priceMinor, course.currency)}</Text>
           </View>
         </View>
@@ -686,6 +1037,8 @@ function CourseDetail({ course, category, onBack, account, enrollmentAction }: {
   const wide = width >= 820;
   const [previewOpen, setPreviewOpen] = useState(false);
   const hasPreview = course.id === 'f0000000-0000-4000-8000-000000000030';
+  const brandName = course.companyBranding?.displayName || course.companyName;
+  const accent = safeAccentColor(course.companyBranding, colors.purple);
 
   return (
     <ScrollView contentContainerStyle={styles.layout}>
@@ -694,10 +1047,11 @@ function CourseDetail({ course, category, onBack, account, enrollmentAction }: {
         <Action label="Volver al catálogo" onPress={onBack} />
       </View>
       {account}
-      <View style={styles.hero}>
+      <View style={[styles.hero, { borderLeftWidth: 6, borderLeftColor: accent }]}>
         {category && <Text style={styles.detailCategory}>{category}</Text>}
         <Text style={styles.title} accessibilityRole="header">{course.title}</Text>
-        <Text style={styles.intro}>Por {course.companyName}</Text>
+        <Text style={styles.intro}>Por {brandName}</Text>
+        {course.companyBranding?.tagline && <Text style={styles.detailCategory}>{course.companyBranding.tagline}</Text>}
       </View>
       <View style={[styles.detailLayout, wide && styles.detailWide]}>
         <View style={[styles.detailPanel, wide && styles.detailMain]}>
@@ -894,6 +1248,14 @@ const styles = StyleSheet.create({
   free: { color: '#067635' },
   courseTitle: { color: colors.ink, fontSize: 22, fontWeight: '800', letterSpacing: -0.35 },
   cardFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginTop: 6 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  brandDot: { width: 10, height: 10, borderRadius: 5 },
+  brandTagline: { color: colors.purple, fontSize: 13, fontWeight: '700' },
+  unreadBadge: {
+    position: 'absolute', top: 4, right: 2, minWidth: 16, height: 16, borderRadius: 8,
+    paddingHorizontal: 4, backgroundColor: '#D92D20', alignItems: 'center', justifyContent: 'center',
+  },
+  unreadBadgeText: { color: colors.paper, fontSize: 10, fontWeight: '800' },
   company: { color: colors.muted, flexShrink: 1, fontSize: 15 },
   price: { color: colors.ink, fontSize: 15, fontWeight: '800' },
   panel: { padding: 24, gap: 12, borderRadius: 22, backgroundColor: colors.paper, borderColor: colors.border, borderWidth: 1, alignItems: 'flex-start' },

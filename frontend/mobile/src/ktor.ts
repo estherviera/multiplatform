@@ -1,5 +1,11 @@
 export function createAuthorizedKtorRequest(baseUrl: string, request: typeof fetch = fetch) {
-  return async (path: string, method: 'GET' | 'POST', accessToken: string, signal: AbortSignal) => {
+  return async (
+    path: string,
+    method: 'GET' | 'POST' | 'PUT',
+    accessToken: string,
+    signal: AbortSignal,
+    body?: unknown,
+  ) => {
     const url = new URL(path, baseUrl);
     const loopback = ['127.0.0.1', 'localhost', '10.0.2.2'].includes(url.hostname);
     if (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) {
@@ -11,13 +17,22 @@ export function createAuthorizedKtorRequest(baseUrl: string, request: typeof fet
     signal.addEventListener('abort', abort, { once: true });
     if (signal.aborted) abort();
     const timer = setTimeout(abort, 8_000);
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    };
+    const init: RequestInit = {
+      method,
+      headers,
+      redirect: 'error',
+      signal: controller.signal,
+    };
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(body);
+    }
     try {
-      const response = await request(url, {
-        method,
-        headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` },
-        redirect: 'error',
-        signal: controller.signal,
-      });
+      const response = await request(url, init);
       const data: unknown = response.ok ? await response.json() : undefined;
       return { status: response.status, data };
     } finally {
