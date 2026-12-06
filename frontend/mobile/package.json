@@ -15,6 +15,7 @@
     "react-native-web": "^0.21.4"
   },
   "devDependencies": {
+    "@apidevtools/swagger-parser": "13.1.0",
     "@types/react": "~19.3.0",
     "typescript": "~6.0.3"
   },
@@ -27,5 +28,10 @@
     "web": "expo start --web --localhost --port 8083"
   },
   "private": true,
-  "type": "module"
+  "type": "module",
+  "overrides": {
+    "@expo/fingerprint": {
+      "minimatch": "11.0.10"
+    }
+  }
 }
