@@ -7,9 +7,11 @@ repositories {
     mavenCentral()
 }
 
+val logbackVersion = "1.5.34"
+
 dependencies {
     implementation(platform("io.ktor:ktor-bom:3.6.1"))
-    implementation(platform("com.fasterxml.jackson:jackson-bom:2.21.8"))
+    implementation(platform("com.fasterxml.jackson:jackson-bom:2.22.3"))
 
     implementation("com.fasterxml.jackson.core:jackson-databind")
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
@@ -32,12 +34,12 @@ dependencies {
     implementation("org.flywaydb:flyway-core:13.13.0")
     runtimeOnly("org.flywaydb:flyway-database-postgresql:13.13.0")
 
-    runtimeOnly("ch.qos.logback:logback-classic:1.5.18")
+    runtimeOnly("ch.qos.logback:logback-classic:$logbackVersion")
     runtimeOnly("org.xerial:sqlite-jdbc:3.54.1.0")
 
     testImplementation(kotlin("test-junit"))
     testImplementation("io.ktor:ktor-server-test-host-jvm")
-    testImplementation("ch.qos.logback:logback-classic:1.5.18")
+    testImplementation("ch.qos.logback:logback-classic:$logbackVersion")
 }
 
 java {
