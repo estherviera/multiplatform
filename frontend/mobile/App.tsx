@@ -233,6 +233,7 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
   const [topicId, setTopicId] = useState<string>();
   const [offset, setOffset] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [notificationRefresh, setNotificationRefresh] = useState(0);
   const list = useRef<FlatList<PublicCourse>>(null);
   const goToPage = (newOffset: number) => {
     list.current?.scrollToOffset({ offset: 0, animated: false });
@@ -278,7 +279,7 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
       if (active) setUnreadNotifications(0);
     });
     return () => { active = false; };
-  }, [enrollmentAccess.userId, enrollmentAccess.runVerified]);
+  }, [enrollmentAccess.userId, enrollmentAccess.runVerified, notificationRefresh]);
 
   const page = catalog.kind === 'ready' ? catalog.page : undefined;
   const categoryNames = new Map(taxonomy?.categories.map(({ id, label }) => [id, label]));
@@ -361,7 +362,8 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
           </View>
     ) : view === 'enrolled' ? (
       enrollmentAccess.userId
-        ? <MyCourses key={enrollmentAccess.userId} runVerified={enrollmentAccess.runVerified} />
+        ? <MyCourses key={enrollmentAccess.userId} runVerified={enrollmentAccess.runVerified}
+            onCertificateIssued={() => setNotificationRefresh(current => current + 1)} />
         : <View style={[styles.layout, styles.header]}>
             <Text style={styles.sectionTitle} accessibilityRole="header">Mis cursos</Text>
             {enrollmentAccess.signIn && <Action label="Inicia sesión para ver tus cursos" onPress={enrollmentAccess.signIn} />}
@@ -452,7 +454,10 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
   );
 }
 
-function MyCourses({ runVerified }: { runVerified: RunVerified }) {
+function MyCourses({ runVerified, onCertificateIssued }: {
+  runVerified: RunVerified;
+  onCertificateIssued: () => void;
+}) {
   const [offset, setOffset] = useState(0);
   const [refresh, setRefresh] = useState(0);
   const [page, setPage] = useState<EnrollmentPage>();
@@ -487,9 +492,10 @@ function MyCourses({ runVerified }: { runVerified: RunVerified }) {
   if (selected) {
     const existingCertificate = myCertificates.find(item => item.enrollmentId === selected.id);
     return <CourseLearning key={selected.courseId} course={selected} existingCertificate={existingCertificate}
-      onCertificateIssued={issued => setMyCertificates(current =>
-        current.some(item => item.id === issued.id) ? current : [issued, ...current],
-      )}
+      onCertificateIssued={issued => {
+        setMyCertificates(current => current.some(item => item.id === issued.id) ? current : [issued, ...current]);
+        onCertificateIssued();
+      }}
       runVerified={runVerified} onBack={() => setSelected(undefined)} />;
   }
 
