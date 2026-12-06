@@ -22,8 +22,5 @@ jobs:
       - name: Dar permisos a gradlew
         run: chmod +x gradlew
 
-      - name: Compilar la app
-        run: ./gradlew assembleDebug
-
-      - name: Ejecutar los tests
-        run: ./gradlew test
+      - name: Compilar, probar y ejecutar lint en Android
+        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
