@@ -3,6 +3,7 @@ package com.nexora.backend.bootstrap
 import com.nexora.backend.adapter.http.ktor.nexoraSaasModule
 import com.nexora.backend.adapter.persistence.postgres.JdbcTransactionManager
 import com.nexora.backend.adapter.persistence.postgres.PostgresCertificateRepository
+import com.nexora.backend.adapter.persistence.postgres.PostgresNotificationRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresCompanyQueryRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresCourseManagementRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresPublicCourseCatalog
@@ -17,6 +18,7 @@ import com.nexora.backend.adapter.persistence.postgres.PostgresPrivateMediaRepos
 import com.nexora.backend.adapter.storage.ClamAvMediaScanner
 import com.nexora.backend.adapter.storage.SupabasePrivateObjectStore
 import com.nexora.backend.application.certificates.CertificateService
+import com.nexora.backend.application.notifications.NotificationService
 import com.nexora.backend.application.chat.TutorChatService
 import com.nexora.backend.application.community.CommunityService
 import com.nexora.backend.adapter.persistence.postgres.PostgresCommunityRepository
@@ -67,6 +69,7 @@ fun main() {
     var companyBrandingService: CompanyBrandingService? = null
     var companyReportingService: CompanyReportingService? = null
     var certificateService: CertificateService? = null
+    var notificationService: NotificationService? = null
     var createDraftCourse: CreateDraftCourse? = null
     var editDraftCourse: EditDraftCourse? = null
     var manageDraftCourse: ManageDraftCourse? = null
@@ -121,6 +124,10 @@ fun main() {
             companyQueryRepository = companyQueryRepo,
             certificateRepository = PostgresCertificateRepository(),
         )
+        notificationService = NotificationService(
+            transactionManager = transactionManager,
+            notificationRepository = PostgresNotificationRepository(),
+        )
     }
     val platformCompanyService = platformPool?.let { pool ->
         PlatformCompanyService(PostgresPlatformCompanyRepository(pool))
@@ -153,6 +160,7 @@ fun main() {
             companyBrandingService = companyBrandingService,
             companyReportingService = companyReportingService,
             certificateService = certificateService,
+            notificationService = notificationService,
             createDraftCourse = createDraftCourse,
             editDraftCourse = editDraftCourse,
             manageDraftCourse = manageDraftCourse,

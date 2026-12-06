@@ -111,6 +111,11 @@ Por defecto escucha en `http://127.0.0.1:8080`. Variables de entorno soportadas:
 | GET | `/api/v1/me/certificates` | `Authorization: Bearer <jwt>` | Listado paginado de certificados propios emitidos (`Cache-Control: no-store`) |
 | GET | `/api/v1/me/certificates/{certificateId}` | `Authorization: Bearer <jwt>` (titular) | Detalle de certificado propio (`200`) o `404` si es ajeno |
 | GET | `/api/v1/companies/{companyId}/certificates` | `Authorization: Bearer <jwt>` (`company_admin`) | Listado paginado de certificados emitidos para cursos de la empresa bajo RLS (`courseId` opcional) |
+| GET | `/api/v1/me/notifications` | `Authorization: Bearer <jwt>` | Bandeja duradera de notificaciones in-app propias (`unreadOnly` opcional, `unreadCount`, paginación, `Cache-Control: no-store`) |
+| POST | `/api/v1/me/notifications/{notificationId}/read` | `Authorization: Bearer <jwt>` (destinatario) | Marca una notificación propia como leída de forma idempotente (`200`, `404` si es ajena) |
+| POST | `/api/v1/me/notifications/read-all` | `Authorization: Bearer <jwt>` | Marca todas las notificaciones pendientes propias como leídas (`200`) |
+| GET | `/api/v1/me/notification-preferences` | `Authorization: Bearer <jwt>` | Consulta preferencias efectivas de notificaciones in-app |
+| PUT | `/api/v1/me/notification-preferences` | `Authorization: Bearer <jwt>` | Actualiza preferencias de notificaciones in-app por categoría (`200`, `400`, `409`) |
 
 Todas las respuestas incluyen la cabecera `X-Request-Id`. Los errores HTTP devuelven un sobre JSON uniforme sin trazas, contraseñas, tokens ni detalles internos:
 
@@ -195,6 +200,7 @@ try {
 - `V18__company_branding.sql` (Fase 8A): añade `nexora.company_branding` con checks de texto plano, `#RRGGBB` y rutas seguras, RLS para miembros/administradores de la empresa, auditoría automática en `audit_events`, ampliación retrocompatible de `nexora.public_course_catalog` y vista `nexora.public_company_branding`.
 - `V19__company_reports_and_audit_queries.sql` (Fase 8B): añade funciones `SECURITY DEFINER` de solo lectura (`report_company_overview`, `report_company_active_learners`, `report_course_progress`, `course_exists_in_company`, `can_read_course_report`) con auditoría durable obligatoria en `audit_events` e índices para informes por empresa y curso.
 - `V20__course_certificates.sql` (Fase 8C): añade `nexora.course_certificates` inmutable con FKs compuestas a `(enrollment_id, revision_id)`, políticas RLS para titular y `company_admin`, y función atómica e idempotente `nexora.issue_course_certificate(...)` con evento durable `certificate.issued`.
+- `V21__notifications_and_preferences.sql` (Fase 8D): añade `nexora.notification_preferences` y `nexora.notifications` con RLS estricta por destinatario, lectura marcada únicamente mediante `mark_notification_read(...)` y `mark_all_notifications_read()`, y triggers `SECURITY DEFINER` sobre invitaciones, certificados y comentarios de comunidad que respetan el opt-out y omiten contenido privado o moderable.
 
 ### Administración global y creación segura de empresas (Fases 2C.3A y 2C.3B)
 

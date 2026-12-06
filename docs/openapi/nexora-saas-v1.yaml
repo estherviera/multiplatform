@@ -1438,6 +1438,161 @@ paths:
           $ref: '#/components/responses/NotFoundError'
         '503':
           $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/me/notifications:
+    get:
+      tags:
+        - Notifications
+      summary: Lista paginada de notificaciones in-app duraderas del usuario autenticado
+      operationId: listMyNotifications
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: unreadOnly
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/PageLimit'
+        - $ref: '#/components/parameters/PageOffset'
+      responses:
+        '200':
+          description: Bandeja de notificaciones del usuario
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationInboxResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/me/notifications/read-all:
+    post:
+      tags:
+        - Notifications
+      summary: Marca como leídas todas las notificaciones pendientes del usuario autenticado
+      operationId: markAllNotificationsRead
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Conteo actualizado tras marcar todas como leídas
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarkAllNotificationsReadResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/me/notifications/{notificationId}/read:
+    post:
+      tags:
+        - Notifications
+      summary: Marca como leída una notificación propia (idempotente)
+      operationId: markNotificationRead
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: notificationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Notificación marcada como leída
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InAppNotificationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/me/notification-preferences:
+    get:
+      tags:
+        - Notifications
+      summary: Consulta las preferencias de notificaciones in-app del usuario autenticado
+      operationId: getMyNotificationPreferences
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Preferencias efectivas de notificación
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreferencesResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+    put:
+      tags:
+        - Notifications
+      summary: Actualiza las preferencias de notificaciones in-app del usuario autenticado
+      operationId: updateMyNotificationPreferences
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNotificationPreferencesRequest'
+      responses:
+        '200':
+          description: Preferencias actualizadas
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreferencesResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '413':
+          $ref: '#/components/responses/PayloadTooLargeError'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaTypeError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
   /api/v1/platform/companies:
     post:
       tags:
@@ -4487,3 +4642,105 @@ components:
           type: integer
         hasMore:
           type: boolean
+    InAppNotificationResponse:
+      type: object
+      additionalProperties: false
+      required: [id, recipientUserId, kind, title, body, targetType, targetId, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        recipientUserId:
+          type: string
+          format: uuid
+        companyId:
+          type: string
+          format: uuid
+          nullable: true
+        courseId:
+          type: string
+          format: uuid
+          nullable: true
+        kind:
+          type: string
+          enum: [company_invitation, certificate_issued, community_comment]
+        title:
+          type: string
+        body:
+          type: string
+        targetType:
+          type: string
+          enum: [company_invitation, course_certificate, community_comment]
+        targetId:
+          type: string
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    NotificationInboxResponse:
+      type: object
+      additionalProperties: false
+      required: [items, unreadCount, limit, offset, hasMore]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InAppNotificationResponse'
+        unreadCount:
+          type: integer
+          format: int64
+          minimum: 0
+        limit:
+          type: integer
+        offset:
+          type: integer
+        hasMore:
+          type: boolean
+    MarkAllNotificationsReadResponse:
+      type: object
+      additionalProperties: false
+      required: [markedCount, unreadCount]
+      properties:
+        markedCount:
+          type: integer
+          minimum: 0
+        unreadCount:
+          type: integer
+          format: int64
+          minimum: 0
+    UpdateNotificationPreferencesRequest:
+      type: object
+      additionalProperties: false
+      required: [inAppEnabled, invitationEventsEnabled, certificateEventsEnabled, communityEventsEnabled]
+      properties:
+        inAppEnabled:
+          type: boolean
+        invitationEventsEnabled:
+          type: boolean
+        certificateEventsEnabled:
+          type: boolean
+        communityEventsEnabled:
+          type: boolean
+    NotificationPreferencesResponse:
+      type: object
+      additionalProperties: false
+      required: [userId, inAppEnabled, invitationEventsEnabled, certificateEventsEnabled, communityEventsEnabled]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        inAppEnabled:
+          type: boolean
+        invitationEventsEnabled:
+          type: boolean
+        certificateEventsEnabled:
+          type: boolean
+        communityEventsEnabled:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true

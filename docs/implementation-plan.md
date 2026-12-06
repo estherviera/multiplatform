@@ -402,6 +402,14 @@ Ktor expone `POST /api/v1/enrollments/{enrollmentId}/certificate`, `GET /api/v1/
 
 En PostgreSQL 17.11 y Supabase Auth locales, con Flyway `V1`–`V20` validado (`validated=20`), pasaron las **181 pruebas en 43 suites del backend** (`0` fallos, `0` errores, `0` omitidas, incluyendo `CertificateRoutesUnitTest` y `CertificateIntegrationTest`) y las **27 pruebas de Expo + `tsc --noEmit`**.
 
+### Versión 8D · Notificaciones in-app duraderas y preferencias (`T20`)
+
+La migración `V21__notifications_and_preferences.sql` incorpora las tablas `nexora.notification_preferences` (con RLS de solo lectura/escritura propia por `user_id`) y `nexora.notifications` (solo `SELECT` propio para `app_runtime`, marcación de lectura exclusivamente vía `SECURITY DEFINER` `mark_notification_read(uuid)` y `mark_all_notifications_read()`, y generación automática mediante triggers `SECURITY DEFINER` con `search_path = pg_catalog` en `company_invitations`, `course_certificates` y comentarios de `community_items` que respetan el opt-out por usuario y omiten correos, tokens o texto moderable/privado). Quedan fuera de este alcance push externo FCM/APNs y correo SMTP.
+
+Ktor expone `GET /api/v1/me/notifications`, `POST /api/v1/me/notifications/{notificationId}/read`, `POST /api/v1/me/notifications/read-all`, `GET /api/v1/me/notification-preferences` y `PUT /api/v1/me/notification-preferences`, descritos en [OpenAPI](openapi/nexora-saas-v1.yaml).
+
+En PostgreSQL 17.11 y Supabase Auth locales, con Flyway `V1`–`V21` validado (`validated=21`), pasaron las **184 pruebas en 45 suites del backend** (`0` fallos, `0` errores, `0` omitidas, incluyendo `NotificationRoutesUnitTest` y `NotificationIntegrationTest`) y las **27 pruebas de Expo + `tsc --noEmit`**.
+
 ## Fase 1 propuesta en cambios revisables
 
 1. **Entorno reproducible.** Confirmar proyecto Auth de desarrollo, emisor, audiencia, tipo de clave y JWKS por canal fiable. Registrar versión PostgreSQL objetivo, red IPv4/IPv6 y modo de conexión, cuota de conexiones y coste aceptado. Preferir desarrollo local gratuito y entorno desechable compatible con Supabase. Verificar Kotlin/Ktor/JDK con una compilación aislada antes de elegir versiones.
