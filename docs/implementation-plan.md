@@ -394,6 +394,14 @@ Ktor expone `GET /api/v1/companies/{companyId}/reports/overview`, `GET /api/v1/c
 
 En PostgreSQL 17.11 y Supabase Auth locales, con Flyway `V1`–`V19` validado (`validated=19`), pasaron las **178 pruebas en 41 suites del backend** (`0` fallos, `0` errores, `0` omitidas, incluyendo `CompanyReportingRoutesUnitTest` y `CompanyReportingIntegrationTest`) y las **27 pruebas de Expo + `tsc --noEmit`**.
 
+### Versión 8C · Certificados e historial académico inmutable (`T20`)
+
+La migración `V20__course_certificates.sql` incorpora `nexora.course_certificates` con claves foráneas compuestas e `ON DELETE RESTRICT` hacia la inscripción, curso y revisión evaluada, política RLS de solo lectura para el propio alumno o un `company_admin` de su empresa (sin permisos de escritura directa para `app_runtime`) y la función `SECURITY DEFINER` `issue_course_certificate(uuid, text)` (`SET search_path = pg_catalog`, propiedad de `app_migrator`), que verifica la elegibilidad al 100 % y registra un evento durable `certificate.issued` en `nexora.audit_events`.
+
+Ktor expone `POST /api/v1/enrollments/{enrollmentId}/certificate`, `GET /api/v1/me/certificates`, `GET /api/v1/me/certificates/{certificateId}` y `GET /api/v1/companies/{companyId}/certificates`, descritos en [OpenAPI](openapi/nexora-saas-v1.yaml).
+
+En PostgreSQL 17.11 y Supabase Auth locales, con Flyway `V1`–`V20` validado (`validated=20`), pasaron las **181 pruebas en 43 suites del backend** (`0` fallos, `0` errores, `0` omitidas, incluyendo `CertificateRoutesUnitTest` y `CertificateIntegrationTest`) y las **27 pruebas de Expo + `tsc --noEmit`**.
+
 ## Fase 1 propuesta en cambios revisables
 
 1. **Entorno reproducible.** Confirmar proyecto Auth de desarrollo, emisor, audiencia, tipo de clave y JWKS por canal fiable. Registrar versión PostgreSQL objetivo, red IPv4/IPv6 y modo de conexión, cuota de conexiones y coste aceptado. Preferir desarrollo local gratuito y entorno desechable compatible con Supabase. Verificar Kotlin/Ktor/JDK con una compilación aislada antes de elegir versiones.

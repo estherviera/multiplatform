@@ -11,7 +11,8 @@ info:
     administrador global verificado mediante MFA `aal2` reciente y ejecutor SQL dedicado `app_platform`.
     Incluye gestión de borradores, equipo docente, publicación, archivado y catálogo público de cursos (fase 3),
     branding estructurado de empresa con proyección segura en catálogo (fase 8A),
-    e informes académicos de solo lectura con consulta de auditoría por empresa (fase 8B).
+    informes académicos de solo lectura con consulta de auditoría por empresa (fase 8B),
+    y certificados internos inmutables ligados a la revisión fijada (fase 8C).
 servers:
   - url: http://127.0.0.1:8080
     description: Entorno local de desarrollo Ktor SaaS
@@ -40,6 +41,8 @@ tags:
     description: Fase 6. Comunidad de curso (publicaciones, comentarios, reacciones, reportes) y chat 1:1 con tutor.
   - name: Reporting
     description: Fase 8B. Informes académicos de solo lectura por empresa/curso con auditoría obligatoria y consulta RLS de auditoría.
+  - name: Certificates
+    description: Fase 8C. Certificados internos inmutables asociados a matrícula y revisión fijada del temario.
 paths:
   /health/live:
     get:
@@ -1273,6 +1276,158 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PagedAuditEventResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/enrollments/{enrollmentId}/certificate:
+    post:
+      tags:
+        - Certificates
+      summary: Emite de forma atómica e idempotente el certificado de una matrícula completada al 100 %
+      operationId: issueEnrollmentCertificate
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: enrollmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Certificado emitido y auditado
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourseCertificateResponse'
+        '200':
+          description: Certificado ya emitido previamente (repetición idempotente)
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourseCertificateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/me/certificates:
+    get:
+      tags:
+        - Certificates
+      summary: Lista paginada de certificados emitidos del usuario autenticado
+      operationId: listMyCertificates
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageLimit'
+        - $ref: '#/components/parameters/PageOffset'
+      responses:
+        '200':
+          description: Certificados del usuario autenticado
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagedCertificateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/me/certificates/{certificateId}:
+    get:
+      tags:
+        - Certificates
+      summary: Consulta un certificado propio del usuario autenticado
+      operationId: getMyCertificate
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: certificateId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Certificado emitido
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourseCertificateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/companies/{companyId}/certificates:
+    get:
+      tags:
+        - Certificates
+      summary: Lista paginada en solo lectura de certificados emitidos para cursos de la empresa (solo company_admin)
+      operationId: listCompanyCertificates
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - name: courseId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/PageLimit'
+        - $ref: '#/components/parameters/PageOffset'
+      responses:
+        '200':
+          description: Certificados de cursos de la empresa
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagedCertificateResponse'
         '400':
           $ref: '#/components/responses/BadRequestError'
         '401':
@@ -4248,6 +4403,84 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AuditEventItem'
+        limit:
+          type: integer
+        offset:
+          type: integer
+        hasMore:
+          type: boolean
+    CourseCertificateResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - certificateNumber
+        - enrollmentId
+        - courseId
+        - companyId
+        - userId
+        - revisionId
+        - revisionNumber
+        - courseTitle
+        - companyName
+        - learnerName
+        - completedLessons
+        - totalLessons
+        - issuedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        certificateNumber:
+          type: string
+          pattern: '^NX-[0-9]{4}-[A-F0-9]{10}$'
+        enrollmentId:
+          type: string
+          format: uuid
+        courseId:
+          type: string
+          format: uuid
+        companyId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        revisionId:
+          type: string
+          format: uuid
+        revisionNumber:
+          type: integer
+          minimum: 1
+        courseTitle:
+          type: string
+        companyName:
+          type: string
+        learnerName:
+          type: string
+        completedLessons:
+          type: integer
+          minimum: 1
+        totalLessons:
+          type: integer
+          minimum: 1
+        averageExerciseScorePercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+          nullable: true
+        issuedAt:
+          type: string
+          format: date-time
+    PagedCertificateResponse:
+      type: object
+      additionalProperties: false
+      required: [items, limit, offset, hasMore]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourseCertificateResponse'
         limit:
           type: integer
         offset:

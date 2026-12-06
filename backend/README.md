@@ -107,6 +107,10 @@ Por defecto escucha en `http://127.0.0.1:8080`. Variables de entorno soportadas:
 | GET | `/api/v1/companies/{companyId}/reports/overview` | `Authorization: Bearer <jwt>` (`company_admin`) | Resumen académico agregado de cursos y matrículas de la empresa en solo lectura (`200`, `403`, `404`) con auditoría obligatoria |
 | GET | `/api/v1/companies/{companyId}/courses/{courseId}/reports/progress` | `Authorization: Bearer <jwt>` (`company_admin` o formador asignado) | Progreso y calificaciones por inscripción de un curso en solo lectura sin emails ni chats (`200`, `403`, `404`) con auditoría |
 | GET | `/api/v1/companies/{companyId}/audit-events` | `Authorization: Bearer <jwt>` (`company_admin`) | Listado paginado y filtrado de `audit_events` de la empresa bajo RLS (`200`, `403`, `404`) |
+| POST | `/api/v1/enrollments/{enrollmentId}/certificate` | `Authorization: Bearer <jwt>` (titular) | Emisión atómica e idempotente del certificado ligado a la revisión fijada al completar el 100 % (`201`/`200`, `404`, `409`) con auditoría |
+| GET | `/api/v1/me/certificates` | `Authorization: Bearer <jwt>` | Listado paginado de certificados propios emitidos (`Cache-Control: no-store`) |
+| GET | `/api/v1/me/certificates/{certificateId}` | `Authorization: Bearer <jwt>` (titular) | Detalle de certificado propio (`200`) o `404` si es ajeno |
+| GET | `/api/v1/companies/{companyId}/certificates` | `Authorization: Bearer <jwt>` (`company_admin`) | Listado paginado de certificados emitidos para cursos de la empresa bajo RLS (`courseId` opcional) |
 
 Todas las respuestas incluyen la cabecera `X-Request-Id`. Los errores HTTP devuelven un sobre JSON uniforme sin trazas, contraseñas, tokens ni detalles internos:
 
@@ -190,6 +194,7 @@ try {
 - `V8__harden_platform_functions_and_audit_controls.sql` (Fase 2C.3C): corrige el recorte de `p_correlation_id` con espacio en frontera de 64 caracteres, restringe `p_target_type` en `record_platform_audit_event` a `('platform_companies', 'company')` y acota `p_metadata` a objeto JSON `<= 4096` bytes.
 - `V18__company_branding.sql` (Fase 8A): añade `nexora.company_branding` con checks de texto plano, `#RRGGBB` y rutas seguras, RLS para miembros/administradores de la empresa, auditoría automática en `audit_events`, ampliación retrocompatible de `nexora.public_course_catalog` y vista `nexora.public_company_branding`.
 - `V19__company_reports_and_audit_queries.sql` (Fase 8B): añade funciones `SECURITY DEFINER` de solo lectura (`report_company_overview`, `report_company_active_learners`, `report_course_progress`, `course_exists_in_company`, `can_read_course_report`) con auditoría durable obligatoria en `audit_events` e índices para informes por empresa y curso.
+- `V20__course_certificates.sql` (Fase 8C): añade `nexora.course_certificates` inmutable con FKs compuestas a `(enrollment_id, revision_id)`, políticas RLS para titular y `company_admin`, y función atómica e idempotente `nexora.issue_course_certificate(...)` con evento durable `certificate.issued`.
 
 ### Administración global y creación segura de empresas (Fases 2C.3A y 2C.3B)
 

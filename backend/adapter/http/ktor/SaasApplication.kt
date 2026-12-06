@@ -14,6 +14,7 @@ import com.nexora.backend.application.auth.DefaultGlobalAdminAuthorizer
 import com.nexora.backend.application.auth.GlobalAdminAuthorizer
 import com.nexora.backend.application.auth.GlobalAdminPolicyConfig
 import com.nexora.backend.application.auth.TokenVerificationResult
+import com.nexora.backend.application.certificates.CertificateService
 import com.nexora.backend.application.courses.ChangeCoursePublication
 import com.nexora.backend.application.courses.CourseTaxonomy
 import com.nexora.backend.application.courses.ListPublicCourses
@@ -62,6 +63,7 @@ fun Application.nexoraSaasModule(
     membershipManagementService: MembershipManagementService? = null,
     companyBrandingService: CompanyBrandingService? = null,
     companyReportingService: CompanyReportingService? = null,
+    certificateService: CertificateService? = null,
     globalAdminAuthorizer: GlobalAdminAuthorizer = defaultGlobalAdminAuthorizer(config, accessTokenVerifier),
     platformCompanyService: PlatformCompanyService? = null,
     platformRateLimiter: PlatformRateLimiter = PlatformRateLimiter(
@@ -138,6 +140,7 @@ fun Application.nexoraSaasModule(
         registerMembershipManagementRoutes(membershipManagementService)
         registerCompanyBrandingRoutes(companyBrandingService)
         registerReportingRoutes(companyReportingService)
+        registerCertificateRoutes(certificateService)
         registerCourseRoutes(createDraftCourse, editDraftCourse)
         registerCoursePublicationRoutes(manageDraftCourse, changeCoursePublication, listPublicCourses, readCourseTaxonomy)
         registerEnrollmentRoutes(enrollmentService)
