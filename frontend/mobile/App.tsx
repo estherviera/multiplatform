@@ -622,6 +622,7 @@ function NotificationsPanel({ runVerified, onUnreadChange }: {
       const result = await runVerified((token, signal) => notificationsApi.markAllRead(token, signal));
       if (result) {
         onUnreadChange(result.unreadCount);
+        setOffset(0);
         setRefresh(previous => previous + 1);
       }
     } catch (error) {

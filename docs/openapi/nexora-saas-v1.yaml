@@ -12,7 +12,8 @@ info:
     Incluye gestión de borradores, equipo docente, publicación, archivado y catálogo público de cursos (fase 3),
     branding estructurado de empresa con proyección segura en catálogo (fase 8A),
     informes académicos de solo lectura con consulta de auditoría por empresa (fase 8B),
-    y certificados internos inmutables ligados a la revisión fijada (fase 8C).
+    certificados internos inmutables ligados a la revisión fijada (fase 8C),
+    y bandeja duradera de notificaciones in-app con preferencias opt-out (fase 8D).
 servers:
   - url: http://127.0.0.1:8080
     description: Entorno local de desarrollo Ktor SaaS
@@ -43,6 +44,8 @@ tags:
     description: Fase 8B. Informes académicos de solo lectura por empresa/curso con auditoría obligatoria y consulta RLS de auditoría.
   - name: Certificates
     description: Fase 8C. Certificados internos inmutables asociados a matrícula y revisión fijada del temario.
+  - name: Notifications
+    description: Fase 8D. Bandeja duradera de notificaciones in-app y preferencias por usuario.
 paths:
   /health/live:
     get:
@@ -1837,7 +1840,7 @@ paths:
               $ref: "#/components/schemas/RedeemInvitationRequest"
       responses:
         "201":
-          description: Invitación gratuita canjeada: inscripción creada
+          description: "Invitación gratuita canjeada: inscripción creada"
           headers:
             Cache-Control:
               $ref: "#/components/headers/NoStoreCacheControl"
@@ -1846,7 +1849,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/InvitationRedemption"
         "200":
-          description: Canje repetido o invitación de pago: inscripción existente u orden pendiente
+          description: "Canje repetido o invitación de pago: inscripción existente u orden pendiente"
           headers:
             Cache-Control:
               $ref: "#/components/headers/NoStoreCacheControl"
