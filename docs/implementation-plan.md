@@ -76,7 +76,7 @@ Rutas futuras orientativas desde la raíz. Cada fila corresponde a una entrega i
 | 5. Formación | Matrícula y asignación verificadas | Contenido versionado, intentos, calificaciones, materiales y Storage | T14–T15. Prerrequisitos y límites de intentos en servidor, progreso individual consistente y recuperación de historial tras nueva versión/archivo. |
 | 6. Comunidad y chat | F3–F5, decisiones de moderación/tutor | Comunidad 1:1 de curso, posts, comentarios, reacciones, adjuntos, reportes y conversaciones | T15–T16. Elegir/asignar tutor según curso, revocar acceso y comprobar cada canal de lectura, escritura y eventos. |
 | 7. Clientes | Contratos estabilizados por funcionalidad | frontend/android, futuro frontend/web, pruebas de contrato y UI | T17–T18. Dos clientes recorren acceso, catálogo, matrícula, vídeo, progreso y chat. Probar dos sesiones en el mismo dispositivo, reconexión y actualización de Room. |
-| 8. Complementos | Datos y permisos F2–F7 | Informes, notificaciones, certificados, branding y auditoría | T19–T20. Informes de solo lectura por empresa/curso, eventos a destinatarios válidos, historial académico y marca segura en ambos clientes. |
+| 8. Complementos | Datos y permisos F2–F7 | Informes, notificaciones, certificados, branding y auditoría | **8A–8F completada en rama `ale` (verificada el 6 de diciembre de 2026).** `V18`–`V21`, informes de solo lectura (`T19`), certificados inmutables ligados a revisión (`T20`), bandeja duradera de notificaciones in-app/preferencias (`T20`), branding estructurado seguro e integración en cliente Expo (`frontend/mobile/`, `T18`/`T20`). Excluidos push FCM/APNs, SMTP, prototipo heredado `frontend/android/` y ensayos de restauración de Fase 9. |
 | 9. Verificación final | Entregas anteriores | Builds backend, Android y web, CI, OpenAPI y documentación | Repetir matriz completa con rol real y modo de conexión de despliegue, revisar dependencias y restauración. Archivar evidencia depurada de datos personales y registrar cualquier fallo antes de liberar. |
 
 ## Fase 2 · Cierre de la auditoría 2D
@@ -418,6 +418,15 @@ En `frontend/mobile/` se integra la Fase 8 manteniendo el aislamiento estricto d
 - **`src/certificates.ts` y `App.tsx`**: sección «Mis certificados» en «Mis cursos» y emisión/consulta del certificado inmutable al alcanzar el 100 % en `CourseLearning`.
 - **`src/notifications.ts`, `src/ktor.ts` y `App.tsx`**: soporte `PUT` JSON en `createAuthorizedKtorRequest`, indicador superior con contador no leído, bandeja paginada (`markRead` / `markAllRead`) y conmutadores persistentes para `notification_preferences`.
 - **Pruebas**: `test/catalog.test.mjs` ampliado junto con `test/certificates.test.mjs` y `test/notifications.test.mjs`. Se superaron **33/33 pruebas unitarias de Expo**, `tsc --noEmit` y la regresión del backend (**184/184 pruebas en 45 suites**, `0` fallos, `0` errores, `0` omitidas).
+
+### Versión 8F · Cierre y verificación integral de Fase 8
+
+**6 de diciembre de 2026.** Verificación integral final de la Fase 8 en la rama `ale` con PostgreSQL 17.11 y Supabase Auth GoTrue v2.197.0 locales:
+
+- **Aislamiento de roles (`infra/local/verify-roles.sql`)**: verificación TCP autenticada superada para `app_runtime`, `app_migrator` y `app_platform`.
+- **Migraciones (`V1`–`V21`)**: `Flyway validate` (`validated=21`) e `info` con las 21 migraciones en estado `Success`, confirmando `V1`–`V17` intactas y compatibilidad declarada en `HostedFlywayConfigTest`.
+- **Build y regresión**: `.\gradlew.bat -p backend build "-Dnexora.test.localPostgres=true" "-Dnexora.test.localAuth=true" "-Dnexora.test.localCourses=true" --rerun-tasks` completado con **184 pruebas en 45 suites** (`0` fallos, `0` errores, `0` omitidas), junto con **33/33 pruebas unitarias de Expo** y `tsc --noEmit`.
+- **Fuera de alcance declarado**: notificaciones push externas (FCM/APNs), correo SMTP, el prototipo heredado `frontend/android/` y el ensayo de restauración en entorno aislado propio de la Fase 9.
 
 ## Fase 1 propuesta en cambios revisables
 

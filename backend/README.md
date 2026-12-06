@@ -258,3 +258,7 @@ Los archivos de lecciones, publicaciones y mensajes requieren un bucket privado 
 Mantén el bucket privado y sin políticas de acceso directo para el cliente. ClamAV debe escuchar en loopback. Cuando un fallo de red deje incierto si Storage guardó el objeto, su reserva sigue oculta y cuenta para la cuota hasta reconciliar el objeto y la fila. [Configuración de acceso de Storage](https://supabase.com/docs/guides/storage/security/access-control) · [Protocolo de ClamAV](https://docs.clamav.net/manual/Usage/ClamdProtocol.html)
 
 La subida recibe bytes con el tipo de contenido correspondiente. El endpoint de descarga devuelve una URL temporal que se debe tratar como credencial. Para el chat, abre SSE con la cabecera de autorización y reanuda con el último ID de evento recibido. Los contratos están en [OpenAPI](../docs/openapi/nexora-saas-v1.yaml).
+
+## Alcance de Fase 8 (notificaciones in-app, certificados, branding e informes)
+
+La Fase 8 implementa en servidor (`V18`–`V21`) y en el cliente Expo (`frontend/mobile/`): branding estructurado no ejecutable, informes académicos agregados de solo lectura e historial de auditoría, certificados inmutables ligados a la revisión evaluada al 100 % y bandeja duradera de notificaciones in-app con preferencias opt-out por usuario. Quedan fuera de alcance de esta fase las notificaciones push externas (FCM/APNs) y el envío de correos SMTP.
