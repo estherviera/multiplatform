@@ -21,6 +21,7 @@
   },
   "scripts": {
     "start": "expo start",
+    "demo": "node demo/start.mjs",
     "android": "node start-android.mjs",
     "ios": "expo start --ios",
     "test": "node --test test/*.test.mjs",

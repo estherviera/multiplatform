@@ -1028,7 +1028,8 @@ function CourseCard({ course, category, width, favorite, onFavorite, onPress }: 
     : { x: 915, y: 716, width: 310, height: 86 };
   const brandName = course.companyBranding?.displayName || course.companyName;
   const accent = safeAccentColor(course.companyBranding, colors.purple);
-  const sample = course.id.startsWith('sample-') ? sampleCovers[course.categoryId ?? ''] : undefined;
+  // Las categorías del modo demo (demo-*) usan las mismas portadas que los ejemplos (sample-*).
+  const sample = sampleCovers[course.categoryId?.replace(/^demo-/, 'sample-') ?? ''];
   const [hovered, setHovered] = useState(false);
   return (
     <View style={[styles.card, { width }, hovered && styles.cardHovered]}>
