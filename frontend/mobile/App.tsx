@@ -38,6 +38,7 @@ import {
   PublicCourse,
   safeAccentColor,
 } from './src/catalog';
+import { sampleCourses, sampleCovers, sampleTaxonomy } from './src/samples';
 
 const localApi = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://127.0.0.1:8080';
 const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim() || localApi;
@@ -228,7 +229,6 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
   const [selected, setSelected] = useState<PublicCourse>();
   const [catalog, setCatalog] = useState<CourseState>({ kind: 'loading' });
   const [taxonomy, setTaxonomy] = useState<CatalogTaxonomy>();
-  const [taxonomyFailed, setTaxonomyFailed] = useState(false);
   const [categoryId, setCategoryId] = useState<string>();
   const [topicId, setTopicId] = useState<string>();
   const [offset, setOffset] = useState(0);
@@ -243,11 +243,10 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
 
   useEffect(() => {
     const controller = new AbortController();
-    setTaxonomyFailed(false);
     api.taxonomy(controller.signal).then(result => {
       if (!controller.signal.aborted) setTaxonomy(result);
     }).catch(() => {
-      if (!controller.signal.aborted) setTaxonomyFailed(true);
+      // Sin taxonomía no hay filtros; el estado del catálogo ya explica el fallo.
     });
     return () => controller.abort();
   }, [refresh]);
@@ -255,14 +254,11 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
   useEffect(() => {
     const controller = new AbortController();
     setCatalog({ kind: 'loading' });
-    api.courses({ categoryId, topicId, offset }, controller.signal).then(page => {
+    api.courses({ categoryId: categoryId?.startsWith('sample-') ? undefined : categoryId, topicId, offset }, controller.signal).then(page => {
       if (!controller.signal.aborted) setCatalog({ kind: 'ready', page });
     }).catch(error => {
       if (controller.signal.aborted) return;
-      const message = error instanceof Error && error.name === 'Error'
-        ? error.message
-        : 'Comprueba que Ktor está en marcha y que el móvil puede acceder a su dirección.';
-      setCatalog({ kind: 'error', message });
+      setCatalog({ kind: 'error', message: error instanceof Error ? error.message : '' });
     });
     return () => controller.abort();
   }, [categoryId, topicId, offset, refresh]);
@@ -282,9 +278,16 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
   }, [enrollmentAccess.userId, enrollmentAccess.runVerified, notificationRefresh]);
 
   const page = catalog.kind === 'ready' ? catalog.page : undefined;
-  const categoryNames = new Map(taxonomy?.categories.map(({ id, label }) => [id, label]));
+  // Sin servidor, en desarrollo se enseñan cursos de ejemplo claramente marcados.
+  const showingSamples = __DEV__ && view === 'explore' && catalog.kind === 'error';
+  const shownTaxonomy = showingSamples ? sampleTaxonomy : taxonomy;
+  const categoryNames = new Map([...sampleTaxonomy.categories, ...(taxonomy?.categories ?? [])]
+    .map(({ id, label }) => [id, label]));
+  const sourceCourses = view === 'favorites' ? Object.values(favorites)
+    : showingSamples ? sampleCourses.filter(item => !categoryId || item.categoryId === categoryId)
+    : page?.items ?? [];
   const query = search.trim().toLocaleLowerCase('es');
-  const visibleCourses = (view === 'favorites' ? Object.values(favorites) : page?.items ?? []).filter(item =>
+  const visibleCourses = sourceCourses.filter(item =>
     !query || [item.title, item.companyName, item.companyBranding?.displayName ?? '']
       .some(value => value.toLocaleLowerCase('es').includes(query)),
   );
@@ -298,7 +301,7 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
 
   if (selected) {
     return <CourseDetail course={selected} category={categoryNames.get(selected.categoryId ?? '')}
-      onBack={() => setSelected(undefined)} account={account} enrollmentAction={selected.priceMinor === 0 && (
+      onBack={() => setSelected(undefined)} account={account} enrollmentAction={selected.priceMinor === 0 && !selected.id.startsWith('sample-') && (
         enrollmentAccess.userId
           ? <EnrollButton key={enrollmentAccess.userId} courseId={selected.id} runVerified={enrollmentAccess.runVerified}
               onViewCourses={() => changeView('enrolled')} />
@@ -311,7 +314,8 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
       {desktop && <Sidebar view={view} onChange={changeView} />}
       <View style={styles.main}>
         <View style={styles.topbar}>
-          {desktop && view !== 'enrolled' && view !== 'notifications' ? <SearchField search={search} onChange={setSearch} top /> : (
+          {desktop && view === 'favorites' ? <SearchField search={search} onChange={setSearch} top />
+          : desktop && view === 'explore' ? <View style={styles.main} /> : (
             <View style={styles.mobileBrand}>
               <View style={styles.mark}><Text style={styles.markText}>N</Text></View>
               <Text style={styles.brand}>Nexora</Text>
@@ -396,15 +400,23 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
               </View>
             </LinearGradient>
           ) : <Text style={styles.sectionTitle} accessibilityRole="header">Favoritos</Text>}
-          {view === 'explore' && taxonomy && (
+          {view === 'explore' && shownTaxonomy && (
             <View style={styles.filters}>
-              <FilterRow label="Categoría" options={taxonomy.categories} value={categoryId}
+              <FilterRow label="Categoría" options={shownTaxonomy.categories} value={categoryId}
                 onChange={value => { setOffset(0); setCategoryId(value); }} />
-              <FilterRow label="Temática" options={taxonomy.topics} value={topicId}
+              <FilterRow label="Temática" options={shownTaxonomy.topics} value={topicId}
                 onChange={value => { setOffset(0); setTopicId(value); }} />
             </View>
           )}
-          {view === 'explore' && taxonomyFailed && !taxonomy && <Text style={styles.muted}>Filtros temporalmente no disponibles.</Text>}
+          {showingSamples && (
+            <View style={styles.sampleNotice} accessibilityLiveRegion="polite">
+              <Ionicons name="sparkles-outline" size={22} color={colors.purple} />
+              <Text style={styles.sampleText}>
+                Estamos preparando los cursos. Mientras tanto ves ejemplos, que no son cursos reales.
+              </Text>
+              <Action label="Reintentar" onPress={() => setRefresh(previous => previous + 1)} />
+            </View>
+          )}
           {view === 'explore' && <View style={styles.section}>
             <Ionicons name="flame" size={25} color="#F25F43" />
             <Text style={styles.sectionTitle} accessibilityRole="header">Cursos destacados</Text>
@@ -425,10 +437,16 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
             <ActivityIndicator color={colors.purple} />
             <Text style={styles.muted}>Cargando cursos…</Text>
           </View>
+        ) : showingSamples ? (
+          <View style={styles.panel}>
+            <Text style={styles.panelTitle}>Sin resultados</Text>
+            <Action label="Quitar filtros" onPress={clearFilters} />
+          </View>
         ) : catalog.kind === 'error' ? (
           <View style={styles.panel} accessibilityLiveRegion="polite">
-            <Text style={styles.panelTitle}>No se pudo cargar el catálogo</Text>
-            <Text style={styles.muted}>{catalog.message}</Text>
+            <Ionicons name="cloud-offline-outline" size={44} color={colors.purple} />
+            <Text style={styles.panelTitle}>Ahora mismo no podemos mostrar los cursos</Text>
+            <Text style={styles.muted}>Comprueba tu conexión e inténtalo de nuevo en un momento.</Text>
             <Action label="Reintentar" onPress={() => setRefresh(previous => previous + 1)} />
           </View>
         ) : (
@@ -1010,12 +1028,15 @@ function CourseCard({ course, category, width, favorite, onFavorite, onPress }: 
     : { x: 915, y: 716, width: 310, height: 86 };
   const brandName = course.companyBranding?.displayName || course.companyName;
   const accent = safeAccentColor(course.companyBranding, colors.purple);
+  const sample = course.id.startsWith('sample-') ? sampleCovers[course.categoryId ?? ''] : undefined;
+  const [hovered, setHovered] = useState(false);
   return (
-    <View style={[styles.card, { width }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Ver curso ${course.title}`} onPress={onPress}>
-        <LinearGradient colors={['#362078', '#7545D1']} style={styles.cardCover}>
+    <View style={[styles.card, { width }, hovered && styles.cardHovered]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Ver curso ${course.title}`} onPress={onPress}
+        onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}>
+        <LinearGradient colors={sample?.colors ?? ['#362078', '#7545D1']} style={styles.cardCover}>
           {index >= 0 && <ReferenceArt region={region} width={width} height={138} />}
-          {index < 0 && <Ionicons name="school-outline" size={62} color="#E5D7FF" />}
+          {index < 0 && <Ionicons name={sample?.icon ?? 'school-outline'} size={62} color="#F3EDFF" />}
           {category && <View style={styles.categoryBadge}><Text style={styles.category}>{category}</Text></View>}
         </LinearGradient>
         <View style={styles.cardText}>
@@ -1245,7 +1266,10 @@ const styles = StyleSheet.create({
   selectedChip: { backgroundColor: colors.purple, borderColor: colors.purple },
   chipText: { color: colors.muted, fontSize: 14, fontWeight: '600' },
   selectedChipText: { color: colors.paper },
-  card: { backgroundColor: colors.paper, borderColor: colors.border, borderWidth: 1, borderRadius: 16, overflow: 'hidden', marginBottom: 16 },
+  sampleNotice: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, backgroundColor: colors.pale },
+  sampleText: { flex: 1, minWidth: 200, color: colors.ink, fontSize: 14 },
+  cardHovered: { transform: [{ translateY: -4 }], boxShadow: '0px 14px 28px rgba(35, 20, 71, 0.18)' },
+  card: { boxShadow: '0px 4px 14px rgba(35, 20, 71, 0.08)', backgroundColor: colors.paper, borderColor: colors.border, borderWidth: 1, borderRadius: 16, overflow: 'hidden', marginBottom: 16 },
   cardCover: { height: 138, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   categoryBadge: { position: 'absolute', top: 12, left: 12, borderRadius: 20, backgroundColor: colors.pale,
     paddingHorizontal: 10, paddingVertical: 6, maxWidth: '75%' },
