@@ -99,6 +99,18 @@ class CommunityRoutesTest {
     }
 
     @Test
+    fun `the feed rejects invalid and ambiguous cursors`() = testApplication {
+        app()
+        val path = "/api/v1/courses/$course/community/posts"
+        val invalid = client.get("$path?cursor=unknown") { bearerAuth("student") }
+        val ambiguous = client.get("$path?cursor=unknown&before=2026-01-01T00:00:00Z") { bearerAuth("student") }
+        assertEquals(HttpStatusCode.BadRequest, invalid.status)
+        assertEquals(HttpStatusCode.BadRequest, ambiguous.status)
+        assertEquals("invalid_cursor", json(invalid)["error"]["code"].asText())
+        assertEquals("invalid_cursor", json(ambiguous)["error"]["code"].asText())
+    }
+
+    @Test
     fun `removed content loses its text and author, and moderation goes through reports`() = testApplication {
         app()
         val postId = json(client.send("/api/v1/courses/$course/community/posts", """{"title":"Oferta","body":"Compra ya"}""", "student"))["id"].asText()

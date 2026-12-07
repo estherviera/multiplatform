@@ -24,6 +24,8 @@ import java.util.UUID
 
 data class ItemView(val item: CommunityItem, val reactions: ReactionSummary, val commentCount: Int = 0)
 
+data class CommunityFeedPage(val posts: List<ItemView>, val nextCursor: CommunityPostCursor?)
+
 data class PostThread(val post: ItemView, val comments: List<ItemView>, val canWrite: Boolean, val isModerator: Boolean)
 
 /**
@@ -70,11 +72,21 @@ class CommunityService(
         }
     }
 
-    suspend fun listPosts(principal: AuthenticatedPrincipal, courseId: UUID, before: Instant?, limit: Int): List<ItemView> {
+    suspend fun listPosts(
+        principal: AuthenticatedPrincipal,
+        courseId: UUID,
+        before: CommunityPostCursor?,
+        limit: Int,
+    ): CommunityFeedPage {
         if (limit !in 1..MAX_PAGE) throw DomainValidationException(listOf(ValidationViolation("limit", "must be 1..$MAX_PAGE")))
         return transactionManager.inAuthenticatedTransaction(principal, readOnly = true) { session ->
             requireReader(repository.lockAccess(session, courseId, false))
-            views(session, repository.listPosts(session, courseId, before, limit))
+            val window = repository.listPosts(session, courseId, before, limit + 1)
+            val posts = window.take(limit)
+            val nextCursor = if (window.size > limit) {
+                posts.last().let { CommunityPostCursor(it.createdAt, it.id) }
+            } else null
+            CommunityFeedPage(views(session, posts), nextCursor)
         }
     }
 

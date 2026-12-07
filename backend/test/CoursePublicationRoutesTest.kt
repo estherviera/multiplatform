@@ -36,6 +36,8 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
+import java.sql.SQLException
+import java.sql.SQLTransientConnectionException
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.Test
@@ -43,6 +45,24 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
 class CoursePublicationRoutesTest {
+    @Test
+    fun `catalog dependency failures return 503 without masking unexpected SQL errors`() = testApplication {
+        application {
+            nexoraSaasModule(
+                config = config,
+                listPublicCourses = ListPublicCourses {
+                    throw SQLTransientConnectionException("database pool temporarily unavailable")
+                },
+                readCourseTaxonomy = { throw SQLException("unexpected query error", "42601") },
+            )
+        }
+        val unavailable = client.get(catalogPath)
+        assertEquals(HttpStatusCode.ServiceUnavailable, unavailable.status)
+        assertEquals("persistence_unavailable", mapper.readTree(unavailable.bodyAsText())["error"]["code"].asText())
+        val faulty = client.get("/api/v1/catalog/taxonomy")
+        assertEquals(HttpStatusCode.InternalServerError, faulty.status)
+    }
+
     private val company = UUID.randomUUID()
     private val trainer = UUID.randomUUID()
     private val admin = UUID.randomUUID()

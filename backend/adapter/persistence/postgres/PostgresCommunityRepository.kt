@@ -2,6 +2,7 @@ package com.nexora.backend.adapter.persistence.postgres
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.nexora.backend.application.community.CommunityAccess
+import com.nexora.backend.application.community.CommunityPostCursor
 import com.nexora.backend.application.community.CommunityRepository
 import com.nexora.backend.application.multitenant.DomainConflictException
 import com.nexora.backend.application.multitenant.ForbiddenOperationException
@@ -58,19 +59,32 @@ class PostgresCommunityRepository : CommunityRepository {
         }, ::item).single()
     }
 
-    override fun listPosts(session: TransactionalSession, courseId: UUID, before: Instant?, limit: Int): List<CommunityItem> =
-        session.rows(
-            "$SELECT_ITEM WHERE course_id = ? AND kind = 'post' AND (?::timestamptz IS NULL OR created_at < ?) " +
+    override fun listPosts(
+        session: TransactionalSession,
+        courseId: UUID,
+        before: CommunityPostCursor?,
+        limit: Int,
+    ): List<CommunityItem> {
+        val filter = when {
+            before == null -> ""
+            before.id == null -> "AND created_at < ? "
+            else -> "AND (created_at, id) < (?, ?) "
+        }
+        return session.rows(
+            "$SELECT_ITEM WHERE course_id = ? AND kind = 'post' " + filter +
                 "ORDER BY created_at DESC, id DESC LIMIT ?",
             {
-                setObject(1, courseId)
-                val cursor = before?.let(Timestamp::from)
-                setTimestamp(2, cursor)
-                setTimestamp(3, cursor)
-                setInt(4, limit)
+                var index = 1
+                setObject(index++, courseId)
+                before?.let {
+                    setTimestamp(index++, Timestamp.from(it.createdAt))
+                    it.id?.let { id -> setObject(index++, id) }
+                }
+                setInt(index, limit)
             },
             ::item,
         )
+    }
 
     override fun listComments(session: TransactionalSession, postId: UUID): List<CommunityItem> =
         session.rows("$SELECT_ITEM WHERE parent_id = ? AND kind = 'comment' ORDER BY created_at, id", { setObject(1, postId) }, ::item)

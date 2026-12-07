@@ -262,3 +262,17 @@ La subida recibe bytes con el tipo de contenido correspondiente. El endpoint de 
 ## Alcance de Fase 8 (notificaciones in-app, certificados, branding e informes)
 
 La Fase 8 implementa en servidor (`V18`–`V21`) y en el cliente Expo (`frontend/mobile/`): branding estructurado no ejecutable, informes académicos agregados de solo lectura e historial de auditoría, certificados inmutables ligados a la revisión evaluada al 100 % y bandeja duradera de notificaciones in-app con preferencias opt-out por usuario. Quedan fuera de alcance de esta fase las notificaciones push externas (FCM/APNs) y el envío de correos SMTP.
+
+## Contratos de curso, comunidad y tutoría
+
+El catálogo y la taxonomía devuelven 503 persistence_unavailable si no hay una conexión utilizable o PostgreSQL se está recuperando. Los errores internos inesperados siguen la respuesta general de la API.
+
+Para recorrer el feed de comunidad, envía el valor nextCursor como parámetro cursor. Las páginas avanzan de forma estricta por fecha e ID descendentes. Los elementos nuevos situados antes del corte aparecen al refrescar el feed. El parámetro histórico before y el campo nextBefore se conservan para clientes anteriores. Una petición que combine cursor y before devuelve 400.
+
+Al abrir tutoría, el servidor devuelve 201 si crea la conversación y 200 si la matrícula ya tiene una conversación con ese formador. Las restricciones de PostgreSQL garantizan una conversación por par. Las lecturas y escrituras mantienen las reglas RLS y de pertenencia de la tutoría.
+
+El contrato distingue la revisión publicada de la revisión visible por el alumno. La vista del alumno incluye el ID de cada lección y omite las respuestas correctas de los ejercicios. El código de invitación se devuelve al emitir la invitación.
+
+El job backend-integration crea PostgreSQL y GoTrue desechables con credenciales efímeras y ejecuta todas las suites opt-in. Se puede repetir desde la raíz con node infra/ci/test-postgres.mjs y Docker local. GoTrue usa el puerto 55721 en loopback. El job falla si alguna prueba resulta omitida.
+
+Al arrancar, Ktor comprueba current_user, session_user, los atributos del rol de persistencia y la propiedad efectiva del esquema y sus relaciones. La comprobación admite el sufijo del usuario del Session pooler. Se requiere una cuenta de runtime con uso del esquema y sin privilegios de administración ni propiedad.

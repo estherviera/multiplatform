@@ -25,6 +25,8 @@ data class CommunityAccess(
     val canWrite: Boolean get() = canRead && courseStatus == CourseStatus.PUBLISHED && companyActive
 }
 
+data class CommunityPostCursor(val createdAt: Instant, val id: UUID? = null)
+
 interface CommunityRepository {
     /** [forWrite] takes the share lock; read-only transactions pass false because they cannot lock rows. */
     fun lockAccess(session: TransactionalSession, courseId: UUID, forWrite: Boolean): CommunityAccess?
@@ -33,8 +35,8 @@ interface CommunityRepository {
 
     fun insertItem(session: TransactionalSession, item: CommunityItem): CommunityItem
 
-    /** Newest first; [before] is an exclusive creation-time cursor. */
-    fun listPosts(session: TransactionalSession, courseId: UUID, before: Instant?, limit: Int): List<CommunityItem>
+    /** Newest first, ordered by creation time and ID. A cursor without an ID uses the legacy timestamp cutoff. */
+    fun listPosts(session: TransactionalSession, courseId: UUID, before: CommunityPostCursor?, limit: Int): List<CommunityItem>
 
     fun listComments(session: TransactionalSession, postId: UUID): List<CommunityItem>
 

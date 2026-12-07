@@ -80,11 +80,12 @@ class InMemoryChatStore : TutorChatRepository {
     override fun findConversation(session: TransactionalSession, enrollmentId: UUID, tutorId: UUID) =
         conversations.values.firstOrNull { it.enrollmentId == enrollmentId && it.tutorId == tutorId }
 
-    override fun insertConversation(session: TransactionalSession, conversation: TutorConversation): TutorConversation {
+    override fun insertConversation(session: TransactionalSession, conversation: TutorConversation): Boolean {
         check(conversation.studentId == actor(session)) { "student is the caller" }
-        check(findConversation(session, conversation.enrollmentId, conversation.tutorId) == null) { "one conversation per tutor" }
         check((conversation.courseId to conversation.tutorId) in tutors) { "tutor is an active trainer of the course" }
-        return conversation.also { conversations[it.id] = it }
+        if (findConversation(session, conversation.enrollmentId, conversation.tutorId) != null) return false
+        conversations[conversation.id] = conversation
+        return true
     }
 
     override fun lockConversation(session: TransactionalSession, conversationId: UUID, forWrite: Boolean): ConversationAccess? {

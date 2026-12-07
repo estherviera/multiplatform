@@ -36,20 +36,25 @@ class PostgresTutorChatRepository : TutorChatRepository {
             setObject(2, tutorId)
         }, ::conversation).firstOrNull()
 
-    override fun insertConversation(session: TransactionalSession, conversation: TutorConversation): TutorConversation = translating {
-        session.rows(
-            "INSERT INTO nexora.tutor_conversations (id, course_id, enrollment_id, student_id, tutor_id, created_at) " +
-                "VALUES (?, ?, ?, ?, ?, ?) RETURNING $CONVERSATION_COLUMNS",
-            {
-                setObject(1, conversation.id)
-                setObject(2, conversation.courseId)
-                setObject(3, conversation.enrollmentId)
-                setObject(4, conversation.studentId)
-                setObject(5, conversation.tutorId)
-                setTimestamp(6, Timestamp.from(conversation.createdAt))
-            },
-            ::conversation,
-        ).single()
+    override fun insertConversation(session: TransactionalSession, conversation: TutorConversation): Boolean = translating {
+        // The RLS SELECT predicate looks up a visible conversation by ID. Read the row in a new
+        // statement so that predicate can see the insert. An explicit conflict target also requires
+        // SELECT access on that target, so allow DO NOTHING to use the table's existing UNIQUE keys.
+        session.connection.prepareStatement(
+            """
+            INSERT INTO nexora.tutor_conversations (id, course_id, enrollment_id, student_id, tutor_id, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT DO NOTHING
+            """.trimIndent(),
+        ).use { statement ->
+            statement.setObject(1, conversation.id)
+            statement.setObject(2, conversation.courseId)
+            statement.setObject(3, conversation.enrollmentId)
+            statement.setObject(4, conversation.studentId)
+            statement.setObject(5, conversation.tutorId)
+            statement.setTimestamp(6, Timestamp.from(conversation.createdAt))
+            statement.executeUpdate() == 1
+        }
     }
 
     override fun lockConversation(session: TransactionalSession, conversationId: UUID, forWrite: Boolean): ConversationAccess? =

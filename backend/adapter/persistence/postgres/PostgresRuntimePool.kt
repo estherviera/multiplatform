@@ -80,8 +80,43 @@ class PostgresRuntimePool private constructor(
             }
 
             val dataSource = HikariDataSource(hikariConfig)
+            if (failFast) {
+                try {
+                    dataSource.connection.use { connection ->
+                        verifyRuntimeRole(connection, config.username.substringBefore('.'), config.schema)
+                    }
+                } catch (failure: Exception) {
+                    dataSource.close()
+                    throw failure
+                }
+            }
             val dispatcher = Dispatchers.IO.limitedParallelism(config.ioMaxParallelism)
             return PostgresRuntimePool(dataSource, dispatcher)
+        }
+
+        private fun verifyRuntimeRole(connection: Connection, expectedRole: String, schema: String) {
+            connection.prepareStatement(
+                """
+                SELECT current_user = ? AND session_user = current_user
+                   AND NOT (r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication)
+                   AND EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = ?
+                               AND has_schema_privilege(n.oid, 'USAGE') AND NOT pg_has_role(n.nspowner, 'USAGE'))
+                   AND NOT EXISTS (
+                     SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                     WHERE n.nspname = ? AND pg_has_role(c.relowner, 'USAGE')
+                   ) AS permitted
+                  FROM pg_roles r WHERE r.rolname = current_user
+                """.trimIndent(),
+            ).use { statement ->
+                statement.setString(1, expectedRole)
+                statement.setString(2, schema)
+                statement.setString(3, schema)
+                statement.executeQuery().use { rows ->
+                    check(rows.next() && rows.getBoolean("permitted")) {
+                        "Unexpected PostgreSQL runtime role, privileges, or ownership"
+                    }
+                }
+            }
         }
     }
 }

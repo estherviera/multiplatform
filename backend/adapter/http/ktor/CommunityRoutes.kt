@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.nexora.backend.application.chat.ConversationSummary
 import com.nexora.backend.application.chat.TutorChatService
+import com.nexora.backend.application.community.CommunityPostCursor
 import com.nexora.backend.application.community.CommunityService
 import com.nexora.backend.application.community.ItemView
 import com.nexora.backend.application.multitenant.ResourceNotFoundException
@@ -62,12 +63,15 @@ internal fun Route.registerCommunityRoutes(community: CommunityService?, chat: T
         get("/api/v1/courses/{courseId}/community/posts") {
             val service = community ?: throw persistenceUnavailable()
             val limit = call.queryInt("limit", DEFAULT_PAGE)
-            val before = call.request.queryParameters["before"]?.let { raw ->
-                try { Instant.parse(raw) } catch (_: DateTimeParseException) { throw invalidCommunity("before") }
-            }
-            val posts = service.listPosts(call.requireVerifiedPrincipal(), call.communityCourseId(), before, limit)
+            val page = service.listPosts(call.requireVerifiedPrincipal(), call.communityCourseId(), call.communityPostCursor(), limit)
             call.communityNoStore()
-            call.respond(mapOf("posts" to posts.map(::itemBody), "nextBefore" to posts.lastOrNull()?.item?.createdAt.takeIf { posts.size == limit }))
+            call.respond(buildMap {
+                put("posts", page.posts.map(::itemBody))
+                page.nextCursor?.let {
+                    put("nextCursor", "${it.createdAt}~${it.id}")
+                    put("nextBefore", it.createdAt)
+                }
+            })
         }
 
         post("/api/v1/courses/{courseId}/community/posts") {
@@ -278,6 +282,31 @@ private fun ApplicationCall.conversationId(): UUID = communityId("conversationId
 
 private fun ApplicationCall.reactionKind(): ReactionKind =
     ReactionKind.entries.firstOrNull { it.name.lowercase(Locale.ROOT) == parameters["kind"] } ?: throw invalidCommunity("reaction")
+
+private fun ApplicationCall.communityPostCursor(): CommunityPostCursor? {
+    val cursor = request.queryParameters.getAll("cursor").orEmpty()
+    val before = request.queryParameters.getAll("before").orEmpty()
+    if (cursor.size > 1 || (cursor.isNotEmpty() && before.isNotEmpty())) throw invalidCommunity("cursor")
+    if (before.size > 1) throw invalidCommunity("before")
+    cursor.singleOrNull()?.let { raw ->
+        if (raw.length > 80) throw invalidCommunity("cursor")
+        val parts = raw.split('~', limit = 3)
+        if (parts.size != 2) throw invalidCommunity("cursor")
+        val id = runCatching { UUID.fromString(parts[1]) }.getOrNull()
+            ?.takeIf { it.toString() == parts[1] } ?: throw invalidCommunity("cursor")
+        return CommunityPostCursor(parseFeedInstant(parts[0], "cursor"), id)
+    }
+    return before.singleOrNull()?.let { CommunityPostCursor(parseFeedInstant(it, "before")) }
+}
+
+private fun parseFeedInstant(raw: String, field: String): Instant {
+    val instant = try { Instant.parse(raw) } catch (_: DateTimeParseException) { throw invalidCommunity(field) }
+    // PostgreSQL infinity and values outside the supported .NET/JS date range are not page positions.
+    if (instant < Instant.parse("0001-01-01T00:00:00Z") || instant >= Instant.parse("+10000-01-01T00:00:00Z")) {
+        throw invalidCommunity(field)
+    }
+    return instant
+}
 
 private fun ApplicationCall.queryInt(name: String, default: Int): Int {
     val raw = request.queryParameters[name] ?: return default

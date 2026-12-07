@@ -1,6 +1,7 @@
 package com.nexora.backend
 
 import com.nexora.backend.application.community.CommunityAccess
+import com.nexora.backend.application.community.CommunityPostCursor
 import com.nexora.backend.application.community.CommunityRepository
 import com.nexora.backend.application.persistence.TransactionManager
 import com.nexora.backend.application.persistence.TransactionalSession
@@ -80,9 +81,11 @@ class InMemoryCommunityStore : CommunityRepository {
         return item.also { items[it.id] = it }
     }
 
-    override fun listPosts(session: TransactionalSession, courseId: UUID, before: Instant?, limit: Int) =
-        items.values.filter { it.courseId == courseId && it.kind == ItemKind.POST && (before == null || it.createdAt < before) }
-            .sortedWith(compareByDescending<CommunityItem> { it.createdAt }.thenByDescending { it.id }).take(limit)
+    override fun listPosts(session: TransactionalSession, courseId: UUID, before: CommunityPostCursor?, limit: Int) =
+        items.values.filter {
+            it.courseId == courseId && it.kind == ItemKind.POST && (before == null || it.createdAt < before.createdAt ||
+                it.createdAt == before.createdAt && before.id != null && it.id.toString() < before.id.toString())
+        }.sortedWith(compareByDescending<CommunityItem> { it.createdAt }.thenByDescending { it.id.toString() }).take(limit)
 
     override fun listComments(session: TransactionalSession, postId: UUID) =
         items.values.filter { it.parentId == postId }.sortedBy { it.createdAt }

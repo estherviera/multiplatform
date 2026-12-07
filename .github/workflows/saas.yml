@@ -17,6 +17,21 @@ jobs:
       - name: Compilar y probar el backend
         run: bash ./gradlew -p backend build
 
+  backend-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Probar contra PostgreSQL y GoTrue desechables
+        run: node infra/ci/test-postgres.mjs
+
   expo:
     runs-on: ubuntu-latest
     defaults:

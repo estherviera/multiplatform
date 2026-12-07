@@ -25,6 +25,8 @@ import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import java.util.Currency
 import java.util.Locale
+import java.sql.SQLException
+import java.sql.SQLTransientConnectionException
 import java.util.UUID
 
 private data class ClassificationRequest(val categoryId: JsonNode? = null, val topicIds: JsonNode? = null)
@@ -42,7 +44,9 @@ internal fun Route.registerCoursePublicationRoutes(
 ) {
     get("/api/v1/catalog/courses") {
         val service = catalog ?: throw persistenceUnavailable()
-        val page = service.execute(call.catalogFilters(), call.parsePageRequest())
+        val filters = call.catalogFilters()
+        val pagination = call.parsePageRequest()
+        val page = withCatalogPersistence { service.execute(filters, pagination) }
         call.response.header(HttpHeaders.CacheControl, "no-store")
         call.respond(PagedResponse(
             page.items.map {
@@ -65,7 +69,7 @@ internal fun Route.registerCoursePublicationRoutes(
     }
     get("/api/v1/catalog/taxonomy") {
         val load = taxonomy ?: throw persistenceUnavailable()
-        call.respond(load())
+        call.respond(withCatalogPersistence { load() })
     }
 
     authenticate(NEXORA_JWT_AUTH) {
@@ -173,3 +177,15 @@ private fun currency(value: String?): Currency {
 }
 
 private fun invalid(field: String) = BadRequestApiException("invalid_$field", "Invalid $field")
+
+private suspend fun <T> withCatalogPersistence(read: suspend () -> T): T = try {
+    read()
+} catch (error: SQLException) {
+    val state = error.sqlState
+    if (error is SQLTransientConnectionException || state?.startsWith("08") == true ||
+        state in setOf("57P01", "57P02", "57P03")
+    ) {
+        throw persistenceUnavailable()
+    }
+    throw error
+}

@@ -2083,9 +2083,14 @@ paths:
         - name: limit
           in: query
           schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: cursor
+          in: query
+          description: Pasar exactamente nextCursor de la página anterior. Es exclusivo y ordena por fecha e ID descendentes. Es incompatible con before.
+          schema: {type: string, maxLength: 80}
         - name: before
           in: query
-          description: Cursor de paginación. Instante `createdAt` de la última publicación recibida.
+          deprecated: true
+          description: Corte histórico exclusivo por fecha. Preferir cursor para conservar publicaciones con fechas empatadas.
           schema: {type: string, format: date-time}
       responses:
         "200":
@@ -2416,7 +2421,16 @@ paths:
               $ref: "#/components/schemas/OpenConversationRequest"
       responses:
         "201":
-          description: Conversación creada. Si ya existía responde 200 con el mismo cuerpo
+          description: Conversación creada.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStoreCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TutorConversation"
+        "200":
+          description: Conversación existente para la misma matrícula y el mismo formador.
           headers:
             Cache-Control:
               $ref: "#/components/headers/NoStoreCacheControl"
@@ -3801,14 +3815,24 @@ components:
         expiresAt: {type: string, format: date-time}
         revokedAt: {type: string, format: date-time}
     IssuedCourseInvitation:
-      allOf:
-        - $ref: '#/components/schemas/CourseInvitation'
-        - type: object
-          required: [code]
-          properties:
-            code:
-              type: string
-              description: Código en claro. Solo se muestra en esta respuesta; el servidor guarda su digest.
+      type: object
+      additionalProperties: false
+      required: [id, courseId, companyId, mode, maxUses, uses, expiresAt, code]
+      properties:
+        id: {type: string, format: uuid}
+        courseId: {type: string, format: uuid}
+        companyId: {type: string, format: uuid}
+        mode:
+          type: string
+          enum: [complimentary, simulated_purchase]
+        recipientUserId: {type: string, format: uuid}
+        maxUses: {type: integer}
+        uses: {type: integer}
+        expiresAt: {type: string, format: date-time}
+        revokedAt: {type: string, format: date-time}
+        code:
+          type: string
+          description: Código en claro de un solo tipo de respuesta. El servidor guarda su digest.
     QuestionRequest:
       type: object
       additionalProperties: false
@@ -3875,10 +3899,76 @@ components:
                 minItems: 1
                 items:
                   $ref: '#/components/schemas/LessonRequest'
+    PublishedLesson:
+      type: object
+      additionalProperties: false
+      required: [id, activityKey, title, kind]
+      properties:
+        id: {type: string, format: uuid}
+        activityKey:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{0,63}$'
+          description: Identificador estable de la actividad entre revisiones. Único en el temario.
+        title: {type: string, minLength: 1, maxLength: 200}
+        kind:
+          type: string
+          enum: [text, exercise]
+        body: {type: string, maxLength: 50000}
+        resourceUrl: {type: string, format: uri, pattern: '^https://', maxLength: 2048}
+        prerequisiteKey:
+          type: string
+          description: activityKey de una lección anterior del mismo temario.
+        exercise:
+          $ref: '#/components/schemas/ExerciseRequest'
+    LearnerQuestion:
+      type: object
+      additionalProperties: false
+      required: [prompt, options]
+      properties:
+        prompt: {type: string, minLength: 1, maxLength: 1000}
+        options:
+          type: array
+          minItems: 2
+          maxItems: 8
+          items: {type: string, minLength: 1, maxLength: 300}
+    LearnerExercise:
+      type: object
+      additionalProperties: false
+      required: [maxAttempts, passingScorePercent, questions]
+      properties:
+        maxAttempts: {type: integer, minimum: 1, maximum: 20}
+        passingScorePercent: {type: integer, minimum: 0, maximum: 100}
+        questions:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/LearnerQuestion'
+    LearnerLesson:
+      type: object
+      additionalProperties: false
+      required: [id, activityKey, title, kind]
+      properties:
+        id: {type: string, format: uuid}
+        activityKey:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{0,63}$'
+          description: Identificador estable de la actividad entre revisiones. Único en el temario.
+        title: {type: string, minLength: 1, maxLength: 200}
+        kind:
+          type: string
+          enum: [text, exercise]
+        body: {type: string, maxLength: 50000}
+        resourceUrl: {type: string, format: uri, pattern: '^https://', maxLength: 2048}
+        prerequisiteKey:
+          type: string
+          description: activityKey de una lección anterior del mismo temario.
+        exercise:
+          $ref: '#/components/schemas/LearnerExercise'
     SyllabusRevision:
       type: object
+      additionalProperties: false
       required: [id, courseId, number, publishedAt, modules]
-      description: Para el alumnado, las preguntas no incluyen correctOption.
       properties:
         id: {type: string, format: uuid}
         courseId: {type: string, format: uuid}
@@ -3888,18 +3978,37 @@ components:
           type: array
           items:
             type: object
+            additionalProperties: false
+            required: [id, title, lessons]
             properties:
               id: {type: string, format: uuid}
               title: {type: string}
               lessons:
                 type: array
                 items:
-                  allOf:
-                    - $ref: '#/components/schemas/LessonRequest'
-                    - type: object
-                      required: [id]
-                      properties:
-                        id: {type: string, format: uuid}
+                  $ref: '#/components/schemas/PublishedLesson'
+    LearnerSyllabusRevision:
+      type: object
+      additionalProperties: false
+      required: [id, courseId, number, publishedAt, modules]
+      properties:
+        id: {type: string, format: uuid}
+        courseId: {type: string, format: uuid}
+        number: {type: integer, minimum: 1}
+        publishedAt: {type: string, format: date-time}
+        modules:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, title, lessons]
+            properties:
+              id: {type: string, format: uuid}
+              title: {type: string}
+              lessons:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LearnerLesson'
     LearningProgress:
       type: object
       additionalProperties: false
@@ -3950,7 +4059,7 @@ components:
       required: [revision, progress, attempts, canProgress]
       properties:
         revision:
-          $ref: '#/components/schemas/SyllabusRevision'
+          $ref: '#/components/schemas/LearnerSyllabusRevision'
         progress:
           $ref: '#/components/schemas/LearningProgress'
         attempts:
@@ -4019,10 +4128,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CommunityItem'
+        nextCursor:
+          type: string
+          maxLength: 80
+          description: Presente cuando hay otra página. Se envía como cursor. Las publicaciones nuevas anteriores al corte quedan para un refresco del feed.
         nextBefore:
           type: string
           format: date-time
-          description: Presente cuando la página está llena. Se envía como `before` para pedir la siguiente.
+          deprecated: true
+          description: Corte histórico para clientes que siguen enviando before.
     CommunityThread:
       type: object
       properties:

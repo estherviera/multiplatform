@@ -41,7 +41,8 @@ interface TutorChatRepository {
 
     fun findConversation(session: TransactionalSession, enrollmentId: UUID, tutorId: UUID): TutorConversation?
 
-    fun insertConversation(session: TransactionalSession, conversation: TutorConversation): TutorConversation
+    /** True if this transaction inserted the pair. A concurrent opener can win the insert. */
+    fun insertConversation(session: TransactionalSession, conversation: TutorConversation): Boolean
 
     /** Locks the conversation row when [forWrite] (serializing message numbering; read-only transactions pass false) and reports the caller's access, if any. */
     fun lockConversation(session: TransactionalSession, conversationId: UUID, forWrite: Boolean): ConversationAccess?

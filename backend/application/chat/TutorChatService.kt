@@ -44,7 +44,9 @@ class TutorChatService(
             val created = repository.insertConversation(session, TutorConversation(
                 UUID.randomUUID(), courseId, opening.enrollmentId, principal.userId, tutor, clock.instant(),
             ))
-            OpenedConversation(created, true)
+            val stored = repository.findConversation(session, opening.enrollmentId, tutor)
+                ?: throw ResourceNotFoundException("conversation_not_found", "Conversation is no longer available")
+            OpenedConversation(stored, created)
         }
 
     suspend fun listConversations(principal: AuthenticatedPrincipal): List<ConversationSummary> =

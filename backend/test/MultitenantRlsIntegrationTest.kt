@@ -3,6 +3,8 @@ package com.nexora.backend
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.nexora.backend.adapter.persistence.postgres.PostgresEnrollmentRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresLearningRepository
+import com.nexora.backend.adapter.persistence.postgres.PostgresTutorChatRepository
+import com.nexora.backend.application.chat.TutorChatService
 import com.nexora.backend.application.courses.CoursePublicationChange
 import com.nexora.backend.application.courses.DraftCourseChange
 import com.nexora.backend.application.enrollment.EnrollmentService
@@ -671,6 +673,29 @@ class MultitenantRlsIntegrationTest {
         assertFailsWith<ResourceNotFoundException> { learning.openCourse(fixture.outsider, courseId) }
     }
 
+    @Test
+    fun `real PostgreSQL opens one tutor conversation and isolates participants`() = withPublishedCourse(priceMinor = 0) { fixture, courseId, transactions ->
+        val enrollments = EnrollmentService(transactions, PostgresEnrollmentRepository())
+        val chat = TutorChatService(transactions, PostgresTutorChatRepository())
+        val learner = fixture.memberA
+        val tutor = fixture.trainerA
+        enrollments.enrollInFreeCourse(learner, courseId)
+        val results = race({ chat.openConversation(learner, courseId, tutor.userId) }, { chat.openConversation(learner, courseId, null) })
+        assertEquals(1, results.count { it.created })
+        val conversation = results.first().conversation
+        assertTrue(results.all { it.conversation == conversation })
+        assertEquals(1, chat.listConversations(learner).size)
+        assertEquals(1, chat.listConversations(tutor).size)
+        assertTrue(chat.listConversations(fixture.adminB).isEmpty())
+        assertFailsWith<ResourceNotFoundException> { chat.messages(fixture.adminB, conversation.id, 0, 10) }
+        assertFailsWith<ResourceNotFoundException> { chat.messages(fixture.outsider, conversation.id, 0, 10) }
+        val message = chat.send(learner, conversation.id, "Mensaje de prueba")
+        assertEquals(1, message.seq)
+        assertEquals(listOf(message), chat.messages(tutor, conversation.id, 0, 10).messages)
+        chat.markRead(tutor, conversation.id, 1)
+        assertEquals(0, chat.listConversations(tutor).single().unread)
+    }
+
     private fun withPublishedCourse(
         priceMinor: Long = 1250,
         block: suspend (TenantFixture, UUID, JdbcTransactionManager) -> Unit,
@@ -714,6 +739,11 @@ class MultitenantRlsIntegrationTest {
                         """DELETE FROM nexora.lesson_completions WHERE enrollment_id IN
                             (SELECT id FROM nexora.enrollments WHERE course_id = ?)""",
                         "DELETE FROM nexora.enrollment_revisions WHERE course_id = ?",
+                        """DELETE FROM nexora.tutor_conversation_reads WHERE conversation_id IN
+                            (SELECT id FROM nexora.tutor_conversations WHERE course_id = ?)""",
+                        """DELETE FROM nexora.tutor_messages WHERE conversation_id IN
+                            (SELECT id FROM nexora.tutor_conversations WHERE course_id = ?)""",
+                        "DELETE FROM nexora.tutor_conversations WHERE course_id = ?",
                         "DELETE FROM nexora.enrollments WHERE course_id = ?",
                         """DELETE FROM nexora.revision_lessons WHERE revision_id IN
                             (SELECT id FROM nexora.course_revisions WHERE course_id = ?)""",

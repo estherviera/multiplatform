@@ -41,7 +41,7 @@ class CommunityServiceTest {
         service.addComment(trainer, post.item.id, "Empieza por la lección 1", emptyList())
         service.addComment(classmate, post.item.id, "+1", emptyList())
 
-        val feed = service.listPosts(classmate, course, null, 20)
+        val feed = service.listPosts(classmate, course, null, 20).posts
         assertEquals(1, feed.size)
         assertEquals(2, feed.single().commentCount)
         assertEquals(2, service.getThread(student, post.item.id).comments.size)
@@ -135,7 +135,7 @@ class CommunityServiceTest {
         val post = service.createPost(student, course, "Hola", "Mundo", emptyList())
         store.courses.getValue(course).status = CourseStatus.ARCHIVED
 
-        assertEquals(1, service.listPosts(student, course, null, 20).size)
+        assertEquals(1, service.listPosts(student, course, null, 20).posts.size)
         assertFailsWith<DomainConflictException> { service.createPost(student, course, "Otro", "Texto", emptyList()) }
         assertFailsWith<DomainConflictException> { service.addComment(trainer, post.item.id, "hola", emptyList()) }
         assertFailsWith<DomainConflictException> { service.setReaction(student, post.item.id, ReactionKind.LIKE, present = true) }
@@ -157,17 +157,21 @@ class CommunityServiceTest {
     }
 
     @Test
-    fun `the feed pages by creation time`() = runBlocking<Unit> {
-        var tick = 0L
+    fun `the feed pages through timestamp ties without duplicates`() = runBlocking<Unit> {
         val clocked = CommunityService(store.transactions, store, java.time.Clock.fixed(Instant.EPOCH, java.time.ZoneOffset.UTC))
-        repeat(3) { index ->
-            val item = clocked.createPost(student, course, "Post $index", "Texto", emptyList()).item
-            store.items[item.id] = item.copy(createdAt = Instant.EPOCH.plusSeconds(++tick))
+        val created = List(3) { index -> clocked.createPost(student, course, "Post $index", "Texto", emptyList()).item }
+        val ordered = created.sortedByDescending { it.id.toString() }.map { it.id }
+        val first = service.listPosts(student, course, null, 1)
+        clocked.createPost(student, course, "Newer", "Texto", emptyList()).item.let { newer ->
+            store.items[newer.id] = newer.copy(createdAt = Instant.EPOCH.plusSeconds(1))
         }
-        val firstPage = service.listPosts(student, course, null, 2)
-        assertEquals(listOf("Post 2", "Post 1"), firstPage.map { it.item.title })
-        val secondPage = service.listPosts(student, course, firstPage.last().item.createdAt, 2)
-        assertEquals(listOf("Post 0"), secondPage.map { it.item.title })
+        val second = service.listPosts(student, course, requireNotNull(first.nextCursor), 1)
+        val third = service.listPosts(student, course, requireNotNull(second.nextCursor), 1)
+        assertEquals(ordered, listOf(first, second, third).map { it.posts.single().item.id })
+        assertEquals(null, third.nextCursor)
+        val last = third.posts.single().item
+        val terminal = service.listPosts(student, course, com.nexora.backend.application.community.CommunityPostCursor(last.createdAt, last.id), 1)
+        assertEquals(emptyList(), terminal.posts)
     }
 
     private fun principal() = AuthenticatedPrincipal(
