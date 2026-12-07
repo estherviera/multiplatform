@@ -13,6 +13,7 @@ import {
   NotificationInboxPage,
   NotificationPreferences,
 } from './src/notifications';
+import { PreviewScreen, PreviewView } from './src/Previews';
 import { createSessionStore, RunVerified } from './src/session';
 import {
   ActivityIndicator,
@@ -136,13 +137,13 @@ const sidebarLinks = [
   { label: 'Inicio', icon: 'home-outline', view: 'explore' },
   { label: 'Explorar cursos', icon: 'layers-outline', view: 'explore' },
   { label: 'Mis cursos', icon: 'school-outline', view: 'enrolled' },
-  { label: 'Comunidad', icon: 'people-outline' },
-  { label: 'Mensajes', icon: 'chatbubble-ellipses-outline' },
-  { label: 'Calendario', icon: 'calendar-outline' },
+  { label: 'Comunidad', icon: 'people-outline', preview: 'community' },
+  { label: 'Mensajes', icon: 'chatbubble-ellipses-outline', preview: 'messages' },
+  { label: 'Calendario', icon: 'calendar-outline', preview: 'calendar' },
   { label: 'Favoritos', icon: 'heart-outline', view: 'favorites' },
 ] as const;
 
-type CatalogView = 'explore' | 'favorites' | 'enrolled' | 'notifications';
+type CatalogView = 'explore' | 'favorites' | 'enrolled' | 'notifications' | PreviewView;
 const catalogArt = require('./assets/catalog-art-reference.png');
 
 function ReferenceArt({ region, width, height }: {
@@ -174,7 +175,8 @@ function Sidebar({ view, onChange }: { view: CatalogView; onChange: (view: Catal
       </View>
       <View style={styles.sidebarLinks}>
         {sidebarLinks.map(link => {
-          const destination = 'view' in link ? link.view : undefined;
+          // Comunidad, Mensajes y Calendario son vistas previas: solo se activan en desarrollo.
+          const destination = 'view' in link ? link.view : __DEV__ ? link.preview : undefined;
           const current = link.label !== 'Inicio' && destination === view;
           return (
             <Pressable key={link.label} accessibilityRole="button"
@@ -364,6 +366,8 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
             <Text style={styles.sectionTitle} accessibilityRole="header">Notificaciones</Text>
             {enrollmentAccess.signIn && <Action label="Inicia sesión para ver tus notificaciones" onPress={enrollmentAccess.signIn} />}
           </View>
+    ) : view === 'community' || view === 'messages' || view === 'calendar' ? (
+      <PreviewScreen view={view} />
     ) : view === 'enrolled' ? (
       enrollmentAccess.userId
         ? <MyCourses key={enrollmentAccess.userId} runVerified={enrollmentAccess.runVerified}
