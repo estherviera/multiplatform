@@ -358,6 +358,16 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
           )}
           {account}
         </View>
+        {!desktop && __DEV__ && <View style={styles.mobileNav}>
+          {sidebarLinks.map(link => 'preview' in link && (
+            <Pressable key={link.label} accessibilityRole="button" accessibilityState={{ selected: view === link.preview }}
+              onPress={() => changeView(view === link.preview ? 'explore' : link.preview)}
+              style={[styles.mobileNavLink, view === link.preview && styles.mobileNavActive]}>
+              <Ionicons name={link.icon} size={18} color={colors.purple} />
+              <Text style={styles.action}>{link.label}</Text>
+            </Pressable>
+          ))}
+        </View>}
     {view === 'notifications' ? (
       enrollmentAccess.userId
         ? <NotificationsPanel key={enrollmentAccess.userId} runVerified={enrollmentAccess.runVerified}
@@ -1225,6 +1235,10 @@ const styles = StyleSheet.create({
   sidebarLabel: { color: colors.paper, fontWeight: '600', fontSize: 15 },
   topbar: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16, paddingVertical: 8,
     minHeight: 67, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.paper },
+  mobileNav: { flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 8, paddingVertical: 6,
+    borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.paper },
+  mobileNavLink: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 8, borderRadius: 20 },
+  mobileNavActive: { backgroundColor: '#EFE8FF' },
   mobileBrand: { flexDirection: 'row', alignItems: 'center', gap: 8, flexGrow: 1 },
   iconButton: { width: 38, height: 44, alignItems: 'center', justifyContent: 'center' },
   accountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10, maxWidth: '100%' },
