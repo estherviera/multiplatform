@@ -90,3 +90,51 @@ Abre [Nexora en el navegador](http://localhost:8083/). En Chrome o Edge, pulsa *
 npm.cmd test
 npm.cmd run typecheck
 ```
+
+## Administrar cursos
+
+En web, abre directamente [Administración de cursos](http://localhost:8083/admin). En Android e iOS, abre **Administrar cursos** desde la navegación. Con Ktor actualizado a V22, el panel muestra los cursos permitidos para la cuenta que ha iniciado sesión, con búsqueda y paginación. Cada persona usa un correo y una contraseña propios de Supabase Auth.
+
+- Si eres formador activo, usa **Nuevo curso** para crear un borrador y abre un curso asignado para editarlo o preparar su temario. Si eres el formador principal, puedes publicarlo o archivarlo cuando cumpla los requisitos.
+- Si administras una empresa, abre cualquiera de sus cursos para gestionar el equipo docente y elegir un formador principal entre los asignados.
+- Si eres el dueño de la plataforma configurado en Ktor, abre **Toda la plataforma** y valida el código de tu autenticador. La cuenta debe tener un factor TOTP ya inscrito y verificado en Supabase Auth. El panel solicita un código nuevo cuando vence la verificación reciente. [Configuración del backend](../../backend/README.md#panel-de-administración-de-cursos)
+
+### Cuentas de administración en la demo
+
+Si tienes Supabase local ocupando `55421` y `55422`, inicia la demo en otros puertos desde la raíz:
+
+```powershell
+.\infra\local\Start-CatalogDemo.ps1 -AuthPort 55621 -DatabasePort 55622
+```
+
+En la terminal de Expo, apunta Auth a ese mismo puerto antes de iniciar la web:
+
+```powershell
+$env:EXPO_PUBLIC_AUTH_URL = 'http://127.0.0.1:55621'
+npm.cmd --prefix frontend/mobile run web
+```
+
+Registra cada correo de prueba en `/admin`. Desde otra terminal, concede el rol apropiado en la base de la demo:
+
+```powershell
+.\infra\local\Set-CatalogDemoCourseAccess.ps1 -Email 'empresa@example.test' -Role company_admin
+.\infra\local\Set-CatalogDemoCourseAccess.ps1 -Email 'formador@example.test' -Role trainer
+```
+
+Los dos comandos usan **Academia de prueba** por defecto. Para otra empresa de la demo, pasa su UUID con `-CompanyId`. Dentro del panel, el administrador de empresa usa **Equipo docente** para asignar el formador a los cursos correspondientes. Las membresías existentes conservan su rol y estado.
+
+Para probar al dueño, registra su cuenta en `/admin` y ejecuta este comando en una terminal privada. Introduce la contraseña en el aviso y añade la clave que muestra el comando a tu autenticador. Confirma la inscripción con un código del autenticador.
+
+```powershell
+.\infra\local\Initialize-CatalogDemoOwnerTotp.ps1 -Email 'dueno@example.test' -AuthPort 55621
+```
+
+Detén Ktor con `Ctrl+C` en su terminal y vuelve a arrancarlo con la cuenta elegida. Después, entra con esa cuenta en `/admin` y selecciona **Toda la plataforma**.
+
+```powershell
+.\infra\local\Start-CatalogDemo.ps1 -AuthPort 55621 -DatabasePort 55622 -OwnerEmail 'dueno@example.test'
+```
+
+### URL en un alojamiento web
+
+Compila con `npx expo export --platform web` desde `frontend/mobile`. Define `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_AUTH_URL` y, si usas Supabase alojado, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` antes de compilar. Sirve `dist/` por HTTPS y configura el alojamiento para responder con `index.html` al navegar directamente a `/admin`. Autoriza solo el origen web correspondiente en `NEXORA_CORS_ALLOWED_ORIGINS`. Gestiona las cuentas y membresías de cada empresa mediante los endpoints de invitaciones del backend. [Contrato OpenAPI](../../docs/openapi/nexora-saas-v1.yaml)

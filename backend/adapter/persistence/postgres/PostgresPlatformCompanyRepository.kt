@@ -1,7 +1,12 @@
 package com.nexora.backend.adapter.persistence.postgres
 
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.nexora.backend.application.courses.CourseAdminFilter
+import com.nexora.backend.application.courses.PlatformCourseAdministration
+import com.nexora.backend.application.courses.PlatformCourseChange
 import com.nexora.backend.application.multitenant.DomainConflictException
 import com.nexora.backend.application.multitenant.DomainValidationException
+import com.nexora.backend.application.multitenant.ResourceNotFoundException
 import com.nexora.backend.application.multitenant.ValidationViolation
 import com.nexora.backend.application.platform.PlatformCompanyCreationResult
 import com.nexora.backend.application.platform.PlatformCompanyRepository
@@ -10,10 +15,13 @@ import com.nexora.backend.domain.multitenant.CompanyMembership
 import com.nexora.backend.domain.multitenant.CompanyRole
 import com.nexora.backend.domain.multitenant.CompanyStatus
 import com.nexora.backend.domain.multitenant.MembershipStatus
+import com.nexora.backend.domain.auth.GlobalAdminPrincipal
+import com.nexora.backend.domain.multitenant.PageRequest
 import java.sql.Connection
 import java.sql.Types
 import java.time.OffsetDateTime
 import java.util.UUID
+import java.util.Locale
 import kotlinx.coroutines.withContext
 import org.postgresql.util.PSQLException
 import org.slf4j.LoggerFactory
@@ -26,7 +34,60 @@ import org.slf4j.LoggerFactory
  */
 class PostgresPlatformCompanyRepository(
     private val platformPool: PostgresPlatformPool,
-) : PlatformCompanyRepository {
+) : PlatformCompanyRepository, PlatformCourseAdministration {
+
+    override suspend fun listGlobal(actor: GlobalAdminPrincipal, filter: CourseAdminFilter, page: PageRequest) =
+        inPlatformTransaction(readOnly = true) { connection ->
+            connection.courseAdminPage("SELECT * FROM nexora_platform.list_admin_courses(?, ?, ?, ?)", filter, page)
+        }
+
+    override suspend fun changeGlobal(
+        actor: GlobalAdminPrincipal, companyId: UUID, courseId: UUID, change: PlatformCourseChange, requestId: String?,
+    ) = inPlatformTransaction { connection ->
+        val operation = when (change) {
+            is PlatformCourseChange.Rename -> "rename"
+            is PlatformCourseChange.Classify -> "classify"
+            is PlatformCourseChange.Revise -> "revise"
+            is PlatformCourseChange.Publish -> "publish"
+            PlatformCourseChange.Archive -> "archive"
+        }
+        val publish = (change as? PlatformCourseChange.Publish)?.publication
+        val classification = (change as? PlatformCourseChange.Classify)?.classification
+        val status = connection.prepareStatement(
+            "SELECT nexora_platform.change_admin_course(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)",
+        ).use { statement ->
+            val topics = classification?.let { connection.createArrayOf("uuid", it.topicIds.toTypedArray()) }
+            try {
+                statement.setObject(1, actor.userId)
+                statement.setObject(2, companyId)
+                statement.setObject(3, courseId)
+                statement.setString(4, operation)
+                statement.setString(5, (change as? PlatformCourseChange.Rename)?.title)
+                statement.setString(6, publish?.visibility?.name?.lowercase(Locale.ROOT))
+                statement.setObject(7, publish?.priceMinor, Types.BIGINT)
+                statement.setString(8, publish?.currency?.currencyCode)
+                statement.setObject(9, classification?.categoryId)
+                statement.setArray(10, topics)
+                statement.setString(11, (change as? PlatformCourseChange.Revise)?.let { mapper.writeValueAsString(it.modules) })
+                statement.setString(12, requestId)
+                statement.executeQuery().use { rows -> check(rows.next()); rows.getString(1) }
+            } finally {
+                topics?.free()
+            }
+        }
+        when (status) {
+            "ok" -> Unit
+            "course_not_found" -> throw ResourceNotFoundException(status, "Course not found")
+            "course_not_draft" -> throw DomainConflictException(status, "Only draft courses accept this change")
+            "course_not_published" -> throw DomainConflictException(status, "Only published courses can be archived")
+            "course_archived" -> throw DomainConflictException(status, "Archived courses keep their last syllabus")
+            "platform_profile_required" -> throw DomainConflictException(status, "Create a Nexora profile before publishing a syllabus")
+            "active_primary_trainer_required" -> throw DomainConflictException(status, "An active primary trainer is required")
+            "invalid_classification" -> throw DomainValidationException(listOf(ValidationViolation("classification", "reference_not_available")))
+            "invalid_course_change" -> throw DomainValidationException(listOf(ValidationViolation("course", "invalid change")))
+            else -> error("Unexpected platform course result")
+        }
+    }
 
     override suspend fun createCompanyWithInitialAdmin(
         actorUserId: UUID,
@@ -116,7 +177,7 @@ class PostgresPlatformCompanyRepository(
         }
     }
 
-    private suspend fun <T> inPlatformTransaction(block: (Connection) -> T): T =
+    private suspend fun <T> inPlatformTransaction(readOnly: Boolean = false, block: (Connection) -> T): T =
         withContext(platformPool.ioDispatcher) {
             val connection = platformPool.dataSource.connection
             var evict = false
@@ -125,7 +186,7 @@ class PostgresPlatformCompanyRepository(
                     connection.autoCommit = false
                 }
                 connection.createStatement().use { stmt ->
-                    stmt.execute("SET TRANSACTION READ WRITE")
+                    stmt.execute(if (readOnly) "SET TRANSACTION READ ONLY" else "SET TRANSACTION READ WRITE")
                 }
                 val result = block(connection)
                 connection.commit()
@@ -183,6 +244,7 @@ class PostgresPlatformCompanyRepository(
     }
 
     private companion object {
+        val mapper = ObjectMapper()
         const val CREATE_COMPANY_SQL = """
             SELECT
                 replayed,

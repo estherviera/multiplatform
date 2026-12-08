@@ -22,6 +22,8 @@ import com.nexora.backend.application.courses.ListPublicCourses
 import com.nexora.backend.application.courses.ManageDraftCourse
 import com.nexora.backend.application.courses.CreateDraftCourse
 import com.nexora.backend.application.courses.EditDraftCourse
+import com.nexora.backend.application.courses.StaffCourseAdministration
+import com.nexora.backend.application.courses.PlatformCourseAdministration
 import com.nexora.backend.application.enrollment.EnrollmentService
 import com.nexora.backend.application.learning.LearningService
 import com.nexora.backend.application.media.PrivateMediaService
@@ -85,6 +87,8 @@ fun Application.nexoraSaasModule(
     communityService: CommunityService? = null,
     tutorChatService: TutorChatService? = null,
     privateMediaService: PrivateMediaService? = null,
+    staffCourseAdministration: StaffCourseAdministration? = null,
+    platformCourseAdministration: PlatformCourseAdministration? = null,
     additionalRoutes: Route.() -> Unit = {},
 ) {
     install(CallId) {
@@ -146,6 +150,9 @@ fun Application.nexoraSaasModule(
         registerNotificationRoutes(notificationService)
         registerCourseRoutes(createDraftCourse, editDraftCourse)
         registerCoursePublicationRoutes(manageDraftCourse, changeCoursePublication, listPublicCourses, readCourseTaxonomy)
+        registerCourseAdministrationRoutes(
+            staffCourseAdministration, platformCourseAdministration, globalAdminAuthorizer, config.globalAdmin?.globalAdminUserId, clientIpResolver,
+        )
         registerEnrollmentRoutes(enrollmentService)
         registerLearningRoutes(learningService)
         registerCommunityRoutes(communityService, tutorChatService)

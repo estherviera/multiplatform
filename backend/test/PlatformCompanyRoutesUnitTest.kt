@@ -14,6 +14,10 @@ import com.nexora.backend.application.auth.AuthSessionState
 import com.nexora.backend.application.auth.AuthSessionVerifier
 import com.nexora.backend.application.auth.DefaultGlobalAdminAuthorizer
 import com.nexora.backend.application.auth.GlobalAdminPolicyConfig
+import com.nexora.backend.application.courses.CourseAdminFilter
+import com.nexora.backend.application.courses.CourseAdminItem
+import com.nexora.backend.application.courses.PlatformCourseAdministration
+import com.nexora.backend.application.courses.PlatformCourseChange
 import com.nexora.backend.application.multitenant.DomainConflictException
 import com.nexora.backend.application.platform.PlatformCompanyCreationResult
 import com.nexora.backend.application.platform.PlatformCompanyRepository
@@ -25,6 +29,9 @@ import com.nexora.backend.domain.multitenant.CompanyMembership
 import com.nexora.backend.domain.multitenant.CompanyRole
 import com.nexora.backend.domain.multitenant.CompanyStatus
 import com.nexora.backend.domain.multitenant.MembershipStatus
+import com.nexora.backend.domain.auth.GlobalAdminPrincipal
+import com.nexora.backend.domain.multitenant.PageRequest
+import com.nexora.backend.domain.multitenant.PagedResult
 import com.nimbusds.jose.JOSEObjectType
 import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.JWSHeader
@@ -38,6 +45,8 @@ import com.nimbusds.jose.jwk.gen.ECKeyGenerator
 import com.nimbusds.jwt.JWTClaimsSet
 import com.nimbusds.jwt.SignedJWT
 import io.ktor.client.request.header
+import io.ktor.client.request.get
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -191,6 +200,67 @@ class PlatformCompanyRoutesUnitTest {
         assertEquals(HttpStatusCode.Forbidden, disabledResp.status)
         assertEquals("global_admin_disabled", json.readTree(disabledResp.bodyAsText())["error"]["code"].asText())
         assertEquals("no-store", disabledResp.headers[HttpHeaders.CacheControl])
+    }
+
+    @Test
+    fun `course platform routes require the configured owner and recent MFA before editing`() = testApplication {
+        val key = testKey()
+        val verifier = testVerifier(key)
+        val authorizer = DefaultGlobalAdminAuthorizer(
+            config = GlobalAdminPolicyConfig(globalAdminUserId = globalAdminId, expectedIssuer = issuer),
+            accessTokenVerifier = verifier,
+            sessionVerifier = AuthSessionVerifier { AuthSessionState.Active(globalAdminId, true, true, false, setOf("totp")) },
+            clock = fixedClock,
+        )
+        val companyId = UUID.randomUUID()
+        val courseId = UUID.randomUUID()
+        val calls = CopyOnWriteArrayList<PlatformCourseChange>()
+        val service = object : PlatformCourseAdministration {
+            override suspend fun listGlobal(actor: GlobalAdminPrincipal, filter: CourseAdminFilter, page: PageRequest): PagedResult<CourseAdminItem> {
+                assertEquals(globalAdminId, actor.userId)
+                assertEquals(CourseAdminFilter(companyId, "draft"), filter)
+                return PagedResult(emptyList(), page.limit, page.offset, false)
+            }
+
+            override suspend fun changeGlobal(actor: GlobalAdminPrincipal, companyId: UUID, courseId: UUID,
+                change: PlatformCourseChange, requestId: String?) {
+                assertEquals(globalAdminId, actor.userId)
+                assertEquals(requestedCourse, companyId to courseId)
+                calls.add(change)
+            }
+
+            private val requestedCourse = companyId to courseId
+        }
+        application {
+            nexoraSaasModule(config = baseConfig(), accessTokenVerifier = verifier, globalAdminAuthorizer = authorizer,
+                platformCourseAdministration = service)
+        }
+        val path = "/api/v1/platform/companies/$companyId/courses/$courseId"
+        suspend fun rename(token: String, title: String) = client.patch(path) {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody("""{"title":"$title"}""")
+        }
+
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/platform/courses").status)
+        assertEquals(HttpStatusCode.Forbidden, rename(signToken(key, ordinaryUserId), "Blocked").status)
+        val missingMfa = rename(signToken(key, aal = "aal1"), "Blocked")
+        assertEquals(HttpStatusCode.Forbidden, missingMfa.status)
+        assertEquals("mfa_required", json.readTree(missingMfa.bodyAsText())["error"]["code"].asText())
+        assertEquals(HttpStatusCode.Forbidden, rename(signToken(key, mfaAgeSeconds = 600), "Blocked").status)
+        val token = signToken(key)
+        assertEquals(HttpStatusCode.BadRequest, rename(token, "  ").status)
+        assertTrue(calls.isEmpty())
+
+        val listed = client.get("/api/v1/platform/courses?companyId=$companyId&q=draft&limit=1") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+        }
+        assertEquals(HttpStatusCode.OK, listed.status)
+        assertEquals(1, json.readTree(listed.bodyAsText())["limit"].asInt())
+        val changed = rename(token, "A new title")
+        assertEquals(HttpStatusCode.NoContent, changed.status)
+        assertEquals("no-store", changed.headers[HttpHeaders.CacheControl])
+        assertEquals(listOf<PlatformCourseChange>(PlatformCourseChange.Rename("A new title")), calls.toList())
     }
 
     @Test

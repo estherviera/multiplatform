@@ -4,6 +4,13 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.nexora.backend.adapter.persistence.postgres.PostgresEnrollmentRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresLearningRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresTutorChatRepository
+import com.nexora.backend.adapter.persistence.postgres.PostgresStaffCourseAdministration
+import com.nexora.backend.adapter.persistence.postgres.PostgresPlatformCompanyRepository
+import com.nexora.backend.adapter.persistence.postgres.PlatformDatabaseConfig
+import com.nexora.backend.adapter.persistence.postgres.PostgresPlatformPool
+import com.nexora.backend.application.courses.CourseAdminFilter
+import com.nexora.backend.application.courses.PlatformCourseChange
+import com.nexora.backend.domain.auth.GlobalAdminPrincipal
 import com.nexora.backend.application.chat.TutorChatService
 import com.nexora.backend.application.courses.CoursePublicationChange
 import com.nexora.backend.application.courses.DraftCourseChange
@@ -14,6 +21,9 @@ import com.nexora.backend.application.learning.LearningService
 import com.nexora.backend.application.learning.LessonDraft
 import com.nexora.backend.application.learning.ModuleDraft
 import com.nexora.backend.application.learning.SyllabusDraft
+import com.nexora.backend.application.learning.ExerciseDraft
+import com.nexora.backend.application.learning.QuestionDraft
+import com.nexora.backend.application.learning.buildModules
 import com.nexora.backend.application.multitenant.DomainConflictException
 import com.nexora.backend.application.multitenant.ResourceNotFoundException
 import com.nexora.backend.domain.courses.CourseStatus
@@ -696,8 +706,118 @@ class MultitenantRlsIntegrationTest {
         assertEquals(0, chat.listConversations(tutor).single().unread)
     }
 
+    @Test
+    fun `course administration scopes staff and audits global lifecycle changes`() =
+        withPublishedCourse(publish = false) { fixture, courseId, transactions ->
+            val otherCourse = UUID.randomUUID()
+            openMigratorConnection().use { conn ->
+                conn.prepareStatement("INSERT INTO nexora.courses (id, company_id, created_by, title, status) VALUES (?, ?, ?, 'Other company draft', 'draft')").use { statement ->
+                    statement.setObject(1, otherCourse)
+                    statement.setObject(2, fixture.companyB)
+                    statement.setObject(3, fixture.adminB.userId)
+                    statement.executeUpdate()
+                }
+            }
+            try {
+                checkCourseAdministration(fixture, courseId, otherCourse, transactions)
+            } finally {
+                openMigratorConnection().use { conn ->
+                    conn.prepareStatement("DELETE FROM nexora.courses WHERE id = ?").use { statement ->
+                        statement.setObject(1, otherCourse)
+                        statement.executeUpdate()
+                    }
+                }
+            }
+        }
+
+    private suspend fun checkCourseAdministration(
+        fixture: TenantFixture, courseId: UUID, otherCourse: UUID, transactions: JdbcTransactionManager,
+    ) {
+        val staff = PostgresStaffCourseAdministration(transactions)
+        val filter = CourseAdminFilter(null, null)
+        val page = PageRequest()
+        val admin = staff.list(fixture.adminA, filter, page).items.single()
+        assertEquals(courseId, admin.id)
+        assertTrue(admin.actions.assignTrainers)
+        assertFalse(admin.actions.editTitle)
+        assertFalse(admin.actions.publish)
+        val trainer = staff.list(fixture.trainerA, filter, page).items.single()
+        assertTrue(trainer.actions.editTitle)
+        assertTrue(trainer.actions.publish)
+        assertFalse(trainer.actions.assignTrainers)
+        assertEquals(otherCourse, staff.list(fixture.adminB, filter, page).items.single().id)
+        assertTrue(staff.list(fixture.memberA, filter, page).items.isEmpty())
+        assertTrue(staff.list(fixture.trainerA, CourseAdminFilter(fixture.companyB, null), page).items.isEmpty())
+        assertEquals(fixture.trainerA.userId, staff.listTrainers(fixture.adminA, fixture.companyA, page).items.single().id)
+        assertFailsWith<ResourceNotFoundException> { staff.listTrainers(fixture.adminB, fixture.companyA, page) }
+
+        val now = Instant.now()
+        val platformActor = GlobalAdminPrincipal(fixture.outsider.userId, fixture.outsider.issuer,
+            UUID.randomUUID(), "aal2", "totp", now, now)
+        val password = requireNotNull(System.getenv("NEXORA_PLATFORM_PASSWORD"))
+        PostgresPlatformPool.create(PlatformDatabaseConfig(jdbcUrl, "app_platform", password)).use { pool ->
+            val platform = PostgresPlatformCompanyRepository(pool)
+            assertEquals(otherCourse, platform.listGlobal(platformActor, CourseAdminFilter(fixture.companyB, null), page).items.single().id)
+            val company = CourseAdminFilter(fixture.companyA, "test draft")
+            val global = platform.listGlobal(platformActor, company, page).items.single()
+            assertEquals(courseId, global.id)
+            assertTrue(global.actions.editTitle)
+            assertTrue(global.actions.classify)
+            assertTrue(global.actions.publishRevision)
+            assertFalse(global.actions.assignTrainers)
+            assertFailsWith<ResourceNotFoundException> {
+                platform.changeGlobal(platformActor, fixture.companyB, courseId, PlatformCourseChange.Rename("Wrong company"), null)
+            }
+            platform.changeGlobal(platformActor, fixture.companyA, courseId, PlatformCourseChange.Rename("Renamed"), "req-course-1")
+            val category = openMigratorConnection().use { conn ->
+                conn.prepareStatement("SELECT id FROM nexora.course_categories ORDER BY id LIMIT 1").use { statement ->
+                    statement.executeQuery().use { rows -> assertTrue(rows.next()); rows.getObject(1, UUID::class.java) }
+                }
+            }
+            platform.changeGlobal(platformActor, fixture.companyA, courseId,
+                PlatformCourseChange.Classify(DraftCourseChange.Classify(category, emptySet())), "req-course-classify")
+            val revision = buildModules(SyllabusDraft(listOf(ModuleDraft("Basics", listOf(
+                LessonDraft("intro", "Introduction", LessonKind.TEXT),
+                LessonDraft("quiz", "Quiz", LessonKind.EXERCISE, prerequisiteKey = "intro", exercise = ExerciseDraft(
+                    2, 60, listOf(QuestionDraft("Choose one", listOf("First", "Second"), 1)),
+                )),
+            )))))
+            platform.changeGlobal(platformActor, fixture.companyA, courseId, PlatformCourseChange.Revise(revision), "req-course-revise")
+            platform.changeGlobal(platformActor, fixture.companyA, courseId,
+                PlatformCourseChange.Publish(CoursePublicationChange.Publish(CourseVisibility.PUBLIC)), "req-course-2")
+            assertFailsWith<DomainConflictException> {
+                platform.changeGlobal(platformActor, fixture.companyA, courseId, PlatformCourseChange.Rename("Invalid"), null)
+            }
+            platform.changeGlobal(platformActor, fixture.companyA, courseId, PlatformCourseChange.Archive, "req-course-3")
+            val updated = staff.list(fixture.adminA, filter, page).items.single()
+            assertEquals("Renamed", updated.title)
+            assertEquals("archived", updated.status)
+            assertEquals(category, updated.categoryId)
+            openMigratorConnection().use { conn ->
+                conn.prepareStatement("SELECT count(*) FROM nexora.audit_events WHERE actor_user_id = ? AND target_id = ? AND action LIKE 'platform.course.%'").use { statement ->
+                    statement.setObject(1, platformActor.userId)
+                    statement.setString(2, courseId.toString())
+                    statement.executeQuery().use { rows -> assertTrue(rows.next()); assertEquals(5, rows.getInt(1)) }
+                }
+                conn.prepareStatement("""SELECT r.published_by, r.number, l.prerequisite_key, l.exercise->'questions'->0->>'correctOption'
+                    FROM nexora.course_revisions r JOIN nexora.revision_lessons l ON l.revision_id = r.id
+                    WHERE r.course_id = ? AND l.activity_key = 'quiz'""").use { statement ->
+                    statement.setObject(1, courseId)
+                    statement.executeQuery().use { rows ->
+                        assertTrue(rows.next())
+                        assertEquals(platformActor.userId, rows.getObject(1, UUID::class.java))
+                        assertEquals(1, rows.getInt(2))
+                        assertEquals("intro", rows.getString(3))
+                        assertEquals("1", rows.getString(4))
+                    }
+                }
+            }
+        }
+    }
+
     private fun withPublishedCourse(
         priceMinor: Long = 1250,
+        publish: Boolean = true,
         block: suspend (TenantFixture, UUID, JdbcTransactionManager) -> Unit,
     ) {
         Assume.assumeTrue(
@@ -726,7 +846,7 @@ class MultitenantRlsIntegrationTest {
                             fixture.adminA, fixture.companyA, courseId,
                             DraftCourseChange.SetPrimaryTrainer(fixture.trainerA.userId),
                         )
-                        ChangeCoursePublication(repository).execute(
+                        if (publish) ChangeCoursePublication(repository).execute(
                             fixture.trainerA, fixture.companyA, courseId,
                             CoursePublicationChange.Publish(CourseVisibility.PUBLIC, priceMinor = priceMinor),
                         )

@@ -51,7 +51,7 @@ internal fun Route.registerCourseRoutes(
     }
 }
 
-private suspend fun ApplicationCall.receiveDraftTitle(): String =
+internal suspend fun ApplicationCall.receiveDraftTitle(): String =
     receiveBoundedJson(DraftCourseTitleRequest::class.java).title
         ?.takeIf { it.isTextual }?.textValue()
         ?: throw BadRequestApiException("invalid_course_title", "Course title must be a string")

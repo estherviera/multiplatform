@@ -201,59 +201,59 @@ class LearningService(
         return LearningProgress(enrollmentId, revision.id, revision.number, completed.toSet(), lessonIds.size)
     }
 
-    private fun buildModules(draft: SyllabusDraft): List<CourseModule> {
-        val violations = mutableListOf<ValidationViolation>()
-        if (draft.modules.size !in 1..MAX_MODULES) violations += ValidationViolation("modules", "must contain 1..$MAX_MODULES modules")
-        val lessonCount = draft.modules.sumOf { it.lessons.size }
-        if (lessonCount > MAX_LESSONS) violations += ValidationViolation("lessons", "a syllabus has at most $MAX_LESSONS lessons")
-        if (violations.isNotEmpty()) throw DomainValidationException(violations)
-
-        val seenKeys = mutableSetOf<String>()
-        var position = 0
-        val modules = draft.modules.mapIndexed { moduleIndex, module ->
-            val lessons = module.lessons.mapIndexed { lessonIndex, lesson ->
-                val field = "modules[$moduleIndex].lessons[$lessonIndex]"
-                if (lesson.prerequisiteKey != null && lesson.prerequisiteKey !in seenKeys) {
-                    violations += ValidationViolation("$field.prerequisiteKey", "must reference an earlier lesson")
-                }
-                if (!seenKeys.add(lesson.activityKey)) {
-                    violations += ValidationViolation("$field.activityKey", "must be unique in the syllabus")
-                }
-                runCatching {
-                    Lesson(
-                        id = UUID.randomUUID(),
-                        activityKey = lesson.activityKey,
-                        position = position++,
-                        title = lesson.title.trim(),
-                        kind = lesson.kind,
-                        body = lesson.body,
-                        resourceUrl = lesson.resourceUrl,
-                        prerequisiteKey = lesson.prerequisiteKey,
-                        exercise = lesson.exercise?.let { exercise ->
-                            ExerciseRules(
-                                exercise.maxAttempts,
-                                exercise.passingScorePercent,
-                                exercise.questions.map { ExerciseQuestion(it.prompt.trim(), it.options.map(String::trim), it.correctOption) },
-                            )
-                        },
-                    )
-                }.getOrElse { failure ->
-                    violations += ValidationViolation(field, failure.message ?: "invalid lesson")
-                    null
-                }
-            }
-            runCatching { CourseModule(UUID.randomUUID(), moduleIndex, module.title.trim(), lessons.filterNotNull()) }
-                .getOrElse { failure ->
-                    violations += ValidationViolation("modules[$moduleIndex]", failure.message ?: "invalid module")
-                    null
-                }
-        }
-        if (violations.isNotEmpty()) throw DomainValidationException(violations)
-        return modules.filterNotNull()
-    }
-
     companion object {
         const val MAX_MODULES = 50
         const val MAX_LESSONS = 500
     }
+}
+
+internal fun buildModules(draft: SyllabusDraft): List<CourseModule> {
+    val violations = mutableListOf<ValidationViolation>()
+    if (draft.modules.size !in 1..LearningService.MAX_MODULES) violations += ValidationViolation("modules", "must contain 1..${LearningService.MAX_MODULES} modules")
+    val lessonCount = draft.modules.sumOf { it.lessons.size }
+    if (lessonCount > LearningService.MAX_LESSONS) violations += ValidationViolation("lessons", "a syllabus has at most ${LearningService.MAX_LESSONS} lessons")
+    if (violations.isNotEmpty()) throw DomainValidationException(violations)
+
+    val seenKeys = mutableSetOf<String>()
+    var position = 0
+    val modules = draft.modules.mapIndexed { moduleIndex, module ->
+        val lessons = module.lessons.mapIndexed { lessonIndex, lesson ->
+            val field = "modules[$moduleIndex].lessons[$lessonIndex]"
+            if (lesson.prerequisiteKey != null && lesson.prerequisiteKey !in seenKeys) {
+                violations += ValidationViolation("$field.prerequisiteKey", "must reference an earlier lesson")
+            }
+            if (!seenKeys.add(lesson.activityKey)) {
+                violations += ValidationViolation("$field.activityKey", "must be unique in the syllabus")
+            }
+            runCatching {
+                Lesson(
+                    id = UUID.randomUUID(),
+                    activityKey = lesson.activityKey,
+                    position = position++,
+                    title = lesson.title.trim(),
+                    kind = lesson.kind,
+                    body = lesson.body,
+                    resourceUrl = lesson.resourceUrl,
+                    prerequisiteKey = lesson.prerequisiteKey,
+                    exercise = lesson.exercise?.let { exercise ->
+                        ExerciseRules(
+                            exercise.maxAttempts,
+                            exercise.passingScorePercent,
+                            exercise.questions.map { ExerciseQuestion(it.prompt.trim(), it.options.map(String::trim), it.correctOption) },
+                        )
+                    },
+                )
+            }.getOrElse { failure ->
+                violations += ValidationViolation(field, failure.message ?: "invalid lesson")
+                null
+            }
+        }
+        runCatching { CourseModule(UUID.randomUUID(), moduleIndex, module.title.trim(), lessons.filterNotNull()) }
+            .getOrElse { failure ->
+                violations += ValidationViolation("modules[$moduleIndex]", failure.message ?: "invalid module")
+                null
+            }
+    }
+    if (violations.isNotEmpty()) throw DomainValidationException(violations)
+    return modules.filterNotNull()
 }

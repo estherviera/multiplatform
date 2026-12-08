@@ -121,6 +121,291 @@ paths:
           $ref: '#/components/responses/UnauthorizedError'
         '503':
           $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/me/course-administration:
+    get:
+      operationId: listMyManagedCourses
+      tags: [Courses]
+      summary: Inventario de los cursos de la empresa para su administrador activo o de los cursos asignados a un formador activo
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CourseAdminCompanyFilter'
+        - $ref: '#/components/parameters/CourseAdminSearch'
+        - $ref: '#/components/parameters/PageLimit'
+        - $ref: '#/components/parameters/PageOffset'
+      responses:
+        '200':
+          description: Página de gestión. Una cuenta sin cursos recibe una lista vacía. platformAvailable solo permite mostrar la entrada a la vista global.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffCourseAdminPage'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/companies/{companyId}/course-trainers:
+    get:
+      operationId: listCourseAdministrationTrainers
+      tags: [Courses]
+      summary: Lista formadores activos de la empresa para asignaciones de cursos
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - $ref: '#/components/parameters/PageLimit'
+        - $ref: '#/components/parameters/PageOffset'
+      responses:
+        '200':
+          description: Formadores activos. Solo la administración activa de la empresa puede consultar esta lista.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourseAdminTrainerPage'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/platform/courses:
+    get:
+      operationId: listPlatformManagedCourses
+      tags: [Courses]
+      summary: Consulta global de cursos, incluidas las empresas suspendidas
+      description: Requiere el administrador global configurado, sesión viva y MFA TOTP reciente.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CourseAdminCompanyFilter'
+        - $ref: '#/components/parameters/CourseAdminSearch'
+        - $ref: '#/components/parameters/PageLimit'
+        - $ref: '#/components/parameters/PageOffset'
+      responses:
+        '200':
+          description: Página del inventario de plataforma
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourseAdminPage'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/platform/companies/{companyId}/courses/{courseId}:
+    patch:
+      operationId: renamePlatformManagedCourse
+      tags: [Courses]
+      summary: Edita el título de un borrador de una empresa activa
+      description: Requiere administrador global, sesión viva y MFA TOTP reciente. Registra el cambio en auditoría.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - $ref: '#/components/parameters/CourseIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlatformCourseTitleRequest'
+      responses:
+        '204':
+          description: Cambio guardado. Volver a consultar el inventario para ver el estado y los permisos actualizados.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '413':
+          $ref: '#/components/responses/PayloadTooLargeError'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/platform/companies/{companyId}/courses/{courseId}/classification:
+    put:
+      operationId: classifyPlatformManagedCourse
+      tags: [Courses]
+      summary: Clasifica un borrador de una empresa activa
+      description: Requiere administrador global, sesión viva y MFA TOTP reciente. Registra el cambio en auditoría.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - $ref: '#/components/parameters/CourseIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CourseClassificationRequest'
+      responses:
+        '204':
+          description: Cambio guardado. Volver a consultar el inventario para ver el estado y los permisos actualizados.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '413':
+          $ref: '#/components/responses/PayloadTooLargeError'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/platform/companies/{companyId}/courses/{courseId}/revisions:
+    post:
+      operationId: revisePlatformManagedCourse
+      tags: [Courses]
+      summary: Publica una nueva revisión inmutable del temario
+      description: Requiere administrador global, sesión viva y MFA TOTP reciente. Registra el cambio en auditoría.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - $ref: '#/components/parameters/CourseIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyllabusRequest'
+      responses:
+        '204':
+          description: Cambio guardado. Volver a consultar el inventario para ver el estado y los permisos actualizados.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '413':
+          $ref: '#/components/responses/PayloadTooLargeError'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/platform/companies/{companyId}/courses/{courseId}/publish:
+    post:
+      operationId: publishPlatformManagedCourse
+      tags: [Courses]
+      summary: Publica el borrador de una empresa activa con un formador principal activo
+      description: Requiere administrador global, sesión viva y MFA TOTP reciente. Registra el cambio en auditoría.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - $ref: '#/components/parameters/CourseIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoursePublicationRequest'
+      responses:
+        '204':
+          description: Cambio guardado. Volver a consultar el inventario para ver el estado y los permisos actualizados.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '413':
+          $ref: '#/components/responses/PayloadTooLargeError'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/platform/companies/{companyId}/courses/{courseId}/archive:
+    post:
+      operationId: archivePlatformManagedCourse
+      tags: [Courses]
+      summary: Archiva un curso publicado de una empresa activa con un formador principal activo
+      description: Requiere administrador global, sesión viva y MFA TOTP reciente. Registra el cambio en auditoría.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - $ref: '#/components/parameters/CourseIdPath'
+      responses:
+        '204':
+          description: Cambio guardado. Volver a consultar el inventario para ver el estado y los permisos actualizados.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
   /api/v1/me/profile:
     get:
       tags:
@@ -2794,6 +3079,20 @@ components:
       schema:
         type: string
         format: uuid
+    CourseAdminCompanyFilter:
+      name: companyId
+      in: query
+      schema:
+        type: string
+        format: uuid
+      description: Filtra dentro del ámbito autorizado del actor.
+    CourseAdminSearch:
+      name: q
+      in: query
+      schema:
+        type: string
+        maxLength: 100
+      description: Busca en el título o nombre de empresa dentro del ámbito autorizado.
     PageLimit:
       name: limit
       in: query
@@ -2931,6 +3230,96 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    PlatformCourseTitleRequest:
+      type: object
+      required: [title]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 160}
+    CourseAdminActions:
+      type: object
+      additionalProperties: false
+      required: [editTitle, classify, assignTrainers, removeTrainers, publish, archive, publishRevision]
+      properties:
+        editTitle: {type: boolean}
+        classify: {type: boolean}
+        assignTrainers: {type: boolean}
+        removeTrainers: {type: boolean}
+        publish: {type: boolean}
+        archive: {type: boolean}
+        publishRevision: {type: boolean}
+    CourseAdminItem:
+      type: object
+      additionalProperties: false
+      required: [id, companyId, companyName, companyStatus, title, status, visibility, topicIds, trainerIds, primaryTrainerActive, priceMinor, currency, actions]
+      properties:
+        id: {type: string, format: uuid}
+        companyId: {type: string, format: uuid}
+        companyName: {type: string}
+        companyStatus: {type: string, enum: [active, suspended]}
+        title: {type: string}
+        status: {type: string, enum: [draft, published, archived]}
+        visibility: {type: string, enum: [public, private, unlisted]}
+        categoryId: {type: string, format: uuid}
+        topicIds:
+          type: array
+          items: {type: string, format: uuid}
+        trainerIds:
+          description: Identificadores del equipo para la administración de la empresa. En los otros ámbitos está vacío.
+          type: array
+          items: {type: string, format: uuid}
+        primaryTrainerId:
+          description: Visible para la administración de la empresa cuando existe.
+          type: string
+          format: uuid
+        primaryTrainerActive: {type: boolean}
+        priceMinor: {type: integer, format: int64, minimum: 0}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        actions:
+          $ref: '#/components/schemas/CourseAdminActions'
+    CourseAdminTrainer:
+      type: object
+      additionalProperties: false
+      required: [id, displayName]
+      properties:
+        id: {type: string, format: uuid}
+        displayName: {type: string}
+    CourseAdminPage:
+      type: object
+      additionalProperties: false
+      required: [items, limit, offset, hasMore]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourseAdminItem'
+        limit: {type: integer, minimum: 1, maximum: 100}
+        offset: {type: integer, minimum: 0, maximum: 10000}
+        hasMore: {type: boolean}
+    StaffCourseAdminPage:
+      type: object
+      additionalProperties: false
+      required: [items, limit, offset, hasMore, platformAvailable]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourseAdminItem'
+        limit: {type: integer, minimum: 1, maximum: 100}
+        offset: {type: integer, minimum: 0, maximum: 10000}
+        hasMore: {type: boolean}
+        platformAvailable: {type: boolean}
+    CourseAdminTrainerPage:
+      type: object
+      additionalProperties: false
+      required: [items, limit, offset, hasMore]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourseAdminTrainer'
+        limit: {type: integer, minimum: 1, maximum: 100}
+        offset: {type: integer, minimum: 0, maximum: 10000}
+        hasMore: {type: boolean}
     PrivateMedia:
       type: object
       required: [id, contentType, size]

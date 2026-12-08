@@ -6,6 +6,7 @@ import com.nexora.backend.adapter.persistence.postgres.PostgresCertificateReposi
 import com.nexora.backend.adapter.persistence.postgres.PostgresNotificationRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresCompanyQueryRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresCourseManagementRepository
+import com.nexora.backend.adapter.persistence.postgres.PostgresStaffCourseAdministration
 import com.nexora.backend.adapter.persistence.postgres.PostgresPublicCourseCatalog
 import com.nexora.backend.adapter.persistence.postgres.PostgresDraftCourseEditor
 import com.nexora.backend.adapter.persistence.postgres.PostgresDraftCourseRepository
@@ -36,6 +37,7 @@ import com.nexora.backend.application.courses.ListPublicCourses
 import com.nexora.backend.application.courses.ManageDraftCourse
 import com.nexora.backend.application.courses.CreateDraftCourse
 import com.nexora.backend.application.courses.EditDraftCourse
+import com.nexora.backend.application.courses.StaffCourseAdministration
 import com.nexora.backend.application.health.HealthService
 import com.nexora.backend.application.health.ReadinessCheck
 import com.nexora.backend.application.multitenant.CompanyBrandingService
@@ -72,6 +74,7 @@ fun main() {
     var notificationService: NotificationService? = null
     var createDraftCourse: CreateDraftCourse? = null
     var editDraftCourse: EditDraftCourse? = null
+    var staffCourseAdministration: StaffCourseAdministration? = null
     var manageDraftCourse: ManageDraftCourse? = null
     var changeCoursePublication: ChangeCoursePublication? = null
     var listPublicCourses: ListPublicCourses? = null
@@ -86,6 +89,7 @@ fun main() {
         val companyQueryRepo = PostgresCompanyQueryRepository()
         createDraftCourse = CreateDraftCourse(PostgresDraftCourseRepository(transactionManager))
         editDraftCourse = EditDraftCourse(PostgresDraftCourseEditor(transactionManager))
+        staffCourseAdministration = PostgresStaffCourseAdministration(transactionManager)
         val courseRepository = PostgresCourseManagementRepository(transactionManager)
         val catalogRepository = PostgresPublicCourseCatalog(transactionManager)
         manageDraftCourse = ManageDraftCourse(courseRepository)
@@ -129,9 +133,8 @@ fun main() {
             notificationRepository = PostgresNotificationRepository(),
         )
     }
-    val platformCompanyService = platformPool?.let { pool ->
-        PlatformCompanyService(PostgresPlatformCompanyRepository(pool))
-    }
+    val platformRepository = platformPool?.let(::PostgresPlatformCompanyRepository)
+    val platformCompanyService = platformRepository?.let(::PlatformCompanyService)
 
     val healthService = HealthService(
         serviceName = config.serviceName,
@@ -173,6 +176,8 @@ fun main() {
             tutorChatService = tutorChatService,
             privateMediaService = privateMediaService,
             platformCompanyService = platformCompanyService,
+            staffCourseAdministration = staffCourseAdministration,
+            platformCourseAdministration = platformRepository,
         )
     }
 

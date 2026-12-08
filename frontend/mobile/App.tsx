@@ -14,6 +14,8 @@ import {
   NotificationPreferences,
 } from './src/notifications';
 import { createSessionStore, RunVerified } from './src/session';
+import { createCourseAdminApi } from './src/courseAdmin';
+import { CourseAdminPanel } from './src/CourseAdminPanel';
 import {
   ActivityIndicator,
   FlatList,
@@ -47,6 +49,7 @@ const enrollments = createEnrollmentApi(apiUrl);
 const learning = createLearningApi(apiUrl);
 const certificates = createCertificateApi(apiUrl);
 const notificationsApi = createNotificationApi(apiUrl);
+const courseAdminApi = createCourseAdminApi(apiUrl);
 const localAuth = Platform.OS === 'android' ? 'http://10.0.2.2:55421' : 'http://127.0.0.1:55421';
 const auth = createAuthApi(
   process.env.EXPO_PUBLIC_AUTH_URL?.trim() || (__DEV__ ? localAuth : undefined),
@@ -78,8 +81,29 @@ type CourseState =
 
 export default function App() {
   const [mode, setMode] = useState<AuthMode>();
+  const [adminPage, setAdminPage] = useState(isAdminPage);
+  const [catalogMounted, setCatalogMounted] = useState(!adminPage);
   const [session] = useState(() => createSessionStore(identity.verify, auth.signOut));
   const accountState = useSyncExternalStore(session.subscribe, session.getSnapshot);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const updatePage = () => { setAdminPage(isAdminPage()); setMode(undefined); };
+    window.addEventListener('popstate', updatePage);
+    return () => window.removeEventListener('popstate', updatePage);
+  }, []);
+
+  useEffect(() => {
+    if (!adminPage) setCatalogMounted(true);
+  }, [adminPage]);
+
+  function navigate(url: '/' | '/admin') {
+    window.history.pushState(null, '', url);
+    setAdminPage(url === '/admin');
+    setMode(undefined);
+  }
+
+  const signedIn = (candidate: AuthSession) => { void session.start(candidate); setMode(undefined); };
 
   const account = accountState.kind === 'signedOut' ? (
     <View style={styles.accountRow}>
@@ -117,31 +141,51 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="dark" />
       <SafeAreaView style={styles.safeArea}>
-        <View style={mode ? styles.hidden : styles.main}>
-          <Catalog account={account} enrollmentAccess={{
-            userId: accountState.kind === 'verified' ? accountState.identity.userId : undefined,
-            signIn: accountState.kind === 'signedOut' ? () => setMode('signin') : undefined,
-            runVerified: session.runVerified,
-          }} />
-        </View>
-        {mode && <AuthForm mode={mode} onChangeMode={setMode} onBack={() => setMode(undefined)}
-          onSignedIn={signedIn => { void session.start(signedIn); setMode(undefined); }} />}
+        {(!adminPage || catalogMounted) && (
+          <View style={adminPage || mode ? styles.hidden : styles.main}>
+            <Catalog account={account} enrollmentAccess={{
+              userId: accountState.kind === 'verified' ? accountState.identity.userId : undefined,
+              signIn: accountState.kind === 'signedOut' ? () => setMode('signin') : undefined,
+              runVerified: session.runVerified,
+            }} openWebAdmin={Platform.OS === 'web' ? () => navigate('/admin') : undefined} />
+          </View>
+        )}
+        {adminPage && (accountState.kind === 'signedOut' ? (
+          <AuthForm admin mode={mode ?? 'signin'} onChangeMode={setMode} onBack={() => navigate('/')} onSignedIn={signedIn}
+            rejected={accountState.rejected} />
+        ) : (
+          <View style={styles.main}>
+            <View style={styles.topbar}>
+              <Text style={styles.brand}>Nexora</Text>
+              <Action label="Volver al catálogo" onPress={() => navigate('/')} />
+              {account}
+            </View>
+            {accountState.kind === 'verified' && <CourseAdminPanel key={accountState.identity.userId} api={courseAdminApi}
+              auth={auth} getTaxonomy={api.taxonomy} runVerified={session.runVerified} />}
+          </View>
+        ))}
+        {!adminPage && mode && <AuthForm mode={mode} onChangeMode={setMode} onBack={() => setMode(undefined)} onSignedIn={signedIn} />}
       </SafeAreaView>
     </SafeAreaProvider>
   );
+}
+
+function isAdminPage() {
+  return Platform.OS === 'web' && typeof window !== 'undefined' && /^\/admin\/?$/.test(window.location.pathname);
 }
 
 const sidebarLinks = [
   { label: 'Inicio', icon: 'home-outline', view: 'explore' },
   { label: 'Explorar cursos', icon: 'layers-outline', view: 'explore' },
   { label: 'Mis cursos', icon: 'school-outline', view: 'enrolled' },
+  { label: 'Administrar cursos', icon: 'settings-outline', view: 'admin' },
   { label: 'Comunidad', icon: 'people-outline' },
   { label: 'Mensajes', icon: 'chatbubble-ellipses-outline' },
   { label: 'Calendario', icon: 'calendar-outline' },
   { label: 'Favoritos', icon: 'heart-outline', view: 'favorites' },
 ] as const;
 
-type CatalogView = 'explore' | 'favorites' | 'enrolled' | 'notifications';
+type CatalogView = 'explore' | 'favorites' | 'enrolled' | 'notifications' | 'admin';
 const catalogArt = require('./assets/catalog-art-reference.png');
 
 function ReferenceArt({ region, width, height }: {
@@ -161,7 +205,7 @@ function ReferenceArt({ region, width, height }: {
   );
 }
 
-function Sidebar({ view, onChange }: { view: CatalogView; onChange: (view: CatalogView) => void }) {
+function Sidebar({ view, onChange, signedIn }: { view: CatalogView; onChange: (view: CatalogView) => void; signedIn: boolean }) {
   return (
     <LinearGradient colors={['#17112F', '#1B1438', '#291960']} style={styles.sidebar}>
       <View style={styles.sidebarArtwork}>
@@ -172,7 +216,7 @@ function Sidebar({ view, onChange }: { view: CatalogView; onChange: (view: Catal
         <Text style={styles.sidebarName}>Nexora</Text>
       </View>
       <View style={styles.sidebarLinks}>
-        {sidebarLinks.map(link => {
+        {sidebarLinks.filter(link => signedIn || !('view' in link && link.view === 'admin')).map(link => {
           const destination = 'view' in link ? link.view : undefined;
           const current = link.label !== 'Inicio' && destination === view;
           return (
@@ -203,7 +247,9 @@ function SearchField({ search, onChange, top = false }: {
   );
 }
 
-function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enrollmentAccess: EnrollmentAccess }) {
+function Catalog({ account, enrollmentAccess, openWebAdmin }: {
+  account: React.ReactNode; enrollmentAccess: EnrollmentAccess; openWebAdmin?: () => void;
+}) {
   const { width } = useWindowDimensions();
   const desktop = width >= 890;
   const contentWidth = Math.min(width - (desktop ? 228 : 0), 1240);
@@ -212,6 +258,7 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
   const [view, setView] = useState<CatalogView>('explore');
   const [favorites, setFavorites] = useState<Record<string, PublicCourse>>({});
   const changeView = (destination: CatalogView) => {
+    if (destination === 'admin' && openWebAdmin) { openWebAdmin(); return; }
     setSelected(undefined);
     setView(destination);
     list.current?.scrollToOffset({ offset: 0, animated: false });
@@ -308,10 +355,10 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
 
   return (
     <View style={styles.dashboard}>
-      {desktop && <Sidebar view={view} onChange={changeView} />}
+      {desktop && <Sidebar view={view} onChange={changeView} signedIn={Boolean(enrollmentAccess.userId)} />}
       <View style={styles.main}>
         <View style={styles.topbar}>
-          {desktop && view !== 'enrolled' && view !== 'notifications' ? <SearchField search={search} onChange={setSearch} top /> : (
+          {desktop && (view === 'explore' || view === 'favorites') ? <SearchField search={search} onChange={setSearch} top /> : (
             <View style={styles.mobileBrand}>
               <View style={styles.mark}><Text style={styles.markText}>N</Text></View>
               <Text style={styles.brand}>Nexora</Text>
@@ -325,6 +372,10 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
             accessibilityLabel={view === 'enrolled' ? 'Explorar cursos' : 'Mis cursos'}
             onPress={() => changeView(view === 'enrolled' ? 'explore' : 'enrolled')} style={styles.iconButton}>
             <Ionicons name={view === 'enrolled' ? 'layers-outline' : 'school-outline'} size={22} color={colors.purple} />
+          </Pressable>}
+          {!desktop && enrollmentAccess.userId && <Pressable accessibilityRole="button" accessibilityLabel="Administrar cursos"
+            accessibilityState={{ selected: view === 'admin' }} onPress={() => changeView('admin')} style={styles.iconButton}>
+            <Ionicons name="settings-outline" size={22} color={colors.purple} />
           </Pressable>}
           <Pressable accessibilityRole="button" accessibilityLabel="Favoritos" accessibilityState={{ selected: view === 'favorites' }}
             onPress={() => changeView(view === 'favorites' ? 'explore' : 'favorites')} style={styles.iconButton}>
@@ -352,7 +403,15 @@ function Catalog({ account, enrollmentAccess }: { account: React.ReactNode; enro
           )}
           {account}
         </View>
-    {view === 'notifications' ? (
+    {view === 'admin' ? (
+      enrollmentAccess.userId
+        ? <CourseAdminPanel key={enrollmentAccess.userId} api={courseAdminApi} auth={auth} getTaxonomy={api.taxonomy}
+            runVerified={enrollmentAccess.runVerified} />
+        : <View style={[styles.layout, styles.header]}>
+            <Text style={styles.sectionTitle} accessibilityRole="header">Administración de cursos</Text>
+            {enrollmentAccess.signIn && <Action label="Inicia sesión" onPress={enrollmentAccess.signIn} />}
+          </View>
+    ) : view === 'notifications' ? (
       enrollmentAccess.userId
         ? <NotificationsPanel key={enrollmentAccess.userId} runVerified={enrollmentAccess.runVerified}
             onUnreadChange={setUnreadNotifications} />
@@ -1101,11 +1160,13 @@ function CourseDetail({ course, category, onBack, account, enrollmentAction }: {
   );
 }
 
-function AuthForm({ mode, onChangeMode, onSignedIn, onBack }: {
+function AuthForm({ mode, onChangeMode, onSignedIn, onBack, admin, rejected }: {
   mode: AuthMode;
   onChangeMode: (mode: AuthMode) => void;
   onSignedIn: (session: AuthSession) => void;
   onBack: () => void;
+  admin?: boolean;
+  rejected?: boolean;
 }) {
   const signup = mode === 'signup';
   const [email, setEmail] = useState('');
@@ -1148,7 +1209,10 @@ function AuthForm({ mode, onChangeMode, onSignedIn, onBack }: {
         <Action label="Volver al catálogo" onPress={onBack} disabled={busy} />
       </View>
       <View style={styles.authPanel}>
+        {admin && <Text style={styles.sectionTitle} accessibilityRole="header">Administración de cursos</Text>}
         <Text style={styles.panelTitle} accessibilityRole="header">{signup ? 'Crear cuenta' : 'Iniciar sesión'}</Text>
+        {admin && <Text style={styles.muted}>Usa tu cuenta de Nexora para acceder a los cursos que administras.</Text>}
+        {rejected && <Text style={styles.muted} accessibilityLiveRegion="polite">La sesión ha caducado o ya no es válida.</Text>}
         <Text style={styles.filterLabel}>Correo electrónico</Text>
         <TextInput style={styles.authInput} accessibilityLabel="Correo electrónico" value={email} onChangeText={setEmail}
           keyboardType="email-address" autoComplete="email" autoCapitalize="none" autoCorrect={false} editable={!busy} maxLength={254} />

@@ -76,12 +76,7 @@ internal fun Route.registerCoursePublicationRoutes(
         route("/api/v1/companies/{companyId}/courses/{courseId}") {
             put("/classification") {
                 val scope = call.courseScope()
-                val body = call.receiveBoundedJson(ClassificationRequest::class.java)
-                val category = body.categoryId?.takeUnless { it.isNull }?.let { uuid(it.textValue(), "category_id") }
-                val topics = body.topicIds?.takeIf { it.isArray && it.size() <= 100 }
-                    ?: throw invalid("topic_ids")
-                val change = DraftCourseChange.Classify(category, topics.map { uuid(it.textValue(), "topic_id") }.toSet())
-                call.manage(management, scope, change)
+                call.manage(management, scope, call.receiveCourseClassification())
             }
             put("/trainers/{trainerId}") {
                 call.manage(management, call.courseScope(), DraftCourseChange.AssignTrainer(call.trainerId()))
@@ -95,16 +90,7 @@ internal fun Route.registerCoursePublicationRoutes(
             post("/publish") {
                 val scope = call.courseScope()
                 val service = publication ?: throw persistenceUnavailable()
-                val body = call.receiveBoundedJson(PublicationRequest::class.java)
-                val visibility = CourseVisibility.entries.firstOrNull {
-                    it.name.lowercase(Locale.ROOT) == body.visibility?.textValue()
-                } ?: throw invalid("visibility")
-                val price = body.priceMinor?.let {
-                    if (!it.isIntegralNumber || !it.canConvertToLong() || it.longValue() < 0) throw invalid("price_minor")
-                    it.longValue()
-                } ?: 0L
-                val currency = body.currency?.let { currency(it.textValue()) } ?: Currency.getInstance("EUR")
-                val change = CoursePublicationChange.Publish(visibility, price, currency)
+                val change = call.receiveCoursePublication()
                 call.respondWithCourseDetails(service.execute(scope.principal, scope.companyId, scope.courseId, change))
             }
             post("/archive") {
@@ -119,6 +105,26 @@ internal fun Route.registerCoursePublicationRoutes(
 }
 
 private data class CourseScope(val principal: AuthenticatedPrincipal, val companyId: UUID, val courseId: UUID)
+
+internal suspend fun ApplicationCall.receiveCourseClassification(): DraftCourseChange.Classify {
+    val body = receiveBoundedJson(ClassificationRequest::class.java)
+    val category = body.categoryId?.takeUnless { it.isNull }?.let { uuid(it.textValue(), "category_id") }
+    val topics = body.topicIds?.takeIf { it.isArray && it.size() <= 100 } ?: throw invalid("topic_ids")
+    return DraftCourseChange.Classify(category, topics.map { uuid(it.textValue(), "topic_id") }.toSet())
+}
+
+internal suspend fun ApplicationCall.receiveCoursePublication(): CoursePublicationChange.Publish {
+    val body = receiveBoundedJson(PublicationRequest::class.java)
+    val visibility = CourseVisibility.entries.firstOrNull {
+        it.name.lowercase(Locale.ROOT) == body.visibility?.textValue()
+    } ?: throw invalid("visibility")
+    val price = body.priceMinor?.let {
+        if (!it.isIntegralNumber || !it.canConvertToLong() || it.longValue() < 0) throw invalid("price_minor")
+        it.longValue()
+    } ?: 0L
+    val currency = body.currency?.let { currency(it.textValue()) } ?: Currency.getInstance("EUR")
+    return CoursePublicationChange.Publish(visibility, price, currency)
+}
 
 private fun ApplicationCall.courseScope() = CourseScope(
     requireVerifiedPrincipal(),

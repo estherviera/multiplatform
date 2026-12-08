@@ -180,7 +180,7 @@ fun Route.registerPlatformCompanyRoutes(
     }
 }
 
-private suspend fun respondGlobalAdminDenial(
+internal suspend fun respondGlobalAdminDenial(
     call: io.ktor.server.application.ApplicationCall,
     reason: GlobalAdminDenialReason,
     rawHeader: String?,
@@ -256,7 +256,7 @@ private suspend fun respondGlobalAdminDenial(
     )
 }
 
-private fun extractPlatformBearerToken(header: String?): String? {
+internal fun extractPlatformBearerToken(header: String?): String? {
     if (header.isNullOrBlank()) return null
     val parts = header.trim().split(' ')
     if (parts.size != 2) return null

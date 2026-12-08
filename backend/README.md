@@ -276,3 +276,20 @@ El contrato distingue la revisión publicada de la revisión visible por el alum
 El job backend-integration crea PostgreSQL y GoTrue desechables con credenciales efímeras y ejecuta todas las suites opt-in. Se puede repetir desde la raíz con node infra/ci/test-postgres.mjs y Docker local. GoTrue usa el puerto 55721 en loopback. El job falla si alguna prueba resulta omitida.
 
 Al arrancar, Ktor comprueba current_user, session_user, los atributos del rol de persistencia y la propiedad efectiva del esquema y sus relaciones. La comprobación admite el sufijo del usuario del Session pooler. Se requiere una cuenta de runtime con uso del esquema y sin privilegios de administración ni propiedad.
+
+## Panel de administración de cursos
+
+Aplica la migración `V22__course_administration.sql` con Flyway y reinicia Ktor. El panel Expo usa JWT de Supabase y consulta `GET /api/v1/me/course-administration`. El servidor calcula las acciones disponibles para cada curso; los endpoints de escritura vuelven a comprobar los permisos y el estado actual al guardar.
+
+El cliente web ofrece acceso directo en `/admin`. Cada cuenta inicia sesión con sus propias credenciales de Supabase Auth. Los permisos se determinan por su UUID y sus membresías o asignaciones activas. La demo incluye scripts para preparar cuentas de prueba y asociar la cuenta del dueño a Ktor. [Acceso web y cuentas de la demo](../frontend/mobile/README.md#administrar-cursos)
+
+| Rol efectivo | Cursos visibles | Acciones |
+| --- | --- | --- |
+| Administración global | Todas las empresas, incluidas las suspendidas | Editar título y clasificación de borradores, publicar temarios y publicar o archivar cursos de empresas activas. |
+| `company_admin` activo | Todos los cursos de su empresa activa | Gestionar el equipo docente y designar al formador principal según el estado del curso. |
+| `trainer` activo asignado | Cursos en los que está asignado | Editar el borrador y publicar revisiones del temario. El formador principal activo puede publicar o archivar el curso. Un `trainer` activo puede crear borradores en su empresa. |
+| `member` u otra cuenta sin permiso | Inventario de administración vacío | Acceso al catálogo y a sus matrículas según las reglas habituales. |
+
+El ámbito global se habilita con `NEXORA_GLOBAL_ADMIN_SUB` y la conexión dedicada `NEXORA_PLATFORM_JDBC_URL`, `NEXORA_PLATFORM_USER` y `NEXORA_PLATFORM_PASSWORD`. Ktor verifica la sesión viva y un TOTP reciente en cada solicitud global. Las funciones de V22 conceden a `app_platform` solo las operaciones globales de curso definidas y registran cada escritura en `nexora.audit_events` en la misma transacción. Mantén la contraseña del rol en el servidor, con la misma custodia y límites de red indicados para la creación de empresas.
+
+El dueño de la plataforma necesita un perfil de Nexora para publicar temarios. La cuenta titular puede crearlo mediante `PUT /api/v1/me/profile` con `displayName`. Las revisiones son inmutables y las matrículas que ya tienen una revisión fijada la conservan. Publicar o archivar conserva el requisito de formador principal activo. [Contrato OpenAPI](../docs/openapi/nexora-saas-v1.yaml)

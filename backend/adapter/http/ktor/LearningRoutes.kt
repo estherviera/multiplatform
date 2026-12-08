@@ -55,7 +55,7 @@ internal fun Route.registerLearningRoutes(service: LearningService?) {
             val learning = service ?: throw persistenceUnavailable()
             val companyId = call.parseCanonicalUuidParam("companyId")
             val courseId = call.learningCourseId()
-            val draft = call.receiveBoundedJson(SyllabusRequest::class.java, MAX_SYLLABUS_BYTES).toDraft()
+            val draft = call.receiveSyllabusDraft()
             val revision = learning.publishRevision(call.requireVerifiedPrincipal(), companyId, courseId, draft)
             call.learningNoStore()
             call.respond(HttpStatusCode.Created, revisionBody(revision, includeAnswers = true))
@@ -104,6 +104,9 @@ private fun ApplicationCall.lessonId(): UUID =
     parseCanonicalUuidParam("lessonId", "invalid_lesson_id", "Invalid lesson identifier")
 
 private fun invalidLearning(field: String) = BadRequestApiException("invalid_$field", "Invalid $field")
+
+internal suspend fun ApplicationCall.receiveSyllabusDraft(): SyllabusDraft =
+    receiveBoundedJson(SyllabusRequest::class.java, MAX_SYLLABUS_BYTES).toDraft()
 
 private fun SyllabusRequest.toDraft() = SyllabusDraft(
     (modules ?: throw invalidLearning("modules")).map { module ->

@@ -1,7 +1,7 @@
 export function createAuthorizedKtorRequest(baseUrl: string, request: typeof fetch = fetch) {
   return async (
     path: string,
-    method: 'GET' | 'POST' | 'PUT',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     accessToken: string,
     signal: AbortSignal,
     body?: unknown,
@@ -33,8 +33,10 @@ export function createAuthorizedKtorRequest(baseUrl: string, request: typeof fet
     }
     try {
       const response = await request(url, init);
+      if (response.status === 204) return { status: response.status, data: undefined };
       const data: unknown = response.ok ? await response.json() : undefined;
-      return { status: response.status, data };
+      const error: unknown = response.ok ? undefined : await response.json().catch(() => undefined);
+      return { status: response.status, data, error };
     } finally {
       clearTimeout(timer);
       signal.removeEventListener('abort', abort);
