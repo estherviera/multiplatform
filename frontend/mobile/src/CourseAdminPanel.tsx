@@ -7,10 +7,8 @@ import { type CatalogTaxonomy, formatCoursePrice, MAX_OFFSET } from './catalog';
 import type { RunVerified } from './session';
 import { CourseAdminEditor } from './CourseAdminEditor';
 import { AdminButton, messageOf } from './CourseAdminControls';
+import { color, displayFont, ui } from './design';
 
-const ink = '#201632';
-const muted = '#625574';
-const purple = '#6428CC';
 
 type Props = {
   api: CourseAdminApi;
@@ -174,7 +172,7 @@ export function CourseAdminPanel({ api, auth, getTaxonomy, runVerified }: Props)
             <View style={styles.filters}>
               <View style={styles.row}>
                 <TextInput value={input} onChangeText={setInput} onSubmitEditing={searchCourses} returnKeyType="search"
-                  placeholder="Buscar curso o empresa" placeholderTextColor={muted} maxLength={100}
+                  placeholder="Buscar curso o empresa" placeholderTextColor={color.muted} maxLength={100}
                   accessibilityLabel="Buscar curso o empresa" style={[styles.input, styles.search]} />
                 <AdminButton label="Buscar" disabled={busy} icon="search-outline" secondary onPress={searchCourses} />
               </View>
@@ -197,7 +195,7 @@ export function CourseAdminPanel({ api, auth, getTaxonomy, runVerified }: Props)
               <View style={styles.tableHeader}><Text style={styles.heading}>Cursos</Text>
                 <AdminButton label="Actualizar" icon="refresh-outline" secondary disabled={busy}
                   onPress={() => { setEditor(undefined); setRefresh(value => value + 1); }} /></View>
-              {list.kind === 'loading' && <ActivityIndicator style={styles.spinner} color={purple} accessibilityLabel="Cargando cursos" />}
+              {list.kind === 'loading' && <ActivityIndicator style={styles.spinner} color={color.accent} accessibilityLabel="Cargando cursos" />}
               {list.kind === 'error' && <Text style={styles.inlineError} accessibilityLiveRegion="polite">{list.message}</Text>}
               {page?.items.length === 0 && <Text style={styles.empty}>
                 {search ? 'No hay resultados para la búsqueda.' : 'No hay cursos disponibles en este ámbito.'}
@@ -207,14 +205,14 @@ export function CourseAdminPanel({ api, auth, getTaxonomy, runVerified }: Props)
                 return (
                   <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: current, disabled: busy }}
                     disabled={busy} onPress={() => { setNotice(''); setEditor({ kind: 'existing', item }); }}
-                    style={[styles.course, current && styles.activeCourse]}>
-                    <View style={styles.courseIcon}><Ionicons name="book-outline" color={purple} size={19} /></View>
+                    style={({ pressed }) => [styles.course, current && styles.activeCourse, pressed && ui.press]}>
+                    <View style={styles.courseIcon}><Ionicons name="book-outline" color={color.accent} size={19} /></View>
                     <View style={styles.courseCopy}>
                       <Text style={styles.courseName}>{item.title}</Text>
                       <Text style={styles.muted}>{item.companyName} · {visibilityLabel[item.visibility]} · {formatCoursePrice(item.priceMinor, item.currency)}</Text>
                     </View>
                     <Text style={[styles.state, item.status === 'published' && styles.published]}>{statusLabel[item.status]}</Text>
-                    <Ionicons name="chevron-forward" color={muted} size={17} />
+                    <Ionicons name="chevron-forward" color={color.muted} size={17} />
                   </Pressable>
                 );
               })}
@@ -280,14 +278,14 @@ function MfaPrompt({ auth, runVerified, onVerified }: Pick<Props, 'auth' | 'runV
   return <View style={styles.mfa}>
     <Text style={styles.heading} accessibilityRole="header">Verifica tu identidad</Text>
     <Text style={styles.muted}>La vista de plataforma requiere un código reciente de tu autenticador.</Text>
-    {!factors ? <ActivityIndicator color={purple} /> : factors.length ? <>
+    {!factors ? <ActivityIndicator color={color.accent} /> : factors.length ? <>
       {factors.length > 1 && <View style={styles.row}>{factors.map((item, index) => (
         <AdminButton key={item.id} label={item.label + ' ' + (index + 1)} selected={item.id === factorId}
           secondary disabled={busy} onPress={() => setFactorId(item.id)} />
       ))}</View>}
       <TextInput accessibilityLabel="Código de verificación" value={code}
         onChangeText={text => setCode(text.replace(/[^0-9]/g, ''))} placeholder="Código de seis dígitos"
-        placeholderTextColor={muted} autoComplete="one-time-code" keyboardType="number-pad" maxLength={6} style={styles.input} />
+        placeholderTextColor={color.muted} autoComplete="one-time-code" keyboardType="number-pad" maxLength={6} style={styles.input} />
       <AdminButton label={busy ? 'Verificando…' : 'Verificar y continuar'} disabled={busy || code.length !== 6} onPress={() => void verify()} />
     </> : !error && <Text style={styles.muted}>Configura un factor TOTP verificado para esta cuenta de Supabase.</Text>}
     {error !== '' && <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>}
@@ -296,39 +294,38 @@ function MfaPrompt({ auth, runVerified, onVerified }: Pick<Props, 'auth' | 'runV
 }
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1, backgroundColor: '#F8F7FD' },
-  container: { width: '100%', maxWidth: 1400, alignSelf: 'center', padding: 18, paddingBottom: 38, gap: 16 },
-  banner: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: '#231447', borderRadius: 18, padding: 22 },
+  scroll: { flex: 1, backgroundColor: color.canvas },
+  container: { width: '100%', maxWidth: 1240, alignSelf: 'center', padding: 16, paddingBottom: 40, gap: 16 },
+  banner: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between',
+    paddingVertical: 18, borderBottomWidth: 3, borderBottomColor: color.accent },
   bannerCopy: { gap: 6, flexShrink: 1 },
-  bannerTitle: { color: '#FFFFFF', fontSize: 28, fontWeight: '800', letterSpacing: -0.75 },
-  bannerText: { color: '#E1D8FD', fontSize: 15 },
+  bannerTitle: { color: color.ink, fontFamily: displayFont, fontSize: 38, letterSpacing: -1 },
+  bannerText: { color: color.muted, fontSize: 15 },
   workspace: { gap: 16 },
   wide: { flexDirection: 'row', alignItems: 'flex-start' },
   main: { flex: 1, minWidth: 0, gap: 14, width: '100%' },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
   filters: { gap: 10 },
-  input: { borderWidth: 1, borderColor: '#D9CFE8', backgroundColor: '#FFFFFF', borderRadius: 10,
-    color: ink, fontSize: 15, paddingHorizontal: 12, minHeight: 44 },
+  input: ui.input,
   search: { flex: 1, minWidth: 140 },
-  table: { backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E7DEF3', overflow: 'hidden' },
-  tableHeader: { padding: 13, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  heading: { color: ink, fontSize: 19, fontWeight: '800' },
-  course: { paddingHorizontal: 12, paddingVertical: 11, minHeight: 66, borderTopWidth: 1, borderTopColor: '#EFEAF6',
-    flexDirection: 'row', alignItems: 'center', gap: 9 },
-  activeCourse: { backgroundColor: '#F1EAFE' },
-  courseIcon: { width: 35, height: 35, borderRadius: 9, backgroundColor: '#F0E7FE', justifyContent: 'center', alignItems: 'center' },
-  courseCopy: { flex: 1, gap: 3 },
-  courseName: { color: ink, fontSize: 15, fontWeight: '700' },
-  muted: { color: muted, fontSize: 13, lineHeight: 19 },
-  state: { color: '#594773', fontSize: 12, fontWeight: '700', paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: '#F1ECF7' },
-  published: { backgroundColor: '#E4F6EE', color: '#176341' },
-  empty: { padding: 18, color: muted },
+  table: { backgroundColor: color.paper, borderWidth: 1, borderColor: color.rule },
+  tableHeader: { padding: 13, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  heading: { color: color.ink, fontFamily: displayFont, fontSize: 25 },
+  course: { paddingHorizontal: 12, paddingVertical: 11, minHeight: 66, borderTopWidth: 1, borderTopColor: color.rule,
+    flexDirection: 'row', alignItems: 'center', gap: 9, borderLeftWidth: 3, borderLeftColor: 'transparent' },
+  activeCourse: { backgroundColor: color.tint, borderLeftColor: color.accent },
+  courseIcon: { width: 35, height: 35, borderRadius: 5, backgroundColor: color.tint, justifyContent: 'center', alignItems: 'center' },
+  courseCopy: { flex: 1, minWidth: 0, gap: 3 },
+  courseName: { color: color.ink, fontSize: 16, fontWeight: '700' },
+  muted: { color: color.muted, fontSize: 14, lineHeight: 20, flexShrink: 1 },
+  state: { color: color.ink, fontSize: 12, fontWeight: '700', paddingHorizontal: 7, paddingVertical: 4, borderRadius: 5, backgroundColor: color.canvas },
+  published: { backgroundColor: color.tint, color: color.accent },
+  empty: { padding: 18, color: color.muted },
   pager: { padding: 12, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  notice: { backgroundColor: '#E9F7EF', color: '#155B3C', borderRadius: 9, padding: 11 },
-  error: { color: '#A3213D' },
-  inlineError: { color: '#A3213D', padding: 14 },
+  notice: { backgroundColor: color.tint, color: color.accent, borderLeftWidth: 3, borderColor: color.accent, padding: 11 },
+  error: { color: color.danger },
+  inlineError: { color: color.danger, padding: 14 },
   spinner: { margin: 20 },
-  mfa: { maxWidth: 480, width: '100%', gap: 12, backgroundColor: '#FFFFFF', borderColor: '#E7DEF3',
-    borderWidth: 1, borderRadius: 14, padding: 18 },
+  mfa: { maxWidth: 520, width: '100%', gap: 12, backgroundColor: color.paper,
+    borderTopColor: color.gold, borderTopWidth: 4, padding: 20 },
 });

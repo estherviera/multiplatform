@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { AdminButton } from './CourseAdminControls';
+import { color, ui } from './design';
 
 type Question = { id: number; prompt: string; options: string; answer: string };
 type LessonDraft = {
@@ -71,7 +72,7 @@ export function SyllabusEditor({ busy, onPublish }: { busy: boolean; onPublish: 
 
   return <View style={styles.stack}>
     <Text style={styles.hint}>Envía el temario completo. Los alumnos con una revisión fijada conservan su versión.</Text>
-    {modules.map((module, index) => <View key={module.id} style={styles.group}>
+    {modules.map((module, index) => <View key={module.id} style={styles.module}>
       <Field label={'Título del módulo ' + (index + 1)} value={module.title}
         onChangeText={value => editModule(module.id, { title: value })} maxLength={200} editable={!busy} />
       {module.lessons.map((item, index) => <View key={item.id} style={styles.group}>
@@ -148,13 +149,14 @@ function Field({ label, ...input }: { label: string } & React.ComponentProps<typ
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: 8 },
-  field: { gap: 3 },
-  group: { borderWidth: 1, borderColor: '#E7DEF3', padding: 8, borderRadius: 8, gap: 8 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  hint: { color: '#625574', lineHeight: 18, fontSize: 13 },
-  label: { color: '#312144', fontWeight: '700', fontSize: 13 },
-  input: { paddingHorizontal: 8, minHeight: 40, borderWidth: 1, borderRadius: 7, borderColor: '#D9CFE8', color: '#201632' },
-  multiline: { minHeight: 70, paddingVertical: 8, textAlignVertical: 'top' },
-  error: { color: '#A3213D' },
+  stack: { gap: 12 },
+  field: { gap: 5 },
+  module: { backgroundColor: color.canvas, borderLeftWidth: 3, borderColor: color.accent, padding: 10, gap: 10 },
+  group: { borderTopWidth: 1, borderColor: color.rule, paddingTop: 10, gap: 10 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  hint: { color: color.muted, lineHeight: 20, fontSize: 14 },
+  label: { color: color.ink, fontWeight: '700', fontSize: 14 },
+  input: ui.input,
+  multiline: { minHeight: 96, textAlignVertical: 'top' },
+  error: { color: color.danger },
 });

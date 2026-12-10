@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
+import { color as colors, displayFont, ui } from './src/design';
 import { AuthSession, createAuthApi } from './src/auth';
 import { CourseCertificate, createCertificateApi } from './src/certificates';
 import { createEnrollmentApi, Enrollment, EnrollmentPage } from './src/enrollments';
@@ -19,7 +19,6 @@ import { CourseAdminPanel } from './src/CourseAdminPanel';
 import {
   ActivityIndicator,
   FlatList,
-  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -60,18 +59,6 @@ type EnrollmentAccess = {
   userId?: string;
   signIn?: () => void;
   runVerified: RunVerified;
-};
-
-const colors = {
-  canvas: '#F8F7FD',
-  paper: '#FFFFFF',
-  ink: '#171329',
-  muted: '#5D5278',
-  purple: '#7439EA',
-  pale: '#F0EBFD',
-  border: '#E6DFF1',
-  hero: '#231447',
-  mint: '#D8C8FF',
 };
 
 type CourseState =
@@ -156,7 +143,7 @@ export default function App() {
         ) : (
           <View style={styles.main}>
             <View style={styles.topbar}>
-              <Text style={styles.brand}>Nexora</Text>
+              <Brand />
               <Action label="Volver al catálogo" onPress={() => navigate('/')} />
               {account}
             </View>
@@ -174,74 +161,66 @@ function isAdminPage() {
   return Platform.OS === 'web' && typeof window !== 'undefined' && /^\/admin\/?$/.test(window.location.pathname);
 }
 
-const sidebarLinks = [
-  { label: 'Inicio', icon: 'home-outline', view: 'explore' },
-  { label: 'Explorar cursos', icon: 'layers-outline', view: 'explore' },
-  { label: 'Mis cursos', icon: 'school-outline', view: 'enrolled' },
-  { label: 'Administrar cursos', icon: 'settings-outline', view: 'admin' },
-  { label: 'Comunidad', icon: 'people-outline' },
-  { label: 'Mensajes', icon: 'chatbubble-ellipses-outline' },
-  { label: 'Calendario', icon: 'calendar-outline' },
+const navigation = [
+  { label: 'Explorar cursos', icon: 'compass-outline', view: 'explore' },
+  { label: 'Mis cursos', icon: 'book-outline', view: 'enrolled' },
   { label: 'Favoritos', icon: 'heart-outline', view: 'favorites' },
+  { label: 'Administrar cursos', icon: 'settings-outline', view: 'admin' },
 ] as const;
 
 type CatalogView = 'explore' | 'favorites' | 'enrolled' | 'notifications' | 'admin';
-const catalogArt = require('./assets/catalog-art-reference.png');
 
-function ReferenceArt({ region, width, height }: {
-  region: { x: number; y: number; width: number; height: number };
-  width: number;
-  height: number;
-}) {
-  const scale = Math.max(width / region.width, height / region.height);
+function Brand() {
   return (
-    <View pointerEvents="none" style={{ width, height, overflow: 'hidden' }}>
-      <Image source={catalogArt} resizeMode="stretch" accessible={false} style={{
-        position: 'absolute', width: 1240 * scale, height: 1269 * scale,
-        left: (width - region.width * scale) / 2 - region.x * scale,
-        top: (height - region.height * scale) / 2 - region.y * scale,
-      }} />
+    <View style={styles.brandLockup}>
+      <View style={styles.mark}><Ionicons name="book-outline" size={20} color={colors.gold} /></View>
+      <Text style={styles.brand}>Nexora</Text>
     </View>
   );
 }
 
-function Sidebar({ view, onChange, signedIn }: { view: CatalogView; onChange: (view: CatalogView) => void; signedIn: boolean }) {
+function CatalogNavigation({ view, onChange, signedIn, unread, compact }: {
+  view: CatalogView; onChange: (view: CatalogView) => void; signedIn: boolean; unread: number; compact: boolean;
+}) {
   return (
-    <LinearGradient colors={['#17112F', '#1B1438', '#291960']} style={styles.sidebar}>
-      <View style={styles.sidebarArtwork}>
-        <ReferenceArt region={{ x: 0, y: 545, width: 228, height: 245 }} width={228} height={245} />
-      </View>
-      <View style={styles.sidebarBrand}>
-        <View style={styles.mark}><Text style={styles.markText}>N</Text></View>
-        <Text style={styles.sidebarName}>Nexora</Text>
-      </View>
-      <View style={styles.sidebarLinks}>
-        {sidebarLinks.filter(link => signedIn || !('view' in link && link.view === 'admin')).map(link => {
-          const destination = 'view' in link ? link.view : undefined;
-          const current = link.label !== 'Inicio' && destination === view;
+    <View style={styles.navigationSurface}>
+      <View style={styles.navigation}>
+        {navigation.filter(link => signedIn || link.view !== 'admin').map(link => {
+          const current = link.view === view;
           return (
-            <Pressable key={link.label} accessibilityRole="button"
-              accessibilityState={{ selected: current, disabled: !destination }} disabled={!destination}
-              onPress={() => destination && onChange(destination)}
-              style={[styles.sidebarLink, current && styles.sidebarActive]}>
-              <Ionicons name={link.icon} size={22} color={colors.paper} />
-              <Text style={styles.sidebarLabel}>{link.label}</Text>
+            <Pressable key={link.view} accessibilityRole="button" accessibilityLabel={link.label} accessibilityState={{ selected: current }}
+              onPress={() => onChange(link.view)} style={({ pressed }) => [
+                styles.navLink, current && styles.navCurrent, pressed && ui.press,
+              ]}>
+              <Ionicons name={link.icon} size={18} color={current ? colors.accent : colors.muted} />
+              <Text style={[styles.navLabel, current && styles.navLabelCurrent]}>
+                {compact && link.view === 'explore' ? 'Explorar' : link.label}
+              </Text>
             </Pressable>
           );
         })}
+        {signedIn && (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Notificaciones (${unread} sin leer)`}
+            accessibilityState={{ selected: view === 'notifications' }} onPress={() => onChange('notifications')}
+            style={[styles.navLink, view === 'notifications' && styles.navCurrent]}>
+            <Ionicons name="notifications-outline" size={18} color={colors.accent} />
+            <Text style={styles.navLabel}>Notificaciones</Text>
+            {unread > 0 && <Text style={styles.unreadBadgeText}>{unread > 99 ? '99+' : unread}</Text>}
+          </Pressable>
+        )}
       </View>
-    </LinearGradient>
+    </View>
   );
 }
 
-function SearchField({ search, onChange, top = false }: {
-  search: string; onChange: (value: string) => void; top?: boolean;
+function SearchField({ search, onChange }: {
+  search: string; onChange: (value: string) => void;
 }) {
   return (
-    <View style={[styles.searchBox, top && styles.topSearch]}>
+    <View style={styles.searchBox}>
       <Ionicons name="search-outline" size={21} color={colors.muted} />
       <TextInput style={styles.search} accessibilityLabel="Buscar por curso o academia en esta página"
-        placeholder="Buscar curso o academia…" placeholderTextColor={colors.muted}
+        placeholder="Curso o academia" placeholderTextColor={colors.muted}
         value={search} onChangeText={onChange} returnKeyType="search" />
     </View>
   );
@@ -251,10 +230,9 @@ function Catalog({ account, enrollmentAccess, openWebAdmin }: {
   account: React.ReactNode; enrollmentAccess: EnrollmentAccess; openWebAdmin?: () => void;
 }) {
   const { width } = useWindowDimensions();
-  const desktop = width >= 890;
-  const contentWidth = Math.min(width - (desktop ? 228 : 0), 1240);
-  const columns = contentWidth >= 900 ? 3 : contentWidth >= 620 ? 2 : 1;
-  const cardWidth = (contentWidth - 48 - (columns - 1) * 16) / columns;
+  const contentWidth = Math.min(width, 1240);
+  const compact = width < 600;
+  const columns = contentWidth >= 900 ? 2 : 1;
   const [view, setView] = useState<CatalogView>('explore');
   const [favorites, setFavorites] = useState<Record<string, PublicCourse>>({});
   const changeView = (destination: CatalogView) => {
@@ -354,55 +332,15 @@ function Catalog({ account, enrollmentAccess, openWebAdmin }: {
   }
 
   return (
-    <View style={styles.dashboard}>
-      {desktop && <Sidebar view={view} onChange={changeView} signedIn={Boolean(enrollmentAccess.userId)} />}
-      <View style={styles.main}>
+    <View style={styles.main}>
+      <View style={styles.masthead}>
         <View style={styles.topbar}>
-          {desktop && (view === 'explore' || view === 'favorites') ? <SearchField search={search} onChange={setSearch} top /> : (
-            <View style={styles.mobileBrand}>
-              <View style={styles.mark}><Text style={styles.markText}>N</Text></View>
-              <Text style={styles.brand}>Nexora</Text>
-            </View>
-          )}
-          {(view === 'explore' || view === 'favorites') && <Pressable accessibilityRole="button" accessibilityLabel="Actualizar catálogo"
-            onPress={() => setRefresh(previous => previous + 1)} style={styles.iconButton}>
-            <Ionicons name="refresh-outline" size={22} color={colors.muted} />
-          </Pressable>}
-          {!desktop && <Pressable accessibilityRole="button"
-            accessibilityLabel={view === 'enrolled' ? 'Explorar cursos' : 'Mis cursos'}
-            onPress={() => changeView(view === 'enrolled' ? 'explore' : 'enrolled')} style={styles.iconButton}>
-            <Ionicons name={view === 'enrolled' ? 'layers-outline' : 'school-outline'} size={22} color={colors.purple} />
-          </Pressable>}
-          {!desktop && enrollmentAccess.userId && <Pressable accessibilityRole="button" accessibilityLabel="Administrar cursos"
-            accessibilityState={{ selected: view === 'admin' }} onPress={() => changeView('admin')} style={styles.iconButton}>
-            <Ionicons name="settings-outline" size={22} color={colors.purple} />
-          </Pressable>}
-          <Pressable accessibilityRole="button" accessibilityLabel="Favoritos" accessibilityState={{ selected: view === 'favorites' }}
-            onPress={() => changeView(view === 'favorites' ? 'explore' : 'favorites')} style={styles.iconButton}>
-            <Ionicons name={view === 'favorites' ? 'heart' : 'heart-outline'} size={22} color={colors.purple} />
-          </Pressable>
-          {enrollmentAccess.userId && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Notificaciones (${unreadNotifications} sin leer)`}
-              accessibilityState={{ selected: view === 'notifications' }}
-              onPress={() => changeView(view === 'notifications' ? 'explore' : 'notifications')}
-              style={styles.iconButton}
-            >
-              <Ionicons
-                name={view === 'notifications' ? 'notifications' : 'notifications-outline'}
-                size={22}
-                color={colors.purple}
-              />
-              {unreadNotifications > 0 && (
-                <View style={styles.unreadBadge}>
-                  <Text style={styles.unreadBadgeText}>{unreadNotifications > 99 ? '99+' : unreadNotifications}</Text>
-                </View>
-              )}
-            </Pressable>
-          )}
+          <Brand />
           {account}
         </View>
+      </View>
+      <CatalogNavigation view={view} onChange={changeView} signedIn={Boolean(enrollmentAccess.userId)}
+        unread={unreadNotifications} compact={compact} />
     {view === 'admin' ? (
       enrollmentAccess.userId
         ? <CourseAdminPanel key={enrollmentAccess.userId} api={courseAdminApi} auth={auth} getTaxonomy={api.taxonomy}
@@ -437,24 +375,26 @@ function Catalog({ account, enrollmentAccess, openWebAdmin }: {
       data={visibleCourses}
       keyExtractor={course => course.id}
       renderItem={({ item }) => (
-        <CourseCard course={item} category={categoryNames.get(item.categoryId ?? '')} width={cardWidth}
+        <CourseCard course={item} category={categoryNames.get(item.categoryId ?? '')} twoColumns={columns === 2}
           onPress={() => setSelected(item)} favorite={Boolean(favorites[item.id])} onFavorite={() => toggleFavorite(item)} />
       )}
       ListHeaderComponent={
         <View style={styles.header}>
           {view === 'explore' ? (
-            <LinearGradient colors={['#20123E', '#4920B0', '#A666F0']} start={{ x: 0, y: 0.3 }} end={{ x: 1, y: 0.7 }}
-              style={styles.catalogHero}>
-              {contentWidth >= 630 && <View style={styles.heroArtwork}>
-                <ReferenceArt region={{ x: 832, y: 103, width: 392, height: 250 }} width={Math.min(385, contentWidth * 0.39)} height={240} />
-              </View>}
-              <View style={[styles.heroContent, contentWidth >= 630 && styles.heroContentWide]}>
-                <Text style={styles.title} accessibilityRole="header">Explorar <Text style={styles.accentTitle}>cursos</Text></Text>
+            <View style={[styles.catalogHero, contentWidth >= 760 && styles.catalogHeroWide]}>
+              <View style={[styles.heroContent, contentWidth >= 760 && styles.grow]}>
+                <Text style={[styles.title, !compact && styles.titleWide]} accessibilityRole="header">Explorar cursos</Text>
                 <Text style={styles.intro}>Encuentra formación por categoría y temática.</Text>
+              </View>
+              <View style={[styles.heroSearch, contentWidth >= 760 && styles.grow]}>
+                <Text style={styles.searchCaption}>Buscar en esta página</Text>
                 <SearchField search={search} onChange={setSearch} />
               </View>
-            </LinearGradient>
-          ) : <Text style={styles.sectionTitle} accessibilityRole="header">Favoritos</Text>}
+            </View>
+          ) : <View style={styles.pageHeading}>
+            <Text style={styles.sectionTitle} accessibilityRole="header">Favoritos</Text>
+            <SearchField search={search} onChange={setSearch} />
+          </View>}
           {view === 'explore' && taxonomy && (
             <View style={styles.filters}>
               <FilterRow label="Categoría" options={taxonomy.categories} value={categoryId}
@@ -464,13 +404,17 @@ function Catalog({ account, enrollmentAccess, openWebAdmin }: {
             </View>
           )}
           {view === 'explore' && taxonomyFailed && !taxonomy && <Text style={styles.muted}>Filtros temporalmente no disponibles.</Text>}
-          {view === 'explore' && <View style={styles.section}>
-            <Ionicons name="flame" size={25} color="#F25F43" />
-            <Text style={styles.sectionTitle} accessibilityRole="header">Cursos destacados</Text>
-            {filtered && <Pressable accessibilityRole="button" onPress={clearFilters}>
-              <Text style={styles.action}>Ver todos →</Text>
+          <View style={styles.section}>
+            {view === 'explore' && <Text style={styles.resultsTitle} accessibilityRole="header">Catálogo</Text>}
+            {filtered && view === 'explore' && <Pressable accessibilityRole="button" onPress={clearFilters} style={styles.accountLink}>
+              <Text style={styles.action}>Quitar filtros</Text>
             </Pressable>}
-          </View>}
+            <Pressable accessibilityRole="button" accessibilityLabel="Actualizar catálogo"
+              onPress={() => setRefresh(previous => previous + 1)} style={styles.accountLink}>
+              <View style={styles.inline}><Ionicons name="refresh-outline" size={17} color={colors.accent} />
+                <Text style={styles.action}>Actualizar</Text></View>
+            </Pressable>
+          </View>
         </View>
       }
       ListEmptyComponent={
@@ -481,11 +425,11 @@ function Catalog({ account, enrollmentAccess, openWebAdmin }: {
           </View>
         ) : catalog.kind === 'loading' ? (
           <View style={styles.panel} accessible accessibilityRole="progressbar">
-            <ActivityIndicator color={colors.purple} />
+            <ActivityIndicator color={colors.accent} />
             <Text style={styles.muted}>Cargando cursos…</Text>
           </View>
         ) : catalog.kind === 'error' ? (
-          <View style={styles.panel} accessibilityLiveRegion="polite">
+          <View style={[styles.panel, styles.panelError]} accessibilityLiveRegion="polite">
             <Text style={styles.panelTitle}>No se pudo cargar el catálogo</Text>
             <Text style={styles.muted}>{catalog.message}</Text>
             <Action label="Reintentar" onPress={() => setRefresh(previous => previous + 1)} />
@@ -508,7 +452,6 @@ function Catalog({ account, enrollmentAccess, openWebAdmin }: {
         </View>
       ) : undefined}
     />}
-      </View>
     </View>
   );
 }
@@ -568,7 +511,7 @@ function MyCourses({ runVerified, onCertificateIssued }: {
         </View>
       ) : !page ? (
         <View style={styles.panel} accessible accessibilityRole="progressbar">
-          <ActivityIndicator color={colors.purple} />
+          <ActivityIndicator color={colors.accent} />
           <Text style={styles.muted}>Cargando tus cursos…</Text>
         </View>
       ) : (
@@ -579,10 +522,14 @@ function MyCourses({ runVerified, onCertificateIssued }: {
           {page.items.map(item => {
             const issued = myCertificates.find(cert => cert.enrollmentId === item.id);
             return (
-              <Pressable style={styles.detailPanel} key={item.id} accessibilityRole="button"
-                onPress={() => setSelected(item)}>
-                <Text style={styles.panelTitle}>{item.courseTitle ?? 'Curso con título no disponible'}</Text>
-                {issued && <Text style={styles.brandTagline}>Certificado emitido · {issued.certificateNumber}</Text>}
+              <Pressable style={({ pressed }) => [styles.shelfRow, pressed && ui.press]} key={item.id}
+                accessibilityRole="button" onPress={() => setSelected(item)}>
+                <View style={styles.shelfIcon}><Ionicons name="book-outline" size={22} color={colors.accent} /></View>
+                <View style={styles.grow}>
+                  <Text style={styles.panelTitle}>{item.courseTitle ?? 'Curso con título no disponible'}</Text>
+                  {issued && <Text style={styles.brandTagline}>Certificado emitido · {issued.certificateNumber}</Text>}
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.muted} />
               </Pressable>
             );
           })}
@@ -607,8 +554,11 @@ function MyCourses({ runVerified, onCertificateIssued }: {
 
 function CertificateSummaryCard({ certificate }: { certificate: CourseCertificate }) {
   return (
-    <View style={styles.detailPanel}>
-      <Text style={styles.brandTagline}>{certificate.certificateNumber}</Text>
+    <View style={styles.certificate}>
+      <View style={styles.inline}>
+        <Ionicons name="ribbon-outline" size={21} color={colors.accent} />
+        <Text style={styles.brandTagline}>{certificate.certificateNumber}</Text>
+      </View>
       <Text style={styles.panelTitle}>{certificate.courseTitle}</Text>
       <Text style={styles.muted}>
         {certificate.companyName} · Titular: {certificate.learnerName} · Revisión #{certificate.revisionNumber}
@@ -732,7 +682,7 @@ function NotificationsPanel({ runVerified, onUnreadChange }: {
         <Action label="Actualizar" onPress={() => setRefresh(previous => previous + 1)} />
       </View>
 
-      <View style={styles.chips}>
+      <View style={styles.wrappedControls}>
         <Pressable accessibilityRole="button" accessibilityState={{ selected: !unreadOnly }}
           style={[styles.chip, !unreadOnly && styles.selectedChip]}
           onPress={() => { setOffset(0); setUnreadOnly(false); }}>
@@ -757,7 +707,7 @@ function NotificationsPanel({ runVerified, onUnreadChange }: {
 
       {!inbox && inboxError === '' ? (
         <View style={styles.panel} accessible accessibilityRole="progressbar">
-          <ActivityIndicator color={colors.purple} />
+          <ActivityIndicator color={colors.accent} />
           <Text style={styles.muted}>Cargando notificaciones…</Text>
         </View>
       ) : inbox && inbox.items.length === 0 ? (
@@ -769,7 +719,7 @@ function NotificationsPanel({ runVerified, onUnreadChange }: {
       ) : inbox && (
         <>
           {inbox.items.map((item: InAppNotification) => (
-            <View key={item.id} style={styles.detailPanel}>
+            <View key={item.id} style={[styles.noticeRow, !item.readAt && styles.noticeUnread]}>
               <Text style={styles.brandTagline}>
                 {item.readAt ? `Leída · ${formatShortDate(item.createdAt)}` : `Sin leer · ${formatShortDate(item.createdAt)}`}
               </Text>
@@ -791,7 +741,7 @@ function NotificationsPanel({ runVerified, onUnreadChange }: {
         </>
       )}
 
-      <View style={styles.detailPanel}>
+      <View style={styles.preferences}>
         <Text style={styles.panelTitle} accessibilityRole="header">Preferencias de notificaciones</Text>
         {prefError !== '' && <Text style={styles.muted} accessibilityLiveRegion="polite">{prefError}</Text>}
         {prefSaved !== '' && <Text style={styles.brandTagline} accessibilityLiveRegion="polite">{prefSaved}</Text>}
@@ -819,9 +769,14 @@ function PreferenceRow({ label, value, disabled, onToggle }: {
 }) {
   return (
     <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value, disabled }}
-      disabled={disabled} onPress={onToggle} style={[styles.chip, value && styles.selectedChip]}>
-      <Ionicons name={value ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={value ? colors.paper : colors.muted} />
-      <Text style={[styles.chipText, value && styles.selectedChipText]}>{label}: {value ? 'Sí' : 'No'}</Text>
+      disabled={disabled} onPress={onToggle} style={({ pressed }) => [
+        styles.preference, disabled && ui.disabled, pressed && ui.press,
+      ]}>
+      <Text style={[styles.chipText, styles.grow]}>{label}</Text>
+      <View style={[styles.preferenceValue, value && styles.preferenceOn]}>
+        <Ionicons name={value ? 'checkmark' : 'remove-outline'} size={16} color={value ? colors.paper : colors.ink} />
+        <Text style={[styles.chipText, value && styles.selectedChipText]}>{value ? 'Sí' : 'No'}</Text>
+      </View>
     </Pressable>
   );
 }
@@ -908,7 +863,7 @@ function CourseLearning({ course, existingCertificate, onCertificateIssued, runV
   const completed = view ? completedActivityKeys(view) : new Set<string>();
 
   return (
-    <ScrollView contentContainerStyle={[styles.layout, styles.header]}>
+    <ScrollView contentContainerStyle={[styles.layout, styles.study, styles.header]}>
       <View style={styles.detailTop}>
         <Text style={styles.sectionTitle} accessibilityRole="header">{course.courseTitle ?? 'Temario del curso'}</Text>
         <Action label="Volver a Mis cursos" onPress={onBack} />
@@ -920,14 +875,20 @@ function CourseLearning({ course, existingCertificate, onCertificateIssued, runV
         </View>
       ) : !view ? (
         <View style={styles.panel} accessible accessibilityRole="progressbar">
-          <ActivityIndicator color={colors.purple} />
+          <ActivityIndicator color={colors.accent} />
           <Text style={styles.muted}>Cargando temario…</Text>
         </View>
       ) : (
         <>
-          <Text style={styles.panelTitle} accessibilityLiveRegion="polite">
-            {view.progress.percent} % completado ({view.progress.completedLessons} de {view.progress.totalLessons} lecciones)
-          </Text>
+          <View style={styles.progress}>
+            <Text style={styles.panelTitle} accessibilityLiveRegion="polite">
+              {view.progress.percent} % completado ({view.progress.completedLessons} de {view.progress.totalLessons} lecciones)
+            </Text>
+            <View style={styles.progressTrack} accessibilityRole="progressbar"
+              accessibilityLabel="Progreso del curso" accessibilityValue={{ min: 0, max: 100, now: view.progress.percent }}>
+              <View style={[styles.progressFill, { width: `${view.progress.percent}%` }]} />
+            </View>
+          </View>
           {issuedCert ? (
             <CertificateSummaryCard certificate={issuedCert} />
           ) : view.progress.percent === 100 && (
@@ -940,13 +901,13 @@ function CourseLearning({ course, existingCertificate, onCertificateIssued, runV
           )}
           {!view.canProgress && <Text style={styles.muted}>Curso de solo lectura.</Text>}
           {view.revision.modules.map(module => (
-            <View key={module.id} style={styles.detailPanel}>
+            <View key={module.id} style={styles.module}>
               <Text style={styles.panelTitle} accessibilityRole="header">{module.title}</Text>
               {module.lessons.map(lesson => {
                 const status = textLessonStatus(lesson, completed, view.canProgress);
                 const isOpen = selected?.id === lesson.id;
                 return (
-                  <View key={lesson.id} style={styles.lesson}>
+                  <View key={lesson.id} style={styles.lessonRow}>
                     {status === 'locked' || status === 'exercise' ? (
                       <>
                         <Text style={styles.panelTitle}>{lesson.title}</Text>
@@ -956,15 +917,16 @@ function CourseLearning({ course, existingCertificate, onCertificateIssued, runV
                         </Text>
                       </>
                     ) : (
-                      <Pressable accessibilityRole="button" accessibilityState={{ expanded: isOpen }} disabled={saving}
+                      <Pressable accessibilityRole="button" accessibilityState={{ expanded: isOpen }} disabled={saving} style={styles.lessonButton}
                         onPress={() => { setSelected(isOpen ? undefined : lesson); setSaveError(''); }}>
-                        <Text style={styles.action}>{lesson.title}</Text>
+                        <Text style={[styles.action, styles.grow]}>{lesson.title}</Text>
+                        <Ionicons name={isOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.accent} />
                       </Pressable>
                     )}
                     {status === 'completed' && <Text style={styles.muted}>Lección completada</Text>}
                     {isOpen && status !== 'locked' && status !== 'exercise' && (
                       <>
-                        <Text style={styles.muted} selectable>{lesson.body}</Text>
+                        <Text style={styles.reading} selectable>{lesson.body}</Text>
                         {status === 'available' && (
                           <Action label={saving ? 'Guardando…' : saveError ? 'Reintentar guardado' : 'Marcar como completada'} disabled={saving}
                             onPress={() => complete(lesson, view.revision.id)} />
@@ -1059,38 +1021,27 @@ function FilterRow({ label, options, value, onChange }: {
   );
 }
 
-function CourseCard({ course, category, width, favorite, onFavorite, onPress }: {
-  course: PublicCourse; category?: string; width: number; favorite: boolean;
+function CourseCard({ course, category, twoColumns, favorite, onFavorite, onPress }: {
+  course: PublicCourse; category?: string; twoColumns: boolean; favorite: boolean;
   onFavorite: () => void; onPress: () => void;
 }) {
-  const index = course.id === 'f0000000-0000-4000-8000-000000000030' ? 0
-    : course.id === 'f0000000-0000-4000-8000-000000000010' ? 1 : -1;
-  const region = index === 0 ? { x: 256, y: 707, width: 312, height: 95 }
-    : { x: 915, y: 716, width: 310, height: 86 };
   const brandName = course.companyBranding?.displayName || course.companyName;
-  const accent = safeAccentColor(course.companyBranding, colors.purple);
+  const accent = safeAccentColor(course.companyBranding, colors.accent);
   return (
-    <View style={[styles.card, { width }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Ver curso ${course.title}`} onPress={onPress}>
-        <LinearGradient colors={['#362078', '#7545D1']} style={styles.cardCover}>
-          {index >= 0 && <ReferenceArt region={region} width={width} height={138} />}
-          {index < 0 && <Ionicons name="school-outline" size={62} color="#E5D7FF" />}
-          {category && <View style={styles.categoryBadge}><Text style={styles.category}>{category}</Text></View>}
-        </LinearGradient>
-        <View style={styles.cardText}>
+    <View style={[styles.card, twoColumns && styles.cardColumn, { borderLeftColor: accent }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Ver curso ${course.title}`} onPress={onPress}
+        style={({ pressed }) => [styles.cardText, pressed && ui.press]}>
+          {category && <Text style={styles.category}>{category}</Text>}
           <Text style={styles.courseTitle} accessibilityRole="header">{course.title}</Text>
           <View style={styles.cardFooter}>
-            <View style={styles.brandRow}>
-              <View style={[styles.brandDot, { backgroundColor: accent }]} />
-              <Text style={styles.company}>{brandName}</Text>
-            </View>
+            <Text style={styles.company}>{brandName}</Text>
             <Text style={[styles.price, course.priceMinor === 0 && styles.free]}>{formatCoursePrice(course.priceMinor, course.currency)}</Text>
           </View>
-        </View>
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={favorite ? 'Quitar de favoritos' : 'Guardar en favoritos'}
+      <Pressable accessibilityRole="button"
+        accessibilityLabel={`${favorite ? 'Quitar de favoritos' : 'Guardar en favoritos'}: ${course.title}`}
         accessibilityState={{ selected: favorite }} onPress={onFavorite} style={styles.favorite}>
-        <Ionicons name={favorite ? 'heart' : 'heart-outline'} color="#FFFFFF" size={23} />
+        <Ionicons name={favorite ? 'heart' : 'heart-outline'} color={colors.accent} size={22} />
       </Pressable>
     </View>
   );
@@ -1104,18 +1055,18 @@ function CourseDetail({ course, category, onBack, account, enrollmentAction }: {
   const [previewOpen, setPreviewOpen] = useState(false);
   const hasPreview = course.id === 'f0000000-0000-4000-8000-000000000030';
   const brandName = course.companyBranding?.displayName || course.companyName;
-  const accent = safeAccentColor(course.companyBranding, colors.purple);
+  const accent = safeAccentColor(course.companyBranding, colors.gold);
 
   return (
     <ScrollView contentContainerStyle={styles.layout}>
       <View style={styles.detailTop}>
-        <Text style={styles.brand}>Nexora</Text>
+        <Brand />
         <Action label="Volver al catálogo" onPress={onBack} />
       </View>
       {account}
-      <View style={[styles.hero, { borderLeftWidth: 6, borderLeftColor: accent }]}>
+      <View style={[styles.hero, styles.detailHero, { borderLeftColor: accent }]}>
         {category && <Text style={styles.detailCategory}>{category}</Text>}
-        <Text style={styles.title} accessibilityRole="header">{course.title}</Text>
+        <Text style={[styles.title, wide && styles.titleWide]} accessibilityRole="header">{course.title}</Text>
         <Text style={styles.intro}>Por {brandName}</Text>
         {course.companyBranding?.tagline && <Text style={styles.detailCategory}>{course.companyBranding.tagline}</Text>}
       </View>
@@ -1169,6 +1120,8 @@ function AuthForm({ mode, onChangeMode, onSignedIn, onBack, admin, rejected }: {
   rejected?: boolean;
 }) {
   const signup = mode === 'signup';
+  const { width } = useWindowDimensions();
+  const wide = width >= 820;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
@@ -1205,32 +1158,40 @@ function AuthForm({ mode, onChangeMode, onSignedIn, onBack, admin, rejected }: {
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.layout}>
       <View style={styles.detailTop}>
-        <Text style={styles.brand}>Nexora</Text>
+        <Brand />
         <Action label="Volver al catálogo" onPress={onBack} disabled={busy} />
       </View>
-      <View style={styles.authPanel}>
-        {admin && <Text style={styles.sectionTitle} accessibilityRole="header">Administración de cursos</Text>}
-        <Text style={styles.panelTitle} accessibilityRole="header">{signup ? 'Crear cuenta' : 'Iniciar sesión'}</Text>
-        {admin && <Text style={styles.muted}>Usa tu cuenta de Nexora para acceder a los cursos que administras.</Text>}
-        {rejected && <Text style={styles.muted} accessibilityLiveRegion="polite">La sesión ha caducado o ya no es válida.</Text>}
-        <Text style={styles.filterLabel}>Correo electrónico</Text>
-        <TextInput style={styles.authInput} accessibilityLabel="Correo electrónico" value={email} onChangeText={setEmail}
-          keyboardType="email-address" autoComplete="email" autoCapitalize="none" autoCorrect={false} editable={!busy} maxLength={254} />
-        <Text style={styles.filterLabel}>Contraseña</Text>
-        <TextInput style={styles.authInput} accessibilityLabel="Contraseña" value={password} onChangeText={setPassword}
-          secureTextEntry autoComplete={signup ? 'new-password' : 'current-password'} editable={!busy} maxLength={128}
-          onSubmitEditing={submit} />
-        {message ? <Text style={styles.muted} accessibilityLiveRegion="polite">{message}</Text> : null}
-        <Pressable accessibilityRole="button" disabled={busy} style={[styles.button, busy && styles.disabled]} onPress={submit}>
-          <Text style={styles.buttonText}>{busy ? 'Enviando…' : signup ? 'Registrarse' : 'Iniciar sesión'}</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => {
-          setPassword('');
-          setMessage('');
-          onChangeMode(signup ? 'signin' : 'signup');
-        }}>
-          <Text style={styles.action}>{signup ? 'Ya tengo cuenta' : 'Crear una cuenta'}</Text>
-        </Pressable>
+      <View style={[styles.access, wide && styles.accessWide]}>
+        <View style={[styles.accessIntro, wide && styles.accessIntroWide]}>
+          {admin && <Text style={styles.detailCategory}>Administración de cursos</Text>}
+          <Text style={[styles.title, wide && styles.titleWide]} accessibilityRole="header">
+            {signup ? 'Crear cuenta' : 'Iniciar sesión'}
+          </Text>
+          <Text style={styles.intro}>{admin
+            ? 'Usa tu cuenta de Nexora para acceder a los cursos que administras.'
+            : 'Accede a tus cursos, certificados y notificaciones.'}</Text>
+        </View>
+        <View style={styles.authPanel}>
+          {rejected && <Text style={styles.muted} accessibilityLiveRegion="polite">La sesión ha caducado o ya no es válida.</Text>}
+          <Text style={styles.filterLabel}>Correo electrónico</Text>
+          <TextInput style={ui.input} accessibilityLabel="Correo electrónico" value={email} onChangeText={setEmail}
+            keyboardType="email-address" autoComplete="email" autoCapitalize="none" autoCorrect={false} editable={!busy} maxLength={254} />
+          <Text style={styles.filterLabel}>Contraseña</Text>
+          <TextInput style={ui.input} accessibilityLabel="Contraseña" value={password} onChangeText={setPassword}
+            secureTextEntry autoComplete={signup ? 'new-password' : 'current-password'} editable={!busy} maxLength={128}
+            onSubmitEditing={submit} />
+          {message ? <Text style={styles.muted} accessibilityLiveRegion="polite">{message}</Text> : null}
+          <Pressable accessibilityRole="button" disabled={busy} style={[styles.button, busy && ui.disabled]} onPress={submit}>
+            <Text style={styles.buttonText}>{busy ? 'Enviando…' : signup ? 'Registrarse' : 'Iniciar sesión'}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" disabled={busy} style={styles.accountLink} onPress={() => {
+            setPassword('');
+            setMessage('');
+            onChangeMode(signup ? 'signin' : 'signup');
+          }}>
+            <Text style={styles.action}>{signup ? 'Ya tengo cuenta' : 'Crear una cuenta'}</Text>
+          </Pressable>
+        </View>
       </View>
     </ScrollView>
   );
@@ -1239,7 +1200,7 @@ function AuthForm({ mode, onChangeMode, onSignedIn, onBack, admin, rejected }: {
 function Action({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled}
-      style={[styles.button, disabled && styles.disabled]}>
+      style={({ pressed }) => [styles.button, styles.actionButton, disabled && ui.disabled, pressed && ui.press]}>
       <Text style={styles.buttonText}>{label}</Text>
     </Pressable>
   );
@@ -1248,91 +1209,150 @@ function Action({ label, onPress, disabled }: { label: string; onPress: () => vo
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.canvas },
   hidden: { display: 'none' },
-  dashboard: { flex: 1, flexDirection: 'row' },
   main: { flex: 1, minWidth: 0 },
+  grow: { flex: 1, minWidth: 0 },
   list: { flex: 1 },
-  layout: { width: '100%', maxWidth: 1240, alignSelf: 'center', paddingHorizontal: 24, paddingBottom: 36 },
-  header: { gap: 24, marginTop: 24, marginBottom: 18 },
-  sidebar: { width: 228, paddingHorizontal: 12, paddingVertical: 16, overflow: 'hidden' },
-  sidebarArtwork: { position: 'absolute', bottom: 0, left: 0, opacity: 0.8 },
-  sidebarBrand: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, marginBottom: 45 },
-  sidebarName: { color: colors.paper, fontSize: 26, fontWeight: '800' },
-  sidebarLinks: { gap: 6 },
-  sidebarLink: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingHorizontal: 14, borderRadius: 12 },
-  sidebarActive: { backgroundColor: '#4C2B9E' },
-  sidebarLabel: { color: colors.paper, fontWeight: '600', fontSize: 15 },
-  topbar: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16, paddingVertical: 8,
-    minHeight: 67, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.paper },
-  mobileBrand: { flexDirection: 'row', alignItems: 'center', gap: 8, flexGrow: 1 },
-  iconButton: { width: 38, height: 44, alignItems: 'center', justifyContent: 'center' },
-  accountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10, maxWidth: '100%' },
-  accountLink: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
-  authPanel: { alignSelf: 'center', width: '100%', maxWidth: 480, padding: 24, gap: 12, borderRadius: 22,
-    backgroundColor: colors.paper, borderColor: colors.border, borderWidth: 1 },
-  authInput: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 12,
-    paddingHorizontal: 12, color: colors.ink, fontSize: 16 },
-  disabled: { opacity: 0.6 },
-  mark: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.purple },
-  markText: { color: colors.paper, fontSize: 20, fontWeight: '800' },
-  brand: { flex: 1, color: colors.ink, fontSize: 21, fontWeight: '800', letterSpacing: -0.5 },
-  action: { color: colors.purple, fontSize: 14, fontWeight: '700' },
-  hero: { backgroundColor: colors.hero, borderRadius: 28, padding: 24, gap: 12 },
-  title: { color: colors.paper, fontSize: 40, fontWeight: '800', letterSpacing: -1.6 },
-  intro: { color: colors.mint, fontSize: 16, lineHeight: 23 },
-  catalogHero: { borderRadius: 22, minHeight: 240, justifyContent: 'center', padding: 26, overflow: 'hidden' },
-  heroContent: { gap: 12 },
-  heroContentWide: { width: '59%' },
-  heroArtwork: { position: 'absolute', right: 0, top: 0 },
-  accentTitle: { color: '#C794FF' },
-  searchBox: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 13,
-    borderRadius: 13, backgroundColor: colors.paper },
-  topSearch: { flex: 1, backgroundColor: '#EEEBF5', borderRadius: 28 },
-  search: { color: colors.ink, fontSize: 15, minWidth: 0, minHeight: 46, flex: 1 },
-  section: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  sectionTitle: { flexGrow: 1, color: colors.ink, fontSize: 24, fontWeight: '800' },
+  layout: {
+    width: '100%', maxWidth: 1240, alignSelf: 'center', paddingHorizontal: 16, paddingBottom: 48,
+  },
+  study: { maxWidth: 900 },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  header: { gap: 20, marginTop: 24, marginBottom: 16 },
+  masthead: { backgroundColor: colors.paper },
+  topbar: {
+    width: '100%', maxWidth: 1240, alignSelf: 'center', flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingVertical: 8,
+  },
+  brandLockup: { flexDirection: 'row', alignItems: 'center', gap: 9, flexShrink: 0 },
+  mark: { width: 35, height: 35, borderRadius: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.deep },
+  brand: { color: colors.ink, fontFamily: displayFont, fontSize: 24, fontWeight: '700', letterSpacing: -0.75 },
+  navigationSurface: { borderBottomWidth: 1, borderColor: colors.rule, backgroundColor: colors.paper },
+  navigation: {
+    width: '100%', maxWidth: 1240, alignSelf: 'center', paddingHorizontal: 16, flexDirection: 'row', flexWrap: 'wrap', columnGap: 16,
+  },
+  navLink: {
+    alignItems: 'center', flexDirection: 'row', gap: 6, minHeight: 44, paddingVertical: 9,
+    borderBottomWidth: 3, borderBottomColor: 'transparent',
+  },
+  navCurrent: { borderBottomColor: colors.accent },
+  navLabel: { color: colors.muted, fontSize: 14, fontWeight: '600' },
+  navLabelCurrent: { color: colors.ink, fontWeight: '800' },
+  unreadBadgeText: {
+    color: colors.deep, backgroundColor: colors.gold, borderRadius: 5, paddingHorizontal: 5, fontSize: 12, fontWeight: '700',
+  },
+  accountRow: {
+    flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, flexShrink: 1, maxWidth: '100%',
+  },
+  accountLink: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
+  access: { width: '100%', maxWidth: 900, alignSelf: 'center', marginVertical: 24 },
+  accessWide: { flexDirection: 'row', alignItems: 'stretch' },
+  accessIntro: { backgroundColor: colors.deep, borderTopColor: colors.gold, borderTopWidth: 4, padding: 22, gap: 12 },
+  accessIntroWide: { flex: 1, padding: 36, justifyContent: 'center' },
+  authPanel: {
+    flex: 1, backgroundColor: colors.paper, padding: 22, gap: 10, borderWidth: 1, borderColor: colors.rule,
+  },
+  action: { color: colors.accent, fontSize: 15, fontWeight: '700' },
+  hero: { backgroundColor: colors.deep, padding: 24, gap: 12 },
+  detailHero: { borderLeftWidth: 5, marginTop: 14 },
+  title: { color: colors.paper, fontFamily: displayFont, fontSize: 38, fontWeight: '400', letterSpacing: -1.3 },
+  titleWide: { fontSize: 55, letterSpacing: -2 },
+  intro: { color: colors.onDark, fontSize: 16, lineHeight: 24, maxWidth: 445 },
+  catalogHero: {
+    backgroundColor: colors.deep, borderTopWidth: 4, borderTopColor: colors.gold, padding: 20, gap: 18,
+  },
+  catalogHeroWide: { flexDirection: 'row', alignItems: 'center', padding: 36, gap: 36 },
+  heroContent: { gap: 8 },
+  heroSearch: { gap: 8 },
+  searchCaption: { color: colors.onDark, fontSize: 14, fontWeight: '600' },
+  searchBox: {
+    minHeight: 49, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12,
+    backgroundColor: colors.paper, borderRadius: 5, borderColor: colors.outline, borderWidth: 1,
+  },
+  search: { color: colors.ink, fontSize: 16, minWidth: 0, minHeight: 46, flex: 1 },
+  pageHeading: { gap: 12 },
+  section: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap',
+    borderBottomWidth: 1, borderColor: colors.rule, paddingBottom: 2,
+  },
+  sectionTitle: { color: colors.ink, fontFamily: displayFont, fontSize: 34, letterSpacing: -0.7, flexShrink: 1 },
+  resultsTitle: { flexGrow: 1, color: colors.ink, fontFamily: displayFont, fontSize: 28 },
   cardRow: { gap: 16 },
-  detailTop: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 16 },
-  detailCategory: { color: colors.mint, fontWeight: '700' },
+  detailTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginTop: 16 },
+  detailCategory: { color: colors.gold, fontSize: 14, fontWeight: '700' },
   detailLayout: { gap: 16, marginTop: 16 },
   detailWide: { flexDirection: 'row', alignItems: 'flex-start' },
-  detailPanel: { padding: 22, gap: 12, alignItems: 'flex-start', borderRadius: 22, backgroundColor: colors.paper, borderColor: colors.border, borderWidth: 1 },
-  detailMain: { flex: 1, minWidth: 0 },
-  detailAside: { width: 240 },
-  lesson: { gap: 12, alignSelf: 'stretch', marginTop: 8 },
-  code: { alignSelf: 'stretch', backgroundColor: colors.hero, borderRadius: 12 },
-  codeText: { color: colors.paper, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', padding: 14, lineHeight: 21 },
-  filters: { gap: 18 },
-  filterRow: { gap: 4 },
-  filterLabel: { color: colors.muted, fontSize: 13, fontWeight: '700' },
-  chips: { gap: 8, paddingVertical: 3 },
-  chip: { paddingHorizontal: 14, minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center', borderRadius: 24, backgroundColor: colors.paper, borderColor: colors.border, borderWidth: 1 },
-  selectedChip: { backgroundColor: colors.purple, borderColor: colors.purple },
-  chipText: { color: colors.muted, fontSize: 14, fontWeight: '600' },
-  selectedChipText: { color: colors.paper },
-  card: { backgroundColor: colors.paper, borderColor: colors.border, borderWidth: 1, borderRadius: 16, overflow: 'hidden', marginBottom: 16 },
-  cardCover: { height: 138, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  categoryBadge: { position: 'absolute', top: 12, left: 12, borderRadius: 20, backgroundColor: colors.pale,
-    paddingHorizontal: 10, paddingVertical: 6, maxWidth: '75%' },
-  category: { color: colors.hero, fontSize: 12, fontWeight: '700' },
-  cardText: { paddingHorizontal: 15, paddingVertical: 12, gap: 2 },
-  favorite: { position: 'absolute', top: 8, right: 8, width: 40, height: 40, borderRadius: 20, backgroundColor: '#27154899', alignItems: 'center', justifyContent: 'center' },
-  free: { color: '#067635' },
-  courseTitle: { color: colors.ink, fontSize: 22, fontWeight: '800', letterSpacing: -0.35 },
-  cardFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginTop: 6 },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
-  brandDot: { width: 10, height: 10, borderRadius: 5 },
-  brandTagline: { color: colors.purple, fontSize: 13, fontWeight: '700' },
-  unreadBadge: {
-    position: 'absolute', top: 4, right: 2, minWidth: 16, height: 16, borderRadius: 8,
-    paddingHorizontal: 4, backgroundColor: '#D92D20', alignItems: 'center', justifyContent: 'center',
+  detailPanel: {
+    padding: 18, gap: 12, alignItems: 'flex-start', borderRadius: 5, backgroundColor: colors.paper,
+    borderColor: colors.rule, borderWidth: 1,
   },
-  unreadBadgeText: { color: colors.paper, fontSize: 10, fontWeight: '800' },
-  company: { color: colors.muted, flexShrink: 1, fontSize: 15 },
+  detailMain: { flex: 1, minWidth: 0 },
+  detailAside: { width: 270 },
+  lesson: { gap: 12, alignSelf: 'stretch', marginTop: 8 },
+  module: { backgroundColor: colors.paper, padding: 18, gap: 8, borderTopWidth: 2, borderColor: colors.accent },
+  lessonRow: { borderTopWidth: 1, borderColor: colors.rule, paddingVertical: 8, gap: 8 },
+  lessonButton: { flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 44 },
+  reading: { color: colors.ink, fontFamily: displayFont, fontSize: 19, lineHeight: 29, maxWidth: 680, marginBottom: 10 },
+  code: { alignSelf: 'stretch', backgroundColor: colors.deep, borderRadius: 5 },
+  codeText: { color: colors.paper, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', padding: 14, lineHeight: 21 },
+  filters: { gap: 10 },
+  filterRow: { gap: 4 },
+  filterLabel: { color: colors.ink, fontSize: 14, fontWeight: '700' },
+  chips: { gap: 6, paddingVertical: 3, paddingHorizontal: 2 },
+  wrappedControls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    paddingHorizontal: 12, minHeight: 44, flexDirection: 'row', gap: 7, alignItems: 'center', borderRadius: 5,
+    backgroundColor: colors.paper, borderColor: colors.outline, borderWidth: 1,
+  },
+  selectedChip: { backgroundColor: colors.accent, borderColor: colors.accent },
+  chipText: { color: colors.ink, fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  selectedChipText: { color: colors.paper },
+  card: {
+    backgroundColor: colors.paper, borderColor: colors.rule, borderWidth: 1, borderLeftWidth: 4, borderRadius: 5,
+    marginBottom: 12, flexDirection: 'row', alignItems: 'flex-start',
+  },
+  cardColumn: { flex: 1, maxWidth: '49%' },
+  cardText: { flex: 1, minWidth: 0, minHeight: 114, justifyContent: 'center', padding: 14, gap: 5 },
+  category: { color: colors.accent, fontSize: 13, fontWeight: '700' },
+  favorite: { margin: 8, width: 44, height: 44, borderRadius: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.tint },
+  free: { color: colors.accent },
+  courseTitle: { color: colors.ink, fontFamily: displayFont, fontSize: 25, letterSpacing: -0.35 },
+  cardFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
+  company: { color: colors.muted, flexShrink: 1, fontSize: 14 },
   price: { color: colors.ink, fontSize: 15, fontWeight: '800' },
-  panel: { padding: 24, gap: 12, borderRadius: 22, backgroundColor: colors.paper, borderColor: colors.border, borderWidth: 1, alignItems: 'flex-start' },
-  panelTitle: { fontSize: 21, fontWeight: '800', color: colors.ink },
-  muted: { color: colors.muted, fontSize: 15, lineHeight: 22 },
+  brandTagline: { color: colors.accent, fontSize: 14, fontWeight: '700' },
+  shelfRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, backgroundColor: colors.paper,
+    borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.rule,
+  },
+  shelfIcon: { width: 44, height: 44, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center', borderRadius: 5 },
+  certificate: { padding: 20, gap: 8, backgroundColor: colors.tint, borderTopWidth: 4, borderTopColor: colors.gold },
+  noticeRow: { padding: 16, gap: 8, alignItems: 'flex-start', backgroundColor: colors.paper, borderBottomWidth: 1, borderColor: colors.rule },
+  noticeUnread: { borderLeftWidth: 4, borderLeftColor: colors.accent },
+  preferences: { padding: 16, gap: 8, backgroundColor: colors.paper, borderTopWidth: 2, borderColor: colors.accent },
+  preference: {
+    minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8,
+    borderTopWidth: 1, borderColor: colors.rule, paddingVertical: 5,
+  },
+  preferenceValue: {
+    minWidth: 62, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    gap: 6, backgroundColor: colors.tint, borderRadius: 5, paddingVertical: 6, paddingHorizontal: 8,
+  },
+  preferenceOn: { backgroundColor: colors.accent },
+  progress: { backgroundColor: colors.tint, gap: 12, padding: 16 },
+  progressTrack: { backgroundColor: colors.paper, borderRadius: 5, overflow: 'hidden', height: 9 },
+  progressFill: { backgroundColor: colors.accent, height: '100%' },
+  panel: {
+    padding: 18, gap: 10, borderLeftWidth: 3, borderColor: colors.outline,
+    backgroundColor: colors.paper, alignItems: 'flex-start',
+  },
+  panelError: { borderColor: colors.danger, backgroundColor: colors.errorTint },
+  panelTitle: { fontSize: 20, fontWeight: '700', color: colors.ink },
+  muted: { color: colors.muted, fontSize: 15, lineHeight: 23, flexShrink: 1 },
   pagination: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginTop: 8 },
-  button: { minHeight: 44, paddingHorizontal: 16, justifyContent: 'center', borderRadius: 14, backgroundColor: colors.purple },
+  button: {
+    minHeight: 44, paddingHorizontal: 13, paddingVertical: 8, justifyContent: 'center', flexShrink: 1,
+    borderRadius: 5, backgroundColor: colors.accent,
+  },
+  actionButton: { alignSelf: 'flex-start' },
   buttonText: { color: colors.paper, fontWeight: '700', fontSize: 15 },
 });

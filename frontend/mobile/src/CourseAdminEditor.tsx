@@ -5,6 +5,7 @@ import type { CatalogTaxonomy } from './catalog';
 import { MAX_OFFSET } from './catalog';
 import { AdminButton, messageOf } from './CourseAdminControls';
 import { SyllabusEditor } from './SyllabusEditor';
+import { color, displayFont, ui } from './design';
 
 type Save = CourseEdit | { kind: 'create'; companyId: string; title: string };
 type Props = {
@@ -18,7 +19,6 @@ type Props = {
   busy: boolean;
 };
 
-const muted = '#625574';
 const labels = { public: 'Público', private: 'Privado', unlisted: 'No listado' } as const;
 
 export function CourseAdminEditor({ item, createCompanies, initialCompanyId, getTaxonomy, getTrainers, onSave, onClose, busy }: Props) {
@@ -124,13 +124,13 @@ export function CourseAdminEditor({ item, createCompanies, initialCompanyId, get
             ))}</View>
             <AdminButton label="Guardar clasificación" secondary disabled={busy}
               onPress={() => void submit({ kind: 'classify', categoryId: category || null, topicIds: topics })} />
-          </> : <ActivityIndicator color="#6428CC" accessibilityLabel="Cargando categorías" />}
+          </> : <ActivityIndicator color={color.accent} accessibilityLabel="Cargando categorías" />}
       </View>}
       {allowed?.assignTrainers && <View style={styles.section}>
         <Text style={styles.subtitle}>Equipo docente</Text>
         {trainerError ? <><Text style={styles.error}>{trainerError}</Text>
           <AdminButton label="Reintentar" secondary onPress={() => setReload(value => value + 1)} /></>
-          : !trainerPage ? <ActivityIndicator color="#6428CC" accessibilityLabel="Cargando formadores" />
+          : !trainerPage ? <ActivityIndicator color={color.accent} accessibilityLabel="Cargando formadores" />
             : <>
               {trainerPage.items.length === 0 && <Text style={styles.muted}>No hay formadores activos en esta página.</Text>}
               {trainerPage.items.map(trainer => {
@@ -189,11 +189,11 @@ export function CourseAdminEditor({ item, createCompanies, initialCompanyId, get
           <AdminButton label="Preparar revisión del temario" secondary disabled={busy} onPress={() => setSyllabus(true)} />}
       </View>}
     </>}
-    {busy && <ActivityIndicator color="#6428CC" accessibilityLabel="Guardando cambios" />}
+    {busy && <ActivityIndicator color={color.accent} accessibilityLabel="Guardando cambios" />}
   </View>;
 
   if (wide) return content;
-  return <Modal visible animationType="slide" transparent onRequestClose={() => { if (!busy) onClose(); }}>
+  return <Modal visible animationType="none" transparent onRequestClose={() => { if (!busy) onClose(); }}>
     <ScrollView style={styles.overlay} contentContainerStyle={styles.sheet} keyboardShouldPersistTaps="handled">
       {content}
     </ScrollView>
@@ -208,20 +208,20 @@ function Field({ label, ...input }: { label: string } & React.ComponentProps<typ
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E7DEF3', borderRadius: 14, padding: 16, gap: 14 },
-  dock: { width: '40%', maxWidth: 460 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 9 },
-  headerText: { flex: 1, gap: 4 },
-  title: { color: '#201632', fontWeight: '800', fontSize: 20 },
-  subtitle: { color: '#201632', fontWeight: '800', fontSize: 16 },
-  label: { color: '#312144', fontWeight: '700', fontSize: 14 },
-  muted: { color: muted, lineHeight: 18, fontSize: 13 },
-  field: { gap: 5 },
-  section: { gap: 8, paddingTop: 10, borderTopColor: '#EEE6F5', borderTopWidth: 1 },
+  card: { backgroundColor: color.paper, borderTopWidth: 4, borderColor: color.gold, padding: 18, gap: 16 },
+  dock: { width: '42%', maxWidth: 520 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 },
+  headerText: { flex: 1, minWidth: 0, gap: 4 },
+  title: { color: color.ink, fontFamily: displayFont, fontSize: 27 },
+  subtitle: { color: color.ink, fontFamily: displayFont, fontSize: 22 },
+  label: { color: color.ink, fontWeight: '700', fontSize: 14 },
+  muted: { color: color.muted, lineHeight: 21, fontSize: 14 },
+  field: { gap: 6 },
+  section: { gap: 10, paddingTop: 12, borderTopColor: color.rule, borderTopWidth: 1 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  input: { paddingHorizontal: 10, minHeight: 40, borderWidth: 1, borderRadius: 8, borderColor: '#D9CFE8', color: '#201632' },
-  error: { color: '#A3213D' },
-  person: { paddingVertical: 6, gap: 4 },
-  overlay: { backgroundColor: '#20163299' },
-  sheet: { padding: 12, paddingTop: 44, paddingBottom: 60 },
+  input: ui.input,
+  error: { color: color.danger },
+  person: { padding: 10, gap: 6, backgroundColor: color.canvas },
+  overlay: { backgroundColor: color.scrim },
+  sheet: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: 12, paddingTop: 44, paddingBottom: 60 },
 });

@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { CourseAdminError } from './courseAdmin';
+import { color, ui } from './design';
 
 export function messageOf(error: unknown) {
   if (error instanceof CourseAdminError) return error.message;
@@ -17,23 +18,21 @@ export function AdminButton({ label, onPress, icon, selected, secondary, disable
   disabled?: boolean;
   danger?: boolean;
 }) {
-  const color = secondary ? (danger ? '#A3213D' : '#6428CC') : '#FFFFFF';
+  const foreground = selected || secondary ? (danger ? color.danger : color.accent) : color.paper;
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected, disabled }} disabled={disabled}
       onPress={onPress} style={({ pressed }) => [styles.button, secondary && styles.secondary, selected && styles.selected,
-        disabled && styles.disabled, pressed && styles.pressed]}>
-      {icon && <Ionicons name={icon} size={17} color={color} />}
-      <Text style={[styles.buttonText, { color }]}>{label}</Text>
+        disabled && ui.disabled, pressed && ui.press]}>
+      {icon && <Ionicons name={icon} size={17} color={foreground} />}
+      <Text style={[styles.buttonText, { color: foreground }]}>{label}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  button: { minHeight: 40, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6,
-    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: '#6428CC', borderWidth: 1, borderColor: '#6428CC' },
-  secondary: { backgroundColor: '#FFFFFF', borderColor: '#DCCDF2' },
-  selected: { backgroundColor: '#EEE3FB', borderColor: '#A77CDE' },
-  disabled: { opacity: 0.55 },
-  pressed: { opacity: 0.78 },
-  buttonText: { fontWeight: '700', fontSize: 13 },
+  button: { minHeight: 44, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 7, flexShrink: 1,
+    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 5, backgroundColor: color.accent, borderWidth: 1, borderColor: color.accent },
+  secondary: { backgroundColor: color.paper, borderColor: color.outline },
+  selected: { backgroundColor: color.tint, borderColor: color.accent },
+  buttonText: { fontWeight: '700', fontSize: 14, flexShrink: 1 },
 });
