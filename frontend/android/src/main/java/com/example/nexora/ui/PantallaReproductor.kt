@@ -1,40 +1,39 @@
 package com.example.nexora.ui
 
 import android.net.Uri
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.io.File
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaReproductor(
     videoViewModel: VideoViewModel,
@@ -42,16 +41,18 @@ fun PantallaReproductor(
     videoId: Int,
     volver: () -> Unit
 ) {
-    val videos by videoViewModel.videos.collectAsState(initial = emptyList())
-    val usuario by authViewModel.usuario.collectAsState()
-    val video = videos.find { it.id == videoId }
+    val videos by videoViewModel.videos.collectAsStateWithLifecycle(initialValue = null)
+    val usuario by authViewModel.usuario.collectAsStateWithLifecycle()
+    val video = videos?.find { it.id == videoId }
     val context = LocalContext.current
 
     // Creamos el reproductor (ExoPlayer) una sola vez
     val reproductor = remember { ExoPlayer.Builder(context).build() }
+    var errorReproduccion by remember(videoId) { mutableStateOf(false) }
 
     // Cuando ya tenemos el vídeo, le decimos al reproductor qué archivo tiene que reproducir
     LaunchedEffect(video?.rutaArchivo) {
+        errorReproduccion = false
         if (video != null) {
             reproductor.setMediaItem(MediaItem.fromUri(Uri.fromFile(File(video.rutaArchivo))))
             reproductor.prepare()
@@ -65,22 +66,25 @@ fun PantallaReproductor(
     }
 
     // Cuando salimos de la pantalla liberamos el reproductor
-    DisposableEffect(Unit) {
+    DisposableEffect(reproductor) {
+        val eventos = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                errorReproduccion = true
+            }
+        }
+        reproductor.addListener(eventos)
         onDispose {
+            reproductor.removeListener(eventos)
             reproductor.release()
         }
     }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(video?.titulo ?: "Vídeo") },
-                navigationIcon = {
-                    IconButton(onClick = volver) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
-                    }
-                },
-                actions = {
+            BarraEditorial(
+                titulo = "Vídeo",
+                volver = volver,
+                acciones = {
                     // Solo quien ha subido el vídeo puede borrarlo
                     if (video != null && video.autorEmail == usuario?.email) {
                         IconButton(onClick = {
@@ -94,19 +98,42 @@ fun PantallaReproductor(
             )
         }
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            if (video == null) {
-                Text("Cargando vídeo...", modifier = Modifier.padding(16.dp))
-            } else {
-                // PlayerView es una vista "clásica" (XML) de Android, por eso usamos AndroidView
-                AndroidView(
-                    factory = { ctx -> PlayerView(ctx).apply { player = reproductor } },
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                )
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(video.titulo, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text("Subido por " + video.autorNombre, fontSize = 12.sp)
-                    Text(video.descripcion, modifier = Modifier.padding(top = 12.dp))
+        Box(
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
+                Modifier.anchoEditorial().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                when {
+                    videos == null -> EstadoEditorial("Cargando vídeo…")
+                    video == null -> EstadoEditorial("Vídeo no disponible")
+                    else -> {
+                        TituloEditorial(video.titulo, "Subido por ${video.autorNombre}")
+                        AndroidView(
+                            factory = { ctx -> PlayerView(ctx).apply { player = reproductor } },
+                            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                        )
+                        if (errorReproduccion) {
+                            AvisoEditorial("No se pudo reproducir el vídeo.", error = true)
+                            OutlinedButton(
+                                onClick = {
+                                    errorReproduccion = false
+                                    reproductor.prepare()
+                                    reproductor.play()
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text("Reintentar")
+                            }
+                        }
+                        if (video.descripcion.isNotBlank()) {
+                            PanelEditorial {
+                                Text(video.descripcion, style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                    }
                 }
             }
         }
