@@ -11,6 +11,9 @@ interface UsuarioDao {
     @Insert
     suspend fun insertar(usuario: Usuario)
 
+    @Query("SELECT COUNT(*) FROM usuarios")
+    suspend fun contar(): Int
+
     @Query("SELECT * FROM usuarios WHERE email = :email LIMIT 1")
     suspend fun buscarPorEmail(email: String): Usuario?
 }

@@ -18,9 +18,10 @@ import kotlinx.coroutines.launch
         Curso::class,
         Leccion::class,
         Recurso::class,
-        Publicacion::class
+        Publicacion::class,
+        Progreso::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class NexoraDatabase : RoomDatabase() {
@@ -32,6 +33,7 @@ abstract class NexoraDatabase : RoomDatabase() {
     abstract fun leccionDao(): LeccionDao
     abstract fun recursoDao(): RecursoDao
     abstract fun publicacionDao(): PublicacionDao
+    abstract fun progresoDao(): ProgresoDao
 
     companion object {
         @Volatile
@@ -58,6 +60,16 @@ abstract class NexoraDatabase : RoomDatabase() {
 private class PrepoblarCallback : RoomDatabase.Callback() {
     override fun onCreate(db: SupportSQLiteDatabase) {
         super.onCreate(db)
+        rellenar()
+    }
+
+    // Al cambiar de versión se borra la base: hay que volver a meter los datos de demo.
+    override fun onDestructiveMigration(db: SupportSQLiteDatabase) {
+        super.onDestructiveMigration(db)
+        rellenar()
+    }
+
+    private fun rellenar() {
         INSTANCE_REF?.let { database ->
             CoroutineScope(Dispatchers.IO).launch {
                 prepoblar(database)

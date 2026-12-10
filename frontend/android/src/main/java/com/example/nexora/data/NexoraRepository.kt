@@ -1,7 +1,9 @@
 package com.example.nexora.data
 
 import android.content.Context
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
@@ -10,6 +12,7 @@ import java.security.MessageDigest
  * Repositorio: punto de acceso único a todos los datos.
  * Patrón Facade: oculta Room, DataStore y archivos a los ViewModels.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class NexoraRepository(context: Context) {
 
     private val db = NexoraDatabase.getInstance(context).also { registrarInstancia(it) }
@@ -20,6 +23,7 @@ class NexoraRepository(context: Context) {
     private val leccionDao = db.leccionDao()
     private val recursoDao = db.recursoDao()
     private val publicacionDao = db.publicacionDao()
+    private val progresoDao = db.progresoDao()
     val sesion = SesionManager(context)
     private val carpetaVideos = File(context.filesDir, "videos").also { it.mkdirs() }
 
@@ -27,7 +31,8 @@ class NexoraRepository(context: Context) {
     suspend fun registrar(nombre: String, email: String, password: String): Boolean {
         if (usuarioDao.buscarPorEmail(email) != null) return false
         val hash = sha256(password)
-        usuarioDao.insertar(Usuario(nombre = nombre, email = email, passwordHash = hash))
+        val primera = usuarioDao.contar() == 0
+        usuarioDao.insertar(Usuario(nombre = nombre, email = email, passwordHash = hash, esAdmin = primera))
         sesion.guardarSesion(email)
         return true
     }
@@ -72,10 +77,11 @@ class NexoraRepository(context: Context) {
     suspend fun obtenerEmpresa(id: String): Empresa? = empresaDao.porId(id)
 
     // ── Cursos ──
-    fun todosLosCursos(): Flow<List<Curso>> = cursoDao.todos()
-    fun cursosPorEmpresa(empresaId: String): Flow<List<Curso>> = cursoDao.porEmpresa(empresaId)
-    fun cursosEnProgreso(): Flow<List<Curso>> = cursoDao.enProgreso()
-    suspend fun obtenerCurso(id: Int): Curso? = cursoDao.porId(id)
+    fun todosLosCursos(): Flow<List<Curso>> = sesion.email.flatMapLatest { cursoDao.todos(it) }
+    fun cursosPorEmpresa(empresaId: String): Flow<List<Curso>> =
+        sesion.email.flatMapLatest { cursoDao.porEmpresa(empresaId, it) }
+    fun cursosEnProgreso(): Flow<List<Curso>> = sesion.email.flatMapLatest { cursoDao.enProgreso(it) }
+    suspend fun obtenerCurso(id: Int): Curso? = cursoDao.porId(id, sesion.obtenerEmail().orEmpty())
 
     suspend fun crearCurso(empresaId: String, titulo: String, descripcion: String, emoji: String): Long {
         return cursoDao.insertarUno(
@@ -90,15 +96,16 @@ class NexoraRepository(context: Context) {
     }
 
     // ── Lecciones ──
-    fun leccionesPorCurso(cursoId: Int): Flow<List<Leccion>> = leccionDao.porCurso(cursoId)
+    fun leccionesPorCurso(cursoId: Int): Flow<List<Leccion>> =
+        sesion.email.flatMapLatest { leccionDao.porCurso(cursoId, it) }
+
+    suspend fun crearLeccion(cursoId: Int, titulo: String) {
+        leccionDao.insertarUna(Leccion(cursoId = cursoId, titulo = titulo, orden = leccionDao.totalPorCurso(cursoId) + 1))
+    }
 
     suspend fun completarLeccion(leccionId: Int, cursoId: Int) {
-        leccionDao.completar(leccionId)
-        // Actualizar el progreso del curso
-        val total = leccionDao.totalPorCurso(cursoId)
-        val completadas = leccionDao.completadasPorCurso(cursoId)
-        val progreso = if (total > 0) (completadas * 100) / total else 0
-        cursoDao.actualizarProgreso(cursoId, progreso)
+        val email = sesion.obtenerEmail() ?: return
+        progresoDao.completar(Progreso(email, leccionId, cursoId))
     }
 
     // ── Recursos ──

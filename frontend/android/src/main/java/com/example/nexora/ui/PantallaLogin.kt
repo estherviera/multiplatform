@@ -45,7 +45,7 @@ fun PantallaLogin(authViewModel: AuthViewModel, irARegistro: () -> Unit, alEntra
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text("Nexora", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text("Inicia sesión para ver los vídeos")
+        Text("Inicia sesión para seguir aprendiendo")
         Spacer(modifier = Modifier.height(32.dp))
 
         OutlinedTextField(

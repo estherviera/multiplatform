@@ -12,6 +12,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -29,11 +31,13 @@ fun PantallaPerfil(
     authViewModel: AuthViewModel,
     videoViewModel: VideoViewModel,
     volver: () -> Unit,
-    alCerrarSesion: () -> Unit
+    alCerrarSesion: () -> Unit,
+    subirVideo: () -> Unit,
+    abrirVideo: (Int) -> Unit
 ) {
     val usuario by authViewModel.usuario.collectAsState()
     val videos by videoViewModel.videos.collectAsState(initial = emptyList())
-    val misVideos = videos.count { it.autorEmail == usuario?.email }
+    val misVideos = videos.filter { it.autorEmail == usuario?.email }
 
     Scaffold(
         topBar = {
@@ -51,8 +55,15 @@ fun PantallaPerfil(
             Text(usuario?.nombre ?: "", fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Text(usuario?.email ?: "")
             Spacer(modifier = Modifier.height(16.dp))
-            Text("Vídeos subidos: $misVideos")
-            Spacer(modifier = Modifier.height(32.dp))
+            Text("Vídeos subidos: ${misVideos.size}")
+            misVideos.forEach { video ->
+                TextButton(onClick = { abrirVideo(video.id) }) { Text("▶ ${video.titulo}") }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            OutlinedButton(onClick = subirVideo, modifier = Modifier.fillMaxWidth()) {
+                Text("Subir un vídeo")
+            }
+            Spacer(modifier = Modifier.height(16.dp))
             Button(onClick = alCerrarSesion, modifier = Modifier.fillMaxWidth()) {
                 Text("Cerrar sesión")
             }

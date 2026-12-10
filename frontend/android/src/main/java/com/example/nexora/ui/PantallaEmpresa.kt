@@ -160,7 +160,7 @@ fun PantallaEmpresa(
                                 modifier = Modifier.padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val iconoTipo = when (recurso.tipo) {
+                                val iconoTipo = when (recurso.tipo.lowercase()) {
                                     "pdf" -> "📄"
                                     "video" -> "🎬"
                                     "enlace" -> "🔗"

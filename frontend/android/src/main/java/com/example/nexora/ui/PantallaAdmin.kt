@@ -63,6 +63,9 @@ fun PantallaAdmin(
                 Tab(selected = pestana == 1, onClick = { pestana = 1 }) {
                     Text("Nuevo Recurso", modifier = Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold)
                 }
+                Tab(selected = pestana == 2, onClick = { pestana = 2 }) {
+                    Text("Nueva Lección", modifier = Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold)
+                }
             }
         }
 
@@ -86,6 +89,8 @@ fun PantallaAdmin(
         }
 
         when (pestana) {
+            2 -> item { FormularioLeccion(viewModel) }
+
             0 -> {
                 // === FORMULARIO CREAR CURSO ===
                 item {
@@ -276,6 +281,69 @@ fun PantallaAdmin(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FormularioLeccion(viewModel: NexoraViewModel) {
+    val cursos by viewModel.cursos.collectAsState(initial = emptyList())
+    var cursoId by remember { mutableIntStateOf(0) }
+    var titulo by remember { mutableStateOf("") }
+    var expandido by remember { mutableStateOf(false) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(4.dp)
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Text("Añadir lección", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Spacer(Modifier.height(16.dp))
+            ExposedDropdownMenuBox(expanded = expandido, onExpandedChange = { expandido = !expandido }) {
+                OutlinedTextField(
+                    value = cursos.find { it.id == cursoId }?.titulo ?: "",
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Curso") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandido) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                ExposedDropdownMenu(expanded = expandido, onDismissRequest = { expandido = false }) {
+                    cursos.forEach { curso ->
+                        DropdownMenuItem(
+                            text = { Text("${curso.emoji} ${curso.titulo}") },
+                            onClick = {
+                                cursoId = curso.id
+                                expandido = false
+                            }
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = titulo,
+                onValueChange = { titulo = it },
+                label = { Text("Título de la lección") },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            )
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = {
+                    viewModel.crearLeccion(cursoId, titulo)
+                    titulo = ""
+                },
+                enabled = cursoId != 0 && titulo.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text("Añadir Lección", fontWeight = FontWeight.Bold)
             }
         }
     }

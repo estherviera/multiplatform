@@ -11,5 +11,6 @@ data class Usuario(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val nombre: String,
     val email: String,
-    val passwordHash: String // nunca guardamos la contraseña tal cual, sino su hash
+    val passwordHash: String, // nunca guardamos la contraseña tal cual, sino su hash
+    val esAdmin: Boolean = false // solo la primera cuenta creada en el dispositivo
 )

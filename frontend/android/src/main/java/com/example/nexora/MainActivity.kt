@@ -100,11 +100,13 @@ fun AppPrincipal(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val rutaActual = navBackStackEntry?.destination?.route
 
-    val destinos = listOf(
+    val usuario by authViewModel.usuario.collectAsState()
+    // La pestaña Admin solo la ve la cuenta administradora
+    val destinos = listOfNotNull(
         Destino.Explorar,
         Destino.Empresas,
         Destino.MisCursos,
-        Destino.Admin,
+        Destino.Admin.takeIf { usuario?.esAdmin == true },
         Destino.Perfil
     )
 
@@ -180,7 +182,9 @@ fun AppPrincipal(
                     authViewModel = authViewModel,
                     videoViewModel = videoViewModel,
                     volver = { navController.popBackStack() },
-                    alCerrarSesion = alCerrarSesion
+                    alCerrarSesion = alCerrarSesion,
+                    subirVideo = { navController.navigate("subir") },
+                    abrirVideo = { id -> navController.navigate("reproductor/$id") }
                 )
             }
 
@@ -210,7 +214,7 @@ fun AppPrincipal(
                 )
             }
 
-            // Pantallas heredadas del proyecto original de vídeos
+            // Vídeos: se accede desde el perfil
             composable("subir") {
                 PantallaSubir(videoViewModel, authViewModel, volver = { navController.popBackStack() })
             }

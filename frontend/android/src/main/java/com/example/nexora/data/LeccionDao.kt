@@ -8,18 +8,17 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LeccionDao {
-    @Query("SELECT * FROM lecciones WHERE cursoId = :cursoId ORDER BY orden")
-    fun porCurso(cursoId: Int): Flow<List<Leccion>>
-
-    @Query("UPDATE lecciones SET completada = 1 WHERE id = :leccionId")
-    suspend fun completar(leccionId: Int)
+    @Query("""SELECT l.id, l.cursoId, l.titulo, l.orden,
+        EXISTS(SELECT 1 FROM progreso p WHERE p.leccionId = l.id AND p.email = :email) AS completada
+        FROM lecciones l WHERE l.cursoId = :cursoId ORDER BY l.orden""")
+    fun porCurso(cursoId: Int, email: String): Flow<List<Leccion>>
 
     @Query("SELECT COUNT(*) FROM lecciones WHERE cursoId = :cursoId")
     suspend fun totalPorCurso(cursoId: Int): Int
 
-    @Query("SELECT COUNT(*) FROM lecciones WHERE cursoId = :cursoId AND completada = 1")
-    suspend fun completadasPorCurso(cursoId: Int): Int
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertar(lecciones: List<Leccion>)
+
+    @Insert
+    suspend fun insertarUna(leccion: Leccion)
 }

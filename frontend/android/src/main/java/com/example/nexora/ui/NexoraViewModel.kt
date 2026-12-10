@@ -98,6 +98,13 @@ class NexoraViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ── Admin ──
+    fun crearLeccion(cursoId: Int, titulo: String) {
+        viewModelScope.launch {
+            repo.crearLeccion(cursoId, titulo.trim())
+            _mensaje.value = "Lección añadida al curso"
+        }
+    }
+
     fun crearCurso(empresaId: String, titulo: String, descripcion: String, emoji: String = "📚") {
         viewModelScope.launch {
             repo.crearCurso(empresaId, titulo, descripcion, emoji)
