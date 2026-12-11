@@ -3,119 +3,88 @@ package com.example.nexora.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaSubir(videoViewModel: VideoViewModel, authViewModel: AuthViewModel, volver: () -> Unit) {
-    var titulo by remember { mutableStateOf("") }
-    var descripcion by remember { mutableStateOf("") }
+    var titulo by rememberSaveable { mutableStateOf("") }
+    var descripcion by rememberSaveable { mutableStateOf("") }
     var videoElegido by remember { mutableStateOf<Uri?>(null) }
-    val usuario by authViewModel.usuario.collectAsState()
-    val subiendo by videoViewModel.subiendo.collectAsState()
-    val mensaje by videoViewModel.mensaje.collectAsState()
+    val usuario by authViewModel.usuario.collectAsStateWithLifecycle()
+    val subiendo by videoViewModel.subiendo.collectAsStateWithLifecycle()
+    val mensaje by videoViewModel.mensaje.collectAsStateWithLifecycle()
 
-    // Abre la galería del móvil para elegir un vídeo
     val selectorDeVideo = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         videoElegido = uri
     }
+    LaunchedEffect(Unit) { videoViewModel.limpiarMensaje() }
 
-    // Borramos mensajes antiguos al entrar en la pantalla
-    LaunchedEffect(Unit) {
-        videoViewModel.limpiarMensaje()
-    }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Subir vídeo") },
-                navigationIcon = {
-                    IconButton(onClick = volver) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+    Scaffold(topBar = { BarraEditorial("Vídeos", volver) }) { padding ->
+        Box(
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
+                Modifier.widthIn(max = 680.dp).fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                CabeceraEditorial("Subir vídeo", "Elige un vídeo de la galería y añade un título.")
+                PanelEditorial {
+                    OutlinedButton(
+                        onClick = { selectorDeVideo.launch("video/*") },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        shape = MaterialTheme.shapes.small
+                    ) {
+                        Text(if (videoElegido == null) "Elegir vídeo de la galería" else "Cambiar vídeo elegido")
+                    }
+                    OutlinedTextField(
+                        value = titulo,
+                        onValueChange = { titulo = it },
+                        label = { Text("Título") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = descripcion,
+                        onValueChange = { descripcion = it },
+                        label = { Text("Descripción") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            val uri = videoElegido
+                            val autor = usuario
+                            if (uri != null && autor != null) {
+                                videoViewModel.subirVideo(uri, titulo, descripcion, autor)
+                                videoElegido = null
+                                titulo = ""
+                                descripcion = ""
+                            }
+                        },
+                        enabled = videoElegido != null && !subiendo,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        shape = MaterialTheme.shapes.small
+                    ) {
+                        Text("Guardar vídeo")
                     }
                 }
-            )
-        }
-    ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
-
-            OutlinedButton(
-                onClick = { selectorDeVideo.launch("video/*") },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (videoElegido == null) "Elegir vídeo de la galería" else "✓ Vídeo elegido (pulsa para cambiar)")
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-            OutlinedTextField(
-                value = titulo,
-                onValueChange = { titulo = it },
-                label = { Text("Título") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(
-                value = descripcion,
-                onValueChange = { descripcion = it },
-                label = { Text("Descripción") },
-                minLines = 3,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(
-                onClick = {
-                    val uri = videoElegido
-                    val autor = usuario
-                    if (uri != null && autor != null) {
-                        videoViewModel.subirVideo(uri, titulo, descripcion, autor)
-                        videoElegido = null
-                        titulo = ""
-                        descripcion = ""
+                if (subiendo) {
+                    PanelEditorial {
+                        Text("Guardando el vídeo…")
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
-                },
-                enabled = videoElegido != null && !subiendo,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Subir vídeo")
-            }
-
-            if (subiendo) {
-                Spacer(modifier = Modifier.height(16.dp))
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Text("Guardando el vídeo...")
-            }
-
-            if (mensaje != null) {
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(mensaje!!)
+                }
+                mensaje?.let { AvisoEditorial(it, error = it.startsWith("Error") || it.startsWith("Ponle")) }
             }
         }
     }

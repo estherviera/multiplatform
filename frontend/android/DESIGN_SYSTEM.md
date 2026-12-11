@@ -1,0 +1,32 @@
+# Diseño editorial de Nexora Android
+
+La app nativa adapta el índice editorial de Expo del commit `d3f65c3`. La cabecera verde oscuro identifica las páginas de entrada y de detalle. La tipografía serif distingue títulos de pantallas, cursos y comunidades. Las fichas permiten recorrer listas extensas con encabezados legibles y sin sombras pesadas.
+
+## Tema
+
+| Uso | Color |
+| --- | --- |
+| Fondo de la aplicación | `#F6F5EE` |
+| Papel de las fichas y formularios | `#FFFFFF` |
+| Texto principal | `#182D27` |
+| Acciones, selección y progreso | `#145344` |
+| Cabeceras de acceso y catálogo | `#102F28` |
+| Regla de énfasis en las cabeceras | `#F3CB70` |
+| Texto secundario y sobre cabeceras oscuras | `#4D6159` y `#D5E4DB` |
+| Selección, separadores y contorno de campos | `#E4EDE6`, `#C9D3CA` y `#798D82` |
+| Texto y fondo de error | `#9B2B38` y `#F9E9EA` |
+
+`NexoraTheme` asigna la paleta al esquema claro de Material 3. La serif del sistema se usa en los tamaños de 34, 28 y 23 sp para cabeceras, secciones y fichas. Controles, textos y metadatos usan la sans serif del sistema. El cuerpo de lectura usa 16 sp con interlínea de 24 sp. Se conservan las preferencias del sistema para la escala de texto.
+
+## Componentes y adaptación a Android
+
+- `MarcaNexora` identifica el acceso y la navegación principal. `BarraEditorial` reúne Atrás y las acciones propias de las pantallas de detalle. Se conservan los cinco destinos y sus rutas. La barra muestra «Grupos» para que la etiqueta de Comunidades quepa en teléfonos compactos, con el nombre completo en TalkBack.
+- `CabeceraEditorial` combina título, contexto opcional y una regla ámbar. `TituloEditorial` se usa para secciones y vistas de trabajo. Ambos marcan los encabezados en el árbol de accesibilidad.
+- `PanelEditorial` agrupa información y formularios con una superficie de papel y un contorno fino. `EstadoEditorial` distingue espera, lista vacía y falta de resultados. `AvisoEditorial` permite que TalkBack anuncie los cambios cuando termine de leer.
+- Las fichas de cursos y comunidades usan un canto verde. En el listado de comunidades las columnas se adaptan desde un mínimo de 300 dp por ficha. El contenido tiene 16 dp de margen y un máximo de 920 dp. El acceso y los formularios mantienen anchos más reducidos.
+- `ProgresoEditorial` combina texto con un indicador accesible. Las filas de lección muestran su estado y la acción de completar aparece en la lección seleccionada. El reproductor real conserva los controles de Media3 y su pausa al pasar a segundo plano.
+- Los formularios de acceso, gestión y subida admiten desplazamiento con el teclado abierto. Los destinos usan los controles de Material y las acciones principales tienen un mínimo de 48 dp.
+
+## Alcance funcional
+
+La sesión, el progreso, los recursos y los vídeos siguen siendo locales. La app conserva los recorridos de catálogo, comunidades, cursos, administración y perfil. Las pantallas heredadas de vídeos, subida y reproducción reciben el tema editorial. Sus entradas siguen dependiendo de la navegación preexistente. Las capacidades exclusivas del cliente Expo, como los certificados, las notificaciones y la administración SaaS, quedan fuera de este cliente.

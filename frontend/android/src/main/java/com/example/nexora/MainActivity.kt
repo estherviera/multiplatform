@@ -2,24 +2,28 @@ package com.example.nexora
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -27,53 +31,61 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
 import com.example.nexora.ui.*
+import com.example.nexora.ui.theme.NexoraTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val transparente = android.graphics.Color.TRANSPARENT
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(transparente, transparente),
+            navigationBarStyle = SystemBarStyle.light(transparente, transparente)
+        )
         setContent {
-            MaterialTheme(
-                colorScheme = lightColorScheme(
-                    primary = Color(0xFF6656E8),
-                    secondary = Color(0xFF20A98B),
-                    background = Color(0xFFF8F7FC),
-                    surface = Color.White
-                )
-            ) {
-                val authViewModel: AuthViewModel = viewModel()
-                val videoViewModel: VideoViewModel = viewModel()
-                val nexoraViewModel: NexoraViewModel = viewModel()
-                val usuario by authViewModel.usuario.collectAsState()
-                val comprobandoSesion by authViewModel.comprobandoSesion.collectAsState()
-                var mostrarRegistro by remember { mutableStateOf(false) }
+            NexoraTheme {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    val authViewModel: AuthViewModel = viewModel()
+                    val videoViewModel: VideoViewModel = viewModel()
+                    val nexoraViewModel: NexoraViewModel = viewModel()
+                    val usuario by authViewModel.usuario.collectAsStateWithLifecycle()
+                    val comprobandoSesion by authViewModel.comprobandoSesion.collectAsStateWithLifecycle()
+                    var mostrarRegistro by rememberSaveable { mutableStateOf(false) }
 
-                if (comprobandoSesion) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                } else if (usuario != null) {
-                    AppPrincipal(
-                        authViewModel = authViewModel,
-                        videoViewModel = videoViewModel,
-                        nexoraViewModel = nexoraViewModel,
-                        alCerrarSesion = {
-                            mostrarRegistro = false
-                            authViewModel.cerrarSesion()
+                    if (comprobandoSesion) {
+                        Column(
+                            Modifier.fillMaxSize().safeDrawingPadding(),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            MarcaNexora()
+                            Spacer(Modifier.height(20.dp))
+                            CircularProgressIndicator()
+                            Spacer(Modifier.height(12.dp))
+                            Text("Comprobando la sesión local")
                         }
-                    )
-                } else if (mostrarRegistro) {
-                    PantallaRegistro(
-                        authViewModel = authViewModel,
-                        volver = { mostrarRegistro = false },
-                        alEntrar = { mostrarRegistro = false }
-                    )
-                } else {
-                    PantallaLogin(
-                        authViewModel = authViewModel,
-                        irARegistro = { mostrarRegistro = true },
-                        alEntrar = {}
-                    )
+                    } else if (usuario != null) {
+                        AppPrincipal(
+                            authViewModel = authViewModel,
+                            videoViewModel = videoViewModel,
+                            nexoraViewModel = nexoraViewModel,
+                            alCerrarSesion = {
+                                mostrarRegistro = false
+                                authViewModel.cerrarSesion()
+                            }
+                        )
+                    } else if (mostrarRegistro) {
+                        PantallaRegistro(
+                            authViewModel = authViewModel,
+                            volver = { mostrarRegistro = false },
+                            alEntrar = { mostrarRegistro = false }
+                        )
+                    } else {
+                        PantallaLogin(
+                            authViewModel = authViewModel,
+                            irARegistro = { mostrarRegistro = true },
+                            alEntrar = {}
+                        )
+                    }
                 }
             }
         }
@@ -84,11 +96,12 @@ class MainActivity : ComponentActivity() {
 sealed class Destino(val ruta: String, val titulo: String, val icono: ImageVector) {
     data object Explorar : Destino("explorar", "Inicio", Icons.Default.Home)
     data object Empresas : Destino("empresas", "Comunidades", Icons.Default.Star)
-    data object MisCursos : Destino("mis_cursos", "Mis Cursos", Icons.Default.PlayArrow)
-    data object Admin : Destino("admin", "Admin", Icons.Default.Settings)
+    data object MisCursos : Destino("mis_cursos", "Mis cursos", Icons.Default.PlayArrow)
+    data object Admin : Destino("admin", "Gestión", Icons.Default.Settings)
     data object Perfil : Destino("perfil", "Perfil", Icons.Default.Person)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppPrincipal(
     authViewModel: AuthViewModel,
@@ -114,32 +127,48 @@ fun AppPrincipal(
     val mostrarBottomBar = rutaActual in destinos.map { it.ruta }
 
     Scaffold(
+        topBar = {
+            if (mostrarBottomBar && rutaActual != Destino.Perfil.ruta) {
+                Column {
+                    TopAppBar(
+                        title = { MarcaNexora() },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                    )
+                    HorizontalDivider()
+                }
+            }
+        },
         bottomBar = {
             if (mostrarBottomBar) {
-                NavigationBar(
-                    containerColor = Color.White,
-                    tonalElevation = 8.dp
-                ) {
-                    destinos.forEach { destino ->
-                        NavigationBarItem(
-                            icon = { Icon(destino.icono, contentDescription = destino.titulo) },
-                            label = { Text(destino.titulo, fontSize = 10.sp) },
-                            selected = rutaActual == destino.ruta,
-                            onClick = {
-                                navController.navigate(destino.ruta) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
+                Column {
+                    HorizontalDivider()
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+                        destinos.forEach { destino ->
+                            NavigationBarItem(
+                                icon = { Icon(destino.icono, contentDescription = null) },
+                                label = {
+                                    if (destino == Destino.Empresas) {
+                                        Text(
+                                            "Grupos",
+                                            Modifier.clearAndSetSemantics { contentDescription = destino.titulo },
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    } else {
+                                        Text(destino.titulo, style = MaterialTheme.typography.bodySmall)
                                     }
-                                    launchSingleTop = true
-                                    restoreState = true
+                                },
+                                selected = rutaActual == destino.ruta,
+                                onClick = {
+                                    navController.navigate(destino.ruta) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
                                 }
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Color(0xFF6656E8),
-                                selectedTextColor = Color(0xFF6656E8),
-                                indicatorColor = Color(0xFFEEECFF)
                             )
-                        )
+                        }
                     }
                 }
             }
@@ -148,7 +177,9 @@ fun AppPrincipal(
         NavHost(
             navController = navController,
             startDestination = "explorar",
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
+            enterTransition = { EnterTransition.None },
+            exitTransition = { ExitTransition.None }
         ) {
             // Pantallas principales (bottom bar)
             composable("explorar") {
