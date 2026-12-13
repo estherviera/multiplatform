@@ -68,12 +68,20 @@ class NexoraViewModel(app: Application) : AndroidViewModel(app) {
 
     fun leccionesPorCurso(cursoId: Int): Flow<List<Leccion>> = repo.leccionesPorCurso(cursoId)
 
-    fun completarLeccion(leccionId: Int, cursoId: Int) {
+    fun completarLeccion(
+        leccionId: Int,
+        cursoId: Int,
+        respuestas: List<Int>? = null,
+        alGuardar: (Boolean) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            repo.completarLeccion(leccionId, cursoId)
-            // Recargar el curso para actualizar el progreso
-            _cursoActual.value = repo.obtenerCurso(cursoId)
-            _mensaje.value = "¡Progreso actualizado!"
+            val guardado = repo.completarLeccion(leccionId, cursoId, respuestas)
+            if (guardado) {
+                val actualizado = repo.obtenerCurso(cursoId)
+                if (_cursoActual.value?.id == cursoId) _cursoActual.value = actualizado
+                _mensaje.value = "¡Progreso actualizado!"
+            }
+            alGuardar(guardado)
         }
     }
 

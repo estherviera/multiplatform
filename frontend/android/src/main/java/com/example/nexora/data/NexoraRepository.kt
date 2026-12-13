@@ -1,6 +1,7 @@
 package com.example.nexora.data
 
 import android.content.Context
+import androidx.room.withTransaction
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -103,9 +104,22 @@ class NexoraRepository(context: Context) {
         leccionDao.insertarUna(Leccion(cursoId = cursoId, titulo = titulo, orden = leccionDao.totalPorCurso(cursoId) + 1))
     }
 
-    suspend fun completarLeccion(leccionId: Int, cursoId: Int) {
-        val email = sesion.obtenerEmail() ?: return
-        progresoDao.completar(Progreso(email, leccionId, cursoId))
+    suspend fun completarLeccion(leccionId: Int, cursoId: Int, respuestas: List<Int>? = null): Boolean {
+        val email = sesion.obtenerEmail() ?: return false
+        return db.withTransaction {
+            val leccion = leccionDao.porId(leccionId, cursoId) ?: return@withTransaction false
+            val material = FundamentosUx.material(leccion)
+            if (material != null && (respuestas == null || !material.aprobado(respuestas))) {
+                return@withTransaction false
+            }
+            if (cursoId == FundamentosUx.CURSO_ID &&
+                leccionDao.hayAnterioresPendientes(cursoId, leccion.orden, leccionId, email)
+            ) {
+                return@withTransaction false
+            }
+            progresoDao.completar(Progreso(email, leccionId, cursoId))
+            true
+        }
     }
 
     // ── Recursos ──
