@@ -1,6 +1,7 @@
 package com.example.nexora.data
 
 import android.content.Context
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import java.io.File
 import java.io.InputStream
@@ -10,9 +11,10 @@ import java.security.MessageDigest
  * Repositorio: punto de acceso único a todos los datos.
  * Patrón Facade: oculta Room, DataStore y archivos a los ViewModels.
  */
-class NexoraRepository(context: Context) {
+class NexoraRepository internal constructor(context: Context, private val db: NexoraDatabase) {
 
-    private val db = NexoraDatabase.getInstance(context).also { registrarInstancia(it) }
+    constructor(context: Context) : this(context, NexoraDatabase.getInstance(context))
+
     private val usuarioDao = db.usuarioDao()
     private val videoDao = db.videoDao()
     private val empresaDao = db.empresaDao()
@@ -77,28 +79,32 @@ class NexoraRepository(context: Context) {
     fun cursosEnProgreso(): Flow<List<Curso>> = cursoDao.enProgreso()
     suspend fun obtenerCurso(id: Int): Curso? = cursoDao.porId(id)
 
-    suspend fun crearCurso(empresaId: String, titulo: String, descripcion: String, emoji: String): Long {
-        return cursoDao.insertarUno(
-            Curso(
-                empresaId = empresaId,
-                titulo = titulo,
-                descripcion = descripcion,
-                emoji = emoji,
-                gradiente = obtenerEmpresa(empresaId)?.colorGradiente ?: "6656E8,8B7FFF"
+    suspend fun crearCurso(empresaId: String, titulo: String, descripcion: String, emoji: String): Long =
+        db.withTransaction {
+            val cursoId = cursoDao.insertarUno(
+                Curso(
+                    empresaId = empresaId,
+                    titulo = titulo,
+                    descripcion = descripcion,
+                    emoji = emoji,
+                    gradiente = obtenerEmpresa(empresaId)?.colorGradiente ?: "6656E8,8B7FFF"
+                )
             )
-        )
-    }
+            db.formacionDao().insertarModulo(Modulo(cursoId = cursoId.toInt(), titulo = TITULO_MODULO_INICIAL, orden = 1))
+            cursoId
+        }
 
     // ── Lecciones ──
     fun leccionesPorCurso(cursoId: Int): Flow<List<Leccion>> = leccionDao.porCurso(cursoId)
+    internal fun formacionPorCurso(cursoId: Int) = db.formacionDao().modulos(cursoId)
 
     suspend fun completarLeccion(leccionId: Int, cursoId: Int) {
-        leccionDao.completar(leccionId)
-        // Actualizar el progreso del curso
-        val total = leccionDao.totalPorCurso(cursoId)
-        val completadas = leccionDao.completadasPorCurso(cursoId)
-        val progreso = if (total > 0) (completadas * 100) / total else 0
-        cursoDao.actualizarProgreso(cursoId, progreso)
+        db.withTransaction {
+            if (leccionDao.completar(leccionId, cursoId) == 0) return@withTransaction
+            val total = leccionDao.totalPorCurso(cursoId)
+            val completadas = leccionDao.completadasPorCurso(cursoId)
+            cursoDao.actualizarProgreso(cursoId, (completadas * 100) / total)
+        }
     }
 
     // ── Recursos ──

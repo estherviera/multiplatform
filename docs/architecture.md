@@ -11,7 +11,7 @@ La autenticación y autorización del servidor, chat, moderación y subida y pro
 ## Diagnóstico y decisiones pendientes
 
 - NexoraRepository agrupa persistencia, sesión y archivos locales. Extraer responsabilidades gradualmente cuando una funcionalidad lo justifique y preservar sus consumidores.
-- Room usa versión 2, no exporta esquemas y permite migración destructiva. Antes de datos reales, acordar migraciones y comprobar actualización desde versiones anteriores.
+- Room usa la versión 5 y dispone de rutas de actualización desde las versiones 1 a 4. Cada lección pertenece a un módulo de su curso mediante una clave foránea. Room conserva los datos del catálogo, el progreso, el contenido didáctico y los vínculos a los recursos. Se eliminó la recreación destructiva automática. La exportación de esquemas sigue pendiente.
 - El acceso local calcula SHA-256 directamente para contraseñas. Diseñar autenticación de servidor y tratamiento de cuentas existentes antes de su uso real.
 - El servidor ofrece comunidades locales sin autorización. Definir identidad, permisos, contratos y despliegue antes de exponerlo.
 - Definir identidad y correspondencia entre Empresa local y Community, fuente de verdad y reconciliación antes de conectar cliente y servidor.

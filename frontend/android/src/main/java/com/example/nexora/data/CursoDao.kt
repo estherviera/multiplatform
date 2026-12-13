@@ -2,7 +2,6 @@ package com.example.nexora.data
 
 import androidx.room.Dao
 import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
@@ -21,10 +20,10 @@ interface CursoDao {
     @Query("SELECT * FROM cursos WHERE id = :id")
     suspend fun porId(id: Int): Curso?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert
     suspend fun insertar(cursos: List<Curso>)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert
     suspend fun insertarUno(curso: Curso): Long
 
     @Update

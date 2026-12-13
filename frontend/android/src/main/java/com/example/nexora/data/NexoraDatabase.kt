@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,9 +20,12 @@ import kotlinx.coroutines.launch
         Curso::class,
         Leccion::class,
         Recurso::class,
-        Publicacion::class
+        Publicacion::class,
+        Modulo::class,
+        DetalleLeccion::class,
+        EnlaceRecurso::class
     ],
-    version = 2,
+    version = 5,
     exportSchema = false
 )
 abstract class NexoraDatabase : RoomDatabase() {
@@ -32,6 +37,7 @@ abstract class NexoraDatabase : RoomDatabase() {
     abstract fun leccionDao(): LeccionDao
     abstract fun recursoDao(): RecursoDao
     abstract fun publicacionDao(): PublicacionDao
+    internal abstract fun formacionDao(): FormacionDao
 
     companion object {
         @Volatile
@@ -39,42 +45,59 @@ abstract class NexoraDatabase : RoomDatabase() {
 
         fun getInstance(context: Context): NexoraDatabase {
             return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    NexoraDatabase::class.java,
-                    "nexora_database"
+                INSTANCE ?: crearBaseLocal(context, "nexora_database").also { INSTANCE = it }
+            }
+        }
+    }
+}
+
+// Actualiza la ficha de demostración sin sustituir sus filas ni reiniciar el progreso.
+internal val MIGRACION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        val curso = CursoFundamentosUxUi
+        curso.lecciones.forEachIndexed { index, leccion ->
+            db.execSQL(
+                """
+                UPDATE lecciones SET titulo = ?
+                WHERE cursoId = ? AND orden = ? AND EXISTS (
+                    SELECT 1 FROM cursos WHERE id = lecciones.cursoId AND empresaId = ? AND titulo = ?
                 )
-                    .fallbackToDestructiveMigration()
-                    .addCallback(PrepoblarCallback())
-                    .build()
-                INSTANCE = instance
-                instance
-            }
+                """.trimIndent(),
+                arrayOf<Any>(leccion.titulo, curso.id, index + 1, curso.empresaId, curso.tituloAnterior)
+            )
         }
+        db.execSQL(
+            "UPDATE cursos SET titulo = ?, descripcion = ? WHERE id = ? AND empresaId = ? AND titulo = ?",
+            arrayOf<Any>(curso.titulo, curso.descripcion, curso.id, curso.empresaId, curso.tituloAnterior)
+        )
     }
 }
 
-// Callback que inserta los datos de demo la primera vez que se crea la BD
-private class PrepoblarCallback : RoomDatabase.Callback() {
-    override fun onCreate(db: SupportSQLiteDatabase) {
-        super.onCreate(db)
-        INSTANCE_REF?.let { database ->
-            CoroutineScope(Dispatchers.IO).launch {
-                prepoblar(database)
+internal fun crearBaseLocal(context: Context, nombre: String): NexoraDatabase {
+    lateinit var instancia: NexoraDatabase
+    instancia = Room.databaseBuilder(context.applicationContext, NexoraDatabase::class.java, nombre)
+        .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5)
+        .addCallback(object : RoomDatabase.Callback() {
+            override fun onOpen(db: SupportSQLiteDatabase) {
+                if (!catalogoVacio(db)) return
+                CoroutineScope(Dispatchers.IO).launch {
+                    instancia.withTransaction {
+                        if (catalogoVacio(instancia.openHelper.writableDatabase)) prepoblar(instancia)
+                    }
+                }
             }
-        }
-    }
+        })
+        .build()
+    return instancia
 }
 
-private var INSTANCE_REF: NexoraDatabase? = null
-
-// Se llama desde NexoraRepository para guardar la referencia
-fun registrarInstancia(db: NexoraDatabase) {
-    INSTANCE_REF = db
-}
+private fun catalogoVacio(db: SupportSQLiteDatabase): Boolean =
+    db.query("SELECT NOT EXISTS (SELECT 1 FROM empresas) AND NOT EXISTS (SELECT 1 FROM cursos)")
+        .use { it.moveToFirst() && it.getInt(0) == 1 }
 
 // Datos de demostración — los mismos del prototipo HTML
 private suspend fun prepoblar(db: NexoraDatabase) {
+    val fundamentos = CursoFundamentosUxUi
     // === EMPRESAS ===
     db.empresaDao().insertar(
         listOf(
@@ -91,10 +114,9 @@ private suspend fun prepoblar(db: NexoraDatabase) {
     )
 
     // === CURSOS ===
-    db.cursoDao().insertar(
-        listOf(
-            Curso(1, "pixel", "Fundamentos de diseño UX/UI",
-                "Del boceto al prototipo profesional.", "🎨", "B9A7FF,6E65D6", 50),
+    val cursos = listOf(
+            Curso(fundamentos.id, fundamentos.empresaId, fundamentos.titulo,
+                fundamentos.descripcion, "🎨", "B9A7FF,6E65D6"),
             Curso(2, "pixel", "Diseño visual para marcas",
                 "Colores, tipografía y lenguaje visual.", "✏️", "FFA78B,FFCDAD", 25),
             Curso(3, "code", "Desarrollo web desde cero",
@@ -105,38 +127,47 @@ private suspend fun prepoblar(db: NexoraDatabase) {
                 "Campañas, audiencias y análisis de resultados.", "📈", "FFB46F,E86F62", 35),
             Curso(6, "growth", "Emprender paso a paso",
                 "De la idea al primer cliente.", "🚀", "ED6D91,A94C9F", 0)
-        )
     )
+    db.cursoDao().insertar(cursos)
+
+    val formacion = db.formacionDao()
+    val modulosIniciales = cursos.filter { it.id != fundamentos.id }.associate { curso ->
+        curso.id to formacion.insertarModulo(Modulo(cursoId = curso.id, titulo = TITULO_MODULO_INICIAL, orden = 1)).toInt()
+    }
+    val leccionesUxUi = fundamentos.lecciones.mapIndexed { index, leccion ->
+        val orden = index + 1
+        val moduloId = formacion.insertarModulo(
+            Modulo(cursoId = fundamentos.id, titulo = leccion.modulo, orden = orden)
+        ).toInt()
+        Leccion(cursoId = fundamentos.id, moduloId = moduloId, titulo = leccion.titulo, orden = orden)
+    }
+    fun leccionDemo(cursoId: Int, titulo: String, orden: Int, completada: Boolean = false) =
+        Leccion(cursoId = cursoId, moduloId = modulosIniciales.getValue(cursoId), titulo = titulo, orden = orden, completada = completada)
 
     // === LECCIONES ===
     db.leccionDao().insertar(
-        listOf(
-            // Curso 1 - UX/UI
-            Leccion(cursoId = 1, titulo = "Introducción al diseño UX", orden = 1, completada = true),
-            Leccion(cursoId = 1, titulo = "Investigación de usuarios", orden = 2, completada = true),
-            Leccion(cursoId = 1, titulo = "Wireframes y prototipos", orden = 3),
-            Leccion(cursoId = 1, titulo = "Diseño de interfaces", orden = 4),
+        leccionesUxUi + listOf(
             // Curso 2 - Diseño visual
-            Leccion(cursoId = 2, titulo = "Principios visuales", orden = 1, completada = true),
-            Leccion(cursoId = 2, titulo = "Paletas y tipografía", orden = 2),
-            Leccion(cursoId = 2, titulo = "Aplicaciones de marca", orden = 3),
+            leccionDemo(2, "Principios visuales", 1, completada = true),
+            leccionDemo(2, "Paletas y tipografía", 2),
+            leccionDemo(2, "Aplicaciones de marca", 3),
             // Curso 3 - Desarrollo web
-            Leccion(cursoId = 3, titulo = "HTML básico", orden = 1, completada = true),
-            Leccion(cursoId = 3, titulo = "CSS moderno", orden = 2, completada = true),
-            Leccion(cursoId = 3, titulo = "JavaScript práctico", orden = 3, completada = true),
-            Leccion(cursoId = 3, titulo = "Proyecto final", orden = 4),
+            leccionDemo(3, "HTML básico", 1, completada = true),
+            leccionDemo(3, "CSS moderno", 2, completada = true),
+            leccionDemo(3, "JavaScript práctico", 3, completada = true),
+            leccionDemo(3, "Proyecto final", 4),
             // Curso 4 - IA
-            Leccion(cursoId = 4, titulo = "Qué es la inteligencia artificial", orden = 1),
-            Leccion(cursoId = 4, titulo = "Modelos de lenguaje", orden = 2),
-            Leccion(cursoId = 4, titulo = "Aplicaciones prácticas", orden = 3),
+            leccionDemo(4, "Qué es la inteligencia artificial", 1),
+            leccionDemo(4, "Modelos de lenguaje", 2),
+            leccionDemo(4, "Aplicaciones prácticas", 3),
             // Curso 5 - Marketing
-            Leccion(cursoId = 5, titulo = "Estrategia digital", orden = 1, completada = true),
-            Leccion(cursoId = 5, titulo = "Redes sociales", orden = 2),
-            Leccion(cursoId = 5, titulo = "Métricas y campañas", orden = 3),
+            leccionDemo(5, "Estrategia digital", 1, completada = true),
+            leccionDemo(5, "Redes sociales", 2),
+            leccionDemo(5, "Métricas y campañas", 3),
             // Curso 6 - Emprender
-            Leccion(cursoId = 6, titulo = "Validar una idea", orden = 1),
-            Leccion(cursoId = 6, titulo = "Modelo de negocio", orden = 2),
-            Leccion(cursoId = 6, titulo = "Lanzamiento", orden = 3)
+            leccionDemo(6, "Validar una idea", 1),
+            leccionDemo(6, "Modelo de negocio", 2),
+            leccionDemo(6, "Lanzamiento", 3)
         )
     )
 
@@ -169,4 +200,5 @@ private suspend fun prepoblar(db: NexoraDatabase) {
                 likes = 12)
         )
     )
+    insertarContenidoUxUi(db.openHelper.writableDatabase)
 }

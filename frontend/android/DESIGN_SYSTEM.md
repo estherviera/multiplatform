@@ -30,3 +30,7 @@ La app nativa adapta el índice editorial de Expo del commit `d3f65c3`. La cabec
 ## Alcance funcional
 
 La sesión, el progreso, los recursos y los vídeos siguen siendo locales. La app conserva los recorridos de catálogo, comunidades, cursos, administración y perfil. Las pantallas heredadas de vídeos, subida y reproducción reciben el tema editorial. Sus entradas siguen dependiendo de la navegación preexistente. Las capacidades exclusivas del cliente Expo, como los certificados, las notificaciones y la administración SaaS, quedan fuera de este cliente.
+
+«Fundamentos de UX/UI» se abre desde Grupos → Pixel Academy → Cursos. Android consulta Room para mostrar todos los cursos y módulos sin conexión. `modulos` guarda la posición de cada módulo y `lecciones` referencia un módulo del mismo curso. `leccion_detalles` guarda el contenido didáctico disponible y `leccion_recursos` registra el orden, la indicación y la obligatoriedad de cada vínculo. El índice de la comunidad y las lecciones abren el mismo texto de `recursos`.
+
+Room 5 conserva los módulos ya definidos y agrupa las lecciones anteriores sin módulo en «Contenido del curso». Los cursos creados desde Gestión reciben ese módulo inicial en la misma transacción. Las migraciones desde las versiones 1 a 4 conservan los registros existentes. Las fichas de recursos antiguas conservan los metadatos disponibles. Android guarda en Room los metadatos y las referencias de los vídeos locales, mantiene los archivos en el almacenamiento interno y guarda la sesión activa en DataStore.

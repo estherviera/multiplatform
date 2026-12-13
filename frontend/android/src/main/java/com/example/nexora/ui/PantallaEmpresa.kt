@@ -32,6 +32,7 @@ fun PantallaEmpresa(
     val publicaciones by remember(viewModel, empresaId) { viewModel.publicacionesPorEmpresa(empresaId) }
         .collectAsStateWithLifecycle(initialValue = null)
     var pestanaSeleccionada by rememberSaveable(empresaId) { mutableIntStateOf(0) }
+    var recursoAbiertoId by rememberSaveable(empresaId) { mutableStateOf<Int?>(null) }
     val pestanas = listOf("Cursos", "Recursos", "Comunidad", "Miembros")
 
     LaunchedEffect(empresaId) { viewModel.seleccionarEmpresa(empresaId) }
@@ -81,7 +82,9 @@ fun PantallaEmpresa(
                         when {
                             lista == null -> item { EstadoEditorial("Cargando recursos…") }
                             lista.isEmpty() -> item { EstadoEditorial("No hay recursos disponibles") }
-                            else -> items(lista, key = { "recurso-${it.id}" }) { FichaRecurso(it) }
+                            else -> items(lista.sortedBy { it.contenido == null }, key = { "recurso-${it.id}" }) {
+                                FichaRecurso(it) { recursoAbiertoId = it.id }
+                            }
                         }
                     }
                     2 -> {
@@ -97,12 +100,21 @@ fun PantallaEmpresa(
             }
         }
     }
+    recursos.orEmpty().firstOrNull { it.id == recursoAbiertoId }?.let { recurso ->
+        LectorMaterial(recurso) { recursoAbiertoId = null }
+    }
 }
 
 @Composable
-private fun FichaRecurso(recurso: Recurso) {
+private fun FichaRecurso(recurso: Recurso, abrir: () -> Unit) {
     PanelEditorial {
-        Text(recurso.titulo, style = MaterialTheme.typography.titleLarge)
+        if (recurso.contenido != null) {
+            OutlinedButton(onClick = abrir, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Abrir ${recurso.titulo}")
+            }
+        } else {
+            Text(recurso.titulo, style = MaterialTheme.typography.titleLarge)
+        }
         Text(
             "${recurso.tipo} · ${recurso.tamano}",
             style = MaterialTheme.typography.labelLarge,

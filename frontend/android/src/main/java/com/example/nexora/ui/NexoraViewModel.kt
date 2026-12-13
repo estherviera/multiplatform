@@ -5,7 +5,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.nexora.data.Curso
 import com.example.nexora.data.Empresa
-import com.example.nexora.data.Leccion
 import com.example.nexora.data.NexoraRepository
 import com.example.nexora.data.Publicacion
 import com.example.nexora.data.Recurso
@@ -36,8 +35,8 @@ class NexoraViewModel(app: Application) : AndroidViewModel(app) {
     private val _cursoActual = MutableStateFlow<Curso?>(null)
     val cursoActual: StateFlow<Curso?> = _cursoActual
 
-    private val _leccionActual = MutableStateFlow(0)
-    val leccionActual: StateFlow<Int> = _leccionActual
+    private val _leccionActual = MutableStateFlow<Int?>(null)
+    val leccionActual: StateFlow<Int?> = _leccionActual
 
     // Toast / mensajes
     private val _mensaje = MutableStateFlow<String?>(null)
@@ -58,15 +57,15 @@ class NexoraViewModel(app: Application) : AndroidViewModel(app) {
     fun seleccionarCurso(id: Int) {
         viewModelScope.launch {
             _cursoActual.value = repo.obtenerCurso(id)
-            _leccionActual.value = 0
+            _leccionActual.value = null
         }
     }
 
-    fun cambiarLeccion(indice: Int) {
-        _leccionActual.value = indice
+    fun cambiarLeccion(leccionId: Int) {
+        _leccionActual.value = leccionId
     }
 
-    fun leccionesPorCurso(cursoId: Int): Flow<List<Leccion>> = repo.leccionesPorCurso(cursoId)
+    internal fun formacionPorCurso(cursoId: Int) = repo.formacionPorCurso(cursoId)
 
     fun completarLeccion(leccionId: Int, cursoId: Int) {
         viewModelScope.launch {
