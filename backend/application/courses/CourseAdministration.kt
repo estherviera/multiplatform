@@ -3,6 +3,7 @@ package com.nexora.backend.application.courses
 import com.nexora.backend.domain.auth.AuthenticatedPrincipal
 import com.nexora.backend.domain.auth.GlobalAdminPrincipal
 import com.nexora.backend.domain.learning.CourseModule
+import com.nexora.backend.domain.learning.CourseRevision
 import com.nexora.backend.domain.multitenant.PageRequest
 import com.nexora.backend.domain.multitenant.PagedResult
 import java.util.UUID
@@ -52,11 +53,15 @@ interface StaffCourseAdministration {
         actor: AuthenticatedPrincipal, filter: CourseAdminFilter, page: PageRequest,
     ): PagedResult<CourseAdminItem>
 
+    suspend fun hasStaffAccess(actor: AuthenticatedPrincipal): Boolean
+
     suspend fun listTrainers(actor: AuthenticatedPrincipal, companyId: UUID, page: PageRequest): PagedResult<CourseAdminTrainer>
 }
 
 interface PlatformCourseAdministration {
     suspend fun listGlobal(actor: GlobalAdminPrincipal, filter: CourseAdminFilter, page: PageRequest): PagedResult<CourseAdminItem>
+
+    suspend fun readRevision(actor: GlobalAdminPrincipal, companyId: UUID, courseId: UUID, number: Int?): CourseRevision
 
     suspend fun changeGlobal(
         actor: GlobalAdminPrincipal, companyId: UUID, courseId: UUID, change: PlatformCourseChange, requestId: String?,

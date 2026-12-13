@@ -10,14 +10,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.example.nexora.data.Recurso
 
 @Composable
 internal fun LectorMaterial(material: Recurso, cerrar: () -> Unit) {
     val contenido = material.contenido ?: return
+    val uriHandler = LocalUriHandler.current
+    var errorEnlace by remember(material.id) { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = cerrar,
         title = { Text(material.titulo) },
@@ -34,6 +41,12 @@ internal fun LectorMaterial(material: Recurso, cerrar: () -> Unit) {
                             Text(parrafo, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
+                    material.url?.let { url ->
+                        TextButton(onClick = {
+                            errorEnlace = runCatching { uriHandler.openUri(url) }.isFailure
+                        }) { Text("Abrir fuente original") }
+                    }
+                    if (errorEnlace) Text("No se pudo abrir la fuente en el navegador.")
                 }
             }
         },

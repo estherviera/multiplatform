@@ -18,9 +18,8 @@ import kotlinx.coroutines.launch
  * Gestiona empresas, cursos, lecciones, recursos y publicaciones.
  * Usa StateFlow (patrón Observer) para que las pantallas reaccionen a los cambios.
  */
-class NexoraViewModel(app: Application) : AndroidViewModel(app) {
-
-    private val repo = NexoraRepository(app)
+class NexoraViewModel internal constructor(app: Application, private val repo: NexoraRepository) : AndroidViewModel(app) {
+    constructor(app: Application) : this(app, NexoraRepository(app))
 
     // Flujos observables (Flow de Room → se actualizan automáticamente)
     val empresas: Flow<List<Empresa>> = repo.todasLasEmpresas()
@@ -66,6 +65,12 @@ class NexoraViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     internal fun formacionPorCurso(cursoId: Int) = repo.formacionPorCurso(cursoId)
+    internal fun examenPorCurso(cursoId: Int) = repo.examenPorCurso(cursoId)
+    internal fun ultimoIntentoExamen(cursoId: Int) = repo.ultimoIntentoExamen(cursoId)
+    internal fun examenAprobado(cursoId: Int) = repo.examenAprobado(cursoId)
+    internal fun cursoCompletado(cursoId: Int) = repo.cursoCompletado(cursoId)
+    internal suspend fun entregarExamen(cursoId: Int, elecciones: Map<Int, Int>) =
+        repo.entregarExamen(cursoId, elecciones)
 
     fun completarLeccion(leccionId: Int, cursoId: Int) {
         viewModelScope.launch {

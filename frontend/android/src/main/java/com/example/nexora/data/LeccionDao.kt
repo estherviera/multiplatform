@@ -19,6 +19,12 @@ interface LeccionDao {
     @Query("SELECT COUNT(*) FROM lecciones WHERE cursoId = :cursoId AND completada = 1")
     suspend fun completadasPorCurso(cursoId: Int): Int
 
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM lecciones WHERE cursoId = :cursoId)
+           AND NOT EXISTS(SELECT 1 FROM lecciones WHERE cursoId = :cursoId AND completada = 0)
+    """)
+    fun cursoCompletado(cursoId: Int): Flow<Boolean>
+
     @Insert
     suspend fun insertar(lecciones: List<Leccion>)
 }

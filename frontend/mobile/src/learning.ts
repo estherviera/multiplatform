@@ -6,6 +6,8 @@ export type Lesson = {
   title: string;
   kind: 'text' | 'exercise';
   body?: string;
+  resourceUrl?: string | null;
+  exercise?: { questions: { prompt: string; options: string[] }[] } | null;
   prerequisiteKey?: string | null;
 };
 
@@ -19,10 +21,12 @@ export type LearningProgress = {
   percent: number;
 };
 
+type Attempt = { lessonId: string; scorePercent: number; passed: boolean };
 export type LearningView = {
   revision: { id: string; courseId: string; modules: Module[] };
   progress: LearningProgress;
   canProgress: boolean;
+  attempts?: Attempt[];
 };
 
 export function createLearningApi(baseUrl: string, request: typeof fetch = fetch) {
@@ -44,7 +48,18 @@ export function createLearningApi(baseUrl: string, request: typeof fetch = fetch
         revision: { id: data.revision.id, courseId, modules: data.revision.modules },
         progress: parseProgress(data.progress, data.revision.id),
         canProgress: data.canProgress,
+        ...(Array.isArray(data.attempts) ? { attempts: data.attempts.filter(isAttempt) } : {}),
       };
+    },
+    async attempt(courseId: string, revisionId: string, lessonId: string, answers: number[], token: string, signal: AbortSignal) {
+      const path = `/api/v1/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/attempts`;
+      const { status, data } = await send(path, 'POST', token, signal, { answers });
+      if (status === 401) return null;
+      if (status === 409) throw new Error('El intento ya no está disponible. Actualiza el temario para revisar tus resultados.');
+      if (status !== 201 || !isRecord(data) || !isAttempt(data.attempt) || data.attempt.lessonId !== lessonId) {
+        throw new Error('No se pudo confirmar el intento.');
+      }
+      return { attempt: data.attempt, progress: parseProgress(data.progress, revisionId) };
     },
     async complete(courseId: string, revisionId: string, lessonId: string, token: string, signal: AbortSignal): Promise<LearningProgress | null> {
       const path = `/api/v1/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/complete`;
@@ -89,7 +104,26 @@ function isLesson(value: unknown): value is Lesson {
   return isRecord(value) && typeof value.id === 'string' && typeof value.activityKey === 'string' &&
     typeof value.title === 'string' && (value.kind === 'text' || value.kind === 'exercise') &&
     (value.body === undefined || typeof value.body === 'string') &&
+    (value.resourceUrl == null || typeof value.resourceUrl === 'string') &&
+    (value.exercise == null || (isRecord(value.exercise) && Array.isArray(value.exercise.questions) &&
+      value.exercise.questions.every(question => isRecord(question) && typeof question.prompt === 'string' &&
+        Array.isArray(question.options) && question.options.every(option => typeof option === 'string')))) &&
     (value.prerequisiteKey == null || typeof value.prerequisiteKey === 'string');
+}
+
+function isAttempt(value: unknown): value is Attempt {
+  return isRecord(value) && typeof value.lessonId === 'string' &&
+    isCount(value.scorePercent) && value.scorePercent <= 100 && typeof value.passed === 'boolean';
+}
+
+export function lessonLinks(lesson: Lesson): string[] {
+  return [...new Set([lesson.resourceUrl, ...(lesson.body?.match(/https:\/\/[^\s]+/g) ?? [])])].flatMap(value => {
+    if (!value) return [];
+    try {
+      const url = new URL(value);
+      return url.protocol === 'https:' && !url.username && !url.password ? [url.href] : [];
+    } catch { return []; }
+  });
 }
 
 function isCount(value: unknown): value is number {

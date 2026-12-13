@@ -15,7 +15,7 @@ data class MigrationSummary(
 class FlywayMigrator(
     private val config: FlywayConfig,
 ) {
-    private fun dataSource() = PGSimpleDataSource().apply {
+    internal fun dataSource() = PGSimpleDataSource().apply {
         setURL(config.jdbcUrl)
         user = config.username
         password = config.password
@@ -64,17 +64,18 @@ class FlywayMigrator(
         )
     }
 
-    private fun hasHostedAuthLink(): Boolean = dataSource().connection.use { connection ->
-        connection.createStatement().use { statement ->
-            statement.executeQuery(HOSTED_AUTH_LINK_CHECK).use { rows -> rows.next() && rows.getBoolean(1) }
-        }
-    }
+    private fun hasHostedAuthLink(): Boolean = dataSource().connection.use(::hasAuthProfileLink)
 
     fun validate(): ValidateResult = buildFlyway().validateWithResult()
 
     fun info(): List<MigrationInfo> = buildFlyway().info().all().toList()
 
     companion object {
+        internal fun hasAuthProfileLink(connection: java.sql.Connection): Boolean =
+            connection.createStatement().use { statement ->
+                statement.executeQuery(HOSTED_AUTH_LINK_CHECK).use { rows -> rows.next() && rows.getBoolean(1) }
+            }
+
         const val HISTORY_TABLE = "flyway_schema_history"
         private const val HOSTED_LOCATION = "classpath:db/migration-hosted"
         // Catalog lookup avoids requiring USAGE on the managed auth schema.

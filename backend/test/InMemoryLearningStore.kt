@@ -81,6 +81,9 @@ class InMemoryLearningStore : LearningRepository {
     override fun findLatestRevision(session: TransactionalSession, courseId: UUID) =
         revisions.values.filter { it.courseId == courseId }.maxByOrNull { it.number }
 
+    override fun findRevisionByNumber(session: TransactionalSession, courseId: UUID, number: Int) =
+        revisions.values.find { it.courseId == courseId && it.number == number }
+
     override fun lockLearnerContext(session: TransactionalSession, courseId: UUID): LearnerContext? {
         val enrollment = enrollments.firstOrNull { it.courseId == courseId && it.userId == actor(session) } ?: return null
         val course = courses.getValue(courseId)

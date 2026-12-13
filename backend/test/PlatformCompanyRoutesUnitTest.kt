@@ -229,6 +229,11 @@ class PlatformCompanyRoutesUnitTest {
                 calls.add(change)
             }
 
+            override suspend fun readRevision(actor: GlobalAdminPrincipal, companyId: UUID, courseId: UUID, number: Int?) =
+                com.nexora.backend.domain.learning.CourseRevision(
+                    UUID.randomUUID(), courseId, number ?: 2, emptyList(), actor.userId, Instant.EPOCH,
+                ).also { assertEquals(requestedCourse, companyId to courseId) }
+
             private val requestedCourse = companyId to courseId
         }
         application {
@@ -249,6 +254,15 @@ class PlatformCompanyRoutesUnitTest {
         assertEquals("mfa_required", json.readTree(missingMfa.bodyAsText())["error"]["code"].asText())
         assertEquals(HttpStatusCode.Forbidden, rename(signToken(key, mfaAgeSeconds = 600), "Blocked").status)
         val token = signToken(key)
+        assertEquals(HttpStatusCode.Forbidden, client.get("$path/revisions/editor") {
+            header(HttpHeaders.Authorization, "Bearer ${signToken(key, aal = "aal1")}")
+        }.status)
+        val revision = client.get("$path/revisions/editor?number=1") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+        }
+        assertEquals(HttpStatusCode.OK, revision.status)
+        assertEquals("no-store", revision.headers[HttpHeaders.CacheControl])
+        assertEquals(1, json.readTree(revision.bodyAsText())["number"].asInt())
         assertEquals(HttpStatusCode.BadRequest, rename(token, "  ").status)
         assertTrue(calls.isEmpty())
 

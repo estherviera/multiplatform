@@ -51,6 +51,32 @@ private data class AttemptRequest(val answers: List<Int>? = null)
  */
 internal fun Route.registerLearningRoutes(service: LearningService?) {
     authenticate(NEXORA_JWT_AUTH) {
+        get("/api/v1/companies/{companyId}/courses/{courseId}/revisions/latest") {
+            val learning = service ?: throw persistenceUnavailable()
+            val revision = learning.latestAuthorRevision(
+                call.requireVerifiedPrincipal(), call.parseCanonicalUuidParam("companyId"), call.learningCourseId(),
+            )
+            call.learningNoStore()
+            call.respond(mapOf(
+                "id" to revision.id,
+                "number" to revision.number,
+                "modules" to revision.modules.map { module ->
+                    mapOf("id" to module.id, "title" to module.title, "lessons" to
+                        module.lessons.map { lesson -> mapOf("id" to lesson.id, "title" to lesson.title) })
+                },
+            ))
+        }
+
+        get("/api/v1/companies/{companyId}/courses/{courseId}/revisions/editor") {
+            val learning = service ?: throw persistenceUnavailable()
+            val revision = learning.latestAuthorRevision(
+                call.requireVerifiedPrincipal(), call.parseCanonicalUuidParam("companyId"), call.learningCourseId(),
+                call.requestedRevisionNumber(),
+            )
+            call.learningNoStore()
+            call.respond(revisionBody(revision, includeAnswers = true))
+        }
+
         post("/api/v1/companies/{companyId}/courses/{courseId}/revisions") {
             val learning = service ?: throw persistenceUnavailable()
             val companyId = call.parseCanonicalUuidParam("companyId")
@@ -140,7 +166,12 @@ private fun SyllabusRequest.toDraft() = SyllabusDraft(
     },
 )
 
-private fun revisionBody(revision: CourseRevision, includeAnswers: Boolean): Map<String, Any?> = mapOf(
+internal fun ApplicationCall.requestedRevisionNumber(): Int? =
+    request.queryParameters["number"]?.let { value ->
+        value.toIntOrNull()?.takeIf { it > 0 } ?: throw invalidLearning("revision_number")
+    }
+
+internal fun revisionBody(revision: CourseRevision, includeAnswers: Boolean): Map<String, Any?> = mapOf(
     "id" to revision.id,
     "courseId" to revision.courseId,
     "number" to revision.number,

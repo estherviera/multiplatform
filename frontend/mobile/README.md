@@ -2,7 +2,7 @@
 
 Primer recorrido React Native con Expo y TypeScript. El catálogo consulta los cursos públicos de Ktor, con filtros por categoría y temática, precio y paginación.
 
-Para arrancar Ktor, elegir la base y cargar un curso de ejemplo, sigue la [guía de arranque de Nexora](../../docs/arranque-nexora.md).
+Para arrancar Ktor y configurar Supabase Auth en Expo, sigue la [guía de arranque de Nexora](../../docs/arranque-nexora.md).
 
 ## Probar en Android Studio
 
@@ -12,7 +12,7 @@ Desde la raíz del repositorio, arranca el backend Ktor en una terminal. Carga l
 .\gradlew.bat -p backend runSaas
 ```
 
-En Android Studio, inicia un emulador desde **Device Manager** y espera a que se vea la pantalla de inicio de Android. Abre otra terminal en la raíz y ejecuta estos comandos con Node.js 24.
+En Android Studio, inicia un emulador desde **Device Manager** y espera a que se vea la pantalla de inicio de Android. Abre otra terminal en la raíz, configura `EXPO_PUBLIC_AUTH_URL` y `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` como en la guía de arranque y ejecuta estos comandos con Node.js 24.
 
 ```powershell
 cd frontend\mobile
@@ -24,14 +24,12 @@ En Windows, `npm.cmd run android` busca el SDK en `ANDROID_HOME`, `ANDROID_SDK_R
 
 El emulador usa `http://10.0.2.2:8080` para llegar a Ktor en Windows. El simulador iOS usa `http://127.0.0.1:8080` y requiere macOS. Para un teléfono físico configura `EXPO_PUBLIC_API_URL` en `.env.local` con una API de desarrollo accesible desde el teléfono. Esta variable es pública y solo contiene la URL. [Red del emulador Android](https://developer.android.com/studio/run/emulator-networking-address) · [Variables de Expo](https://docs.expo.dev/guides/environment-variables/)
 
-Si Android agota el tiempo de espera al usar `10.0.2.2` aunque Ktor y Supabase Auth respondan en Windows, puedes redirigir los puertos con ADB. Para la demo local, detén Metro y ejecuta estos comandos desde `frontend/mobile` con un emulador conectado:
+Si Android agota el tiempo de espera al usar `10.0.2.2` aunque Ktor responda en Windows, detén Metro y redirige el puerto de Ktor desde `frontend/mobile` con un emulador conectado. Mantén en la terminal la configuración de Supabase Auth alojado.
 
 ```powershell
 $adb = Join-Path $env:LOCALAPPDATA 'Android/Sdk/platform-tools/adb.exe'
 & $adb -e reverse tcp:8080 tcp:8080
-& $adb -e reverse tcp:55421 tcp:55421
 $env:EXPO_PUBLIC_API_URL = 'http://127.0.0.1:8080'
-$env:EXPO_PUBLIC_AUTH_URL = 'http://127.0.0.1:55421'
 npm.cmd run android -- --localhost
 ```
 
@@ -47,7 +45,7 @@ El cliente usa la API pública y deja toda la conexión a PostgreSQL en Ktor.
 
 ## Probar la sesión con Ktor
 
-Arranca Ktor y Supabase Auth con la demo local descrita en la [guía de arranque](../../docs/arranque-nexora.md#demo-local-con-cuentas-persistentes). Si configuras ambos servicios por separado, Ktor debe verificar los tokens del mismo proyecto de Supabase que usa Expo.
+Conecta Ktor y Expo al mismo proyecto de Supabase. Para pruebas aisladas puedes activar la [demo local](../../docs/arranque-nexora.md#demo-local-con-cuentas-persistentes) e indicar explícitamente su URL de Auth al iniciar Expo.
 
 1. Regístrate o inicia sesión. Expo consulta `GET /api/v1/auth/me` y muestra el correo cuando Ktor verifica la identidad. Si el registro requiere confirmar el correo, confirma primero e inicia sesión después.
 2. Con Ktor detenido, inicia sesión y espera el aviso. El catálogo permanece accesible. Vuelve a arrancar Ktor y pulsa **Reintentar** para verificar la cuenta con la sesión en memoria.
@@ -74,7 +72,7 @@ $env:NEXORA_CORS_ALLOWED_ORIGINS = 'http://localhost:8083,http://127.0.0.1:8083'
 .\gradlew.bat -p backend runSaas
 ```
 
-En otra terminal, desde la raíz del repositorio:
+En otra terminal, desde la raíz del repositorio, configura la URL de Auth y la clave publicable como en la guía de arranque:
 
 ```powershell
 cd frontend\mobile
@@ -95,9 +93,36 @@ npm.cmd run typecheck
 
 En web, abre directamente [Administración de cursos](http://localhost:8083/admin). En Android e iOS, abre **Administrar cursos** desde la navegación. Con Ktor actualizado a V22, el panel muestra los cursos permitidos para la cuenta que ha iniciado sesión, con búsqueda y paginación. Cada persona usa un correo y una contraseña propios de Supabase Auth.
 
+En pantallas compactas, abre **Abrir menú de navegación** en la parte superior izquierda. Seleccionar un destino, pulsar **Cerrar menú de navegación** o usar **Atrás** de Android cierra el menú.
+
+Para corregir un temario, abre el curso y pulsa **Preparar revisión del temario**. El editor carga la versión vigente y permite usar otra como base cuando hay varias. Al publicar los cambios se crea una revisión nueva. Para ver todos los cursos con la cuenta global, elige **Toda la plataforma** y completa la verificación MFA también en el emulador.
+
 - Si eres formador activo, usa **Nuevo curso** para crear un borrador y abre un curso asignado para editarlo o preparar su temario. Si eres el formador principal, puedes publicarlo o archivarlo cuando cumpla los requisitos.
 - Si administras una empresa, abre cualquiera de sus cursos para gestionar el equipo docente y elegir un formador principal entre los asignados.
 - Si eres el dueño de la plataforma configurado en Ktor, abre **Toda la plataforma** y valida el código de tu autenticador. La cuenta debe tener un factor TOTP ya inscrito y verificado en Supabase Auth. El panel solicita un código nuevo cuando vence la verificación reciente. [Configuración del backend](../../backend/README.md#panel-de-administración-de-cursos)
+
+Para comprobar tu acceso global, inicia sesión en **Administrar cursos** y pulsa **Actualizar**. Si aparece **Toda la plataforma**, selecciónalo y confirma el TOTP. Si no aparece y el inventario se cargó, la API devolvió `platformAvailable: false`. Quien opera Ktor debe comprobar que Expo apunta a la API y al proyecto Supabase previstos, que Flyway llegó a V22 y que `NEXORA_GLOBAL_ADMIN_SUB` coincide con el UUID de tu usuario en **Authentication → Users**. También debe confirmar que el ejecutor PostgreSQL `app_platform` está configurado. El panel indica por separado si la cuenta carece de rol de empresa, la búsqueda está vacía o la conexión falló.
+
+En el SQL Editor del proyecto usado por Ktor, comprueba V22 con esta consulta de solo lectura.
+
+```sql
+SELECT version, success
+FROM nexora.flyway_schema_history
+WHERE version = '22';
+```
+
+**Archivar curso** retira el curso publicado del catálogo y frena las nuevas matrículas y el progreso. Las matrículas existentes conservan acceso de lectura al temario y a su historial. Para retirar una lección inapropiada también a quienes ya la tienen matriculada hace falta una acción específica de retirada y auditar su efecto sobre esas revisiones. El archivo actual conserva el requisito de un formador principal activo.
+
+### Adjuntar PDF a una lección
+
+1. En Supabase, abre **Storage → Buckets** y crea `nexora-private` como bucket privado. Conserva el acceso a través de Ktor. Configura Storage y ClamAV en el servidor según la [guía del backend](../../backend/README.md#archivos-privados-y-eventos-de-chat). Usa el gestor de secretos del servidor para la credencial.
+2. En **Administrar cursos**, entra con un formador activo asignado al curso. Publica el temario si aún no tiene revisión. Abre el curso de nuevo y, dentro de **PDF de las lecciones**, pulsa **Cargar lecciones de la revisión**.
+3. Selecciona la lección y pulsa **Seleccionar y subir PDF**. Usa un PDF pequeño de ejemplo, de hasta 5 MiB. La lista muestra el adjunto cuando Ktor acaba de validar, analizar y guardar el archivo. El listado de adjuntos usa su posición y tamaño.
+4. Con una cuenta de alumno que pueda matricularse en el curso publicado, abre **Mis cursos**, entra en el temario y abre la lección. En web, **Preparar PDF** obtiene el enlace temporal y **Abrir PDF** abre el documento. La matrícula queda vinculada a la revisión vigente cuando el alumno abre el temario por primera vez. Si el PDF se añadió a esa misma revisión, aparecerá al abrir o actualizar la lección. Una matrícula ya vinculada a una revisión anterior sigue leyendo los archivos de su propia revisión.
+
+Antes de subir una colección, revisa **Usage** en el Dashboard de la organización de Supabase. Free incluye 1 GB de archivos, 5 GB mensuales de transferencia sin caché y 5 GB adicionales con caché. Los presupuestos de transferencia se miden por separado. El proveedor permite archivos de hasta 50 MB en Free y Nexora impone un máximo de 5 MiB, 5 adjuntos por destino y 50 MiB acumulados por curso. [Precios y límites de Supabase](https://supabase.com/pricing) · [Medición de transferencia](https://supabase.com/docs/guides/platform/manage-your-usage/egress)
+
+Suma el tamaño de tus PDF y usa la transferencia sin caché disponible para estimar las aperturas. Por ejemplo, 20 PDF de 2 MB ocupan unos 40 MB. Si quedan 4 GB de transferencia sin caché, unas 2.000 descargas completas de 2 MB consumirían ese saldo, antes de contar otras solicitudes. Free puede restringir el servicio al superar la cuota. El alojamiento de Ktor y ClamAV se presupuesta por separado. [Qué ocurre al superar la cuota](https://supabase.com/kb/faqs/platform/exceed-egress-quota)
 
 ### Cuentas de administración en la demo
 

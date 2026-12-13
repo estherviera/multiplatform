@@ -5,6 +5,7 @@ export function createAuthorizedKtorRequest(baseUrl: string, request: typeof fet
     accessToken: string,
     signal: AbortSignal,
     body?: unknown,
+    raw?: { body: ArrayBuffer; contentType: string; timeoutMs: number },
   ) => {
     const url = new URL(path, baseUrl);
     const loopback = ['127.0.0.1', 'localhost', '10.0.2.2'].includes(url.hostname);
@@ -16,7 +17,7 @@ export function createAuthorizedKtorRequest(baseUrl: string, request: typeof fet
     const abort = () => controller.abort();
     signal.addEventListener('abort', abort, { once: true });
     if (signal.aborted) abort();
-    const timer = setTimeout(abort, 8_000);
+    const timer = setTimeout(abort, raw?.timeoutMs ?? 8_000);
     const headers: Record<string, string> = {
       Accept: 'application/json',
       Authorization: `Bearer ${accessToken}`,
@@ -27,7 +28,10 @@ export function createAuthorizedKtorRequest(baseUrl: string, request: typeof fet
       redirect: 'error',
       signal: controller.signal,
     };
-    if (body !== undefined) {
+    if (raw) {
+      headers['Content-Type'] = raw.contentType;
+      init.body = raw.body;
+    } else if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(body);
     }

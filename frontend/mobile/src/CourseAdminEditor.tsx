@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
-import type { AdminCompany, AdminCourse, AdminTrainer, CourseEdit, Page } from './courseAdmin';
+import type { AdminCompany, AdminCourse, AdminTrainer, CourseEdit, EditableRevision, Page } from './courseAdmin';
 import type { CatalogTaxonomy } from './catalog';
 import { MAX_OFFSET } from './catalog';
 import { AdminButton, messageOf } from './CourseAdminControls';
 import { SyllabusEditor } from './SyllabusEditor';
+import { AuthorLessonPdfs } from './AuthorLessonPdfs';
+import type { LessonMediaApi } from './lessonMedia';
+import type { RunVerified } from './session';
 import { color, displayFont, ui } from './design';
 
 type Save = CourseEdit | { kind: 'create'; companyId: string; title: string };
@@ -14,14 +17,20 @@ type Props = {
   initialCompanyId?: string;
   getTaxonomy: (signal?: AbortSignal) => Promise<CatalogTaxonomy>;
   getTrainers: (companyId: string, offset: number) => Promise<Page<AdminTrainer> | undefined>;
+  getRevision: (item: AdminCourse, number?: number) => Promise<EditableRevision | null | undefined>;
   onSave: (change: Save) => Promise<void>;
   onClose: () => void;
   busy: boolean;
+  media?: LessonMediaApi;
+  runVerified: RunVerified;
+  onMediaBusyChange: (busy: boolean) => void;
 };
 
 const labels = { public: 'Público', private: 'Privado', unlisted: 'No listado' } as const;
 
-export function CourseAdminEditor({ item, createCompanies, initialCompanyId, getTaxonomy, getTrainers, onSave, onClose, busy }: Props) {
+export function CourseAdminEditor({
+  item, createCompanies, initialCompanyId, getTaxonomy, getTrainers, getRevision, onSave, onClose, busy, media, runVerified, onMediaBusyChange,
+}: Props) {
   const { width } = useWindowDimensions();
   const wide = width >= 1150;
   const [title, setTitle] = useState(item?.title ?? '');
@@ -41,6 +50,10 @@ export function CourseAdminEditor({ item, createCompanies, initialCompanyId, get
   const [visibility, setVisibility] = useState<AdminCourse['visibility']>(item?.visibility ?? 'private');
   const [archiveConfirm, setArchiveConfirm] = useState(false);
   const [syllabus, setSyllabus] = useState(false);
+  const [baseRevision, setBaseRevision] = useState<EditableRevision>();
+  const [latestRevision, setLatestRevision] = useState<number>();
+  const [revisionNumber, setRevisionNumber] = useState('');
+  const [loadingRevision, setLoadingRevision] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -72,6 +85,24 @@ export function CourseAdminEditor({ item, createCompanies, initialCompanyId, get
       await onSave(change);
     } catch (failure) {
       setError(messageOf(failure));
+    }
+  }
+
+  async function prepareRevision(number?: number) {
+    if (!item || loadingRevision) return;
+    setLoadingRevision(true);
+    setError('');
+    try {
+      const revision = await getRevision(item, number);
+      if (revision === null) return;
+      if (number === undefined) setLatestRevision(revision?.number);
+      setBaseRevision(revision);
+      setRevisionNumber(revision ? String(revision.number) : '');
+      setSyllabus(true);
+    } catch (failure) {
+      setError(messageOf(failure));
+    } finally {
+      setLoadingRevision(false);
     }
   }
 
@@ -175,7 +206,7 @@ export function CourseAdminEditor({ item, createCompanies, initialCompanyId, get
               onPress={() => void submit({ kind: 'publish', visibility, priceMinor: Number(price), currency })} />
           </>}
           {allowed?.archive && (archiveConfirm ? <View style={styles.section}>
-            <Text style={styles.muted}>El curso dejará de mostrarse en el catálogo público.</Text>
+            <Text style={styles.muted}>El curso se retira del catálogo público. Las matrículas existentes conservan acceso de lectura al temario y dejan de registrar progreso.</Text>
             <View style={styles.row}>
               <AdminButton label="Cancelar" secondary disabled={busy} onPress={() => setArchiveConfirm(false)} />
               <AdminButton label="Confirmar archivo" secondary danger disabled={busy} onPress={() => void submit({ kind: 'archive' })} />
@@ -185,8 +216,26 @@ export function CourseAdminEditor({ item, createCompanies, initialCompanyId, get
         </View>}
       {allowed?.publishRevision && <View style={styles.section}>
         <Text style={styles.subtitle}>Temario</Text>
-        {syllabus ? <SyllabusEditor busy={busy} onPublish={value => submit({ kind: 'revision', syllabus: value })} /> :
-          <AdminButton label="Preparar revisión del temario" secondary disabled={busy} onPress={() => setSyllabus(true)} />}
+        {loadingRevision && <ActivityIndicator color={color.accent} accessibilityLabel="Cargando temario" />}
+        {syllabus ? <>
+          {baseRevision && latestRevision && <View style={styles.section}>
+            <Text style={styles.muted}>Versión base {baseRevision.number} · Última versión {latestRevision}</Text>
+            {latestRevision > 1 && <>
+              <Field label="Número de la versión base" value={revisionNumber} onChangeText={setRevisionNumber}
+                editable={!busy && !loadingRevision} keyboardType="number-pad" />
+              <AdminButton label="Cargar otra versión como base" secondary
+                disabled={busy || loadingRevision || !/^\d+$/.test(revisionNumber) || Number(revisionNumber) < 1 ||
+                  Number(revisionNumber) > latestRevision || Number(revisionNumber) === baseRevision.number}
+                onPress={() => void prepareRevision(Number(revisionNumber))} />
+            </>}
+          </View>}
+          <SyllabusEditor key={baseRevision?.id ?? 'new'} initialRevision={baseRevision} allowIncomplete={item.status === 'draft'} busy={busy || loadingRevision}
+            onPublish={value => submit({ kind: 'revision', syllabus: value })} />
+        </> : <AdminButton label="Preparar revisión del temario" secondary disabled={busy || loadingRevision}
+          onPress={() => void prepareRevision()} />}
+      </View>}
+      {media && allowed?.publishRevision && <View style={styles.section}>
+        <AuthorLessonPdfs item={item} api={media} runVerified={runVerified} busy={busy} onBusyChange={onMediaBusyChange} />
       </View>}
     </>}
     {busy && <ActivityIndicator color={color.accent} accessibilityLabel="Guardando cambios" />}

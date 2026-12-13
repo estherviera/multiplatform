@@ -24,6 +24,23 @@ class PostgresStaffCourseAdministration(private val transactions: TransactionMan
         )
     }
 
+    override suspend fun hasStaffAccess(actor: AuthenticatedPrincipal): Boolean =
+        transactions.inAuthenticatedTransaction(actor, readOnly = true) { session ->
+            session.connection.prepareStatement(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM nexora.company_memberships m
+                    JOIN nexora.companies c ON c.id = m.company_id
+                    WHERE m.user_id = ? AND m.status = 'active'
+                      AND m.role IN ('company_admin', 'trainer') AND c.status = 'active'
+                )
+                """.trimIndent(),
+            ).use { statement ->
+                statement.setObject(1, actor.userId)
+                statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
+            }
+        }
+
     override suspend fun listTrainers(
         actor: AuthenticatedPrincipal, companyId: UUID, page: PageRequest,
     ): PagedResult<CourseAdminTrainer> = transactions.inAuthenticatedTransaction(actor, readOnly = true) { session ->

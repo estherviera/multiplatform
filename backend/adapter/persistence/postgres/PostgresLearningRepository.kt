@@ -100,6 +100,12 @@ class PostgresLearningRepository : LearningRepository {
             it.revisionHeader()
         }.firstOrNull()?.let { loadRevision(session, it) }
 
+    override fun findRevisionByNumber(session: TransactionalSession, courseId: UUID, number: Int): CourseRevision? =
+        query(session, "$SELECT_REVISION WHERE course_id = ? AND number = ?", {
+            setObject(1, courseId)
+            setInt(2, number)
+        }) { it.revisionHeader() }.firstOrNull()?.let { loadRevision(session, it) }
+
     override fun lockLearnerContext(session: TransactionalSession, courseId: UUID): LearnerContext? =
         query(session, "SELECT * FROM nexora.lock_learner_enrollment(?)", { setObject(1, courseId) }) { rows ->
             LearnerContext(

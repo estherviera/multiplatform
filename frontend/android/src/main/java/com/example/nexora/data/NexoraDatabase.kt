@@ -23,9 +23,14 @@ import kotlinx.coroutines.launch
         Publicacion::class,
         Modulo::class,
         DetalleLeccion::class,
-        EnlaceRecurso::class
+        EnlaceRecurso::class,
+        Examen::class,
+        PreguntaExamen::class,
+        OpcionExamen::class,
+        IntentoExamen::class,
+        RespuestaExamen::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class NexoraDatabase : RoomDatabase() {
@@ -38,6 +43,7 @@ abstract class NexoraDatabase : RoomDatabase() {
     abstract fun recursoDao(): RecursoDao
     abstract fun publicacionDao(): PublicacionDao
     internal abstract fun formacionDao(): FormacionDao
+    internal abstract fun examenDao(): ExamenDao
 
     companion object {
         @Volatile
@@ -76,7 +82,7 @@ internal val MIGRACION_2_3 = object : Migration(2, 3) {
 internal fun crearBaseLocal(context: Context, nombre: String): NexoraDatabase {
     lateinit var instancia: NexoraDatabase
     instancia = Room.databaseBuilder(context.applicationContext, NexoraDatabase::class.java, nombre)
-        .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5)
+        .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6)
         .addCallback(object : RoomDatabase.Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {
                 if (!catalogoVacio(db)) return
@@ -200,5 +206,7 @@ private suspend fun prepoblar(db: NexoraDatabase) {
                 likes = 12)
         )
     )
-    insertarContenidoUxUi(db.openHelper.writableDatabase)
+    val sqlite = db.openHelper.writableDatabase
+    insertarContenidoUxUi(sqlite)
+    ampliarCursoUxUi(sqlite)
 }

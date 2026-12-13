@@ -13,6 +13,7 @@ export type PublicCourse = {
   companyId: string;
   companyName: string;
   title: string;
+  description?: string;
   categoryId?: string;
   topicIds: string[];
   priceMinor: number;
@@ -118,6 +119,7 @@ function normalizePublicCourse(raw: Record<string, unknown>): PublicCourse {
     priceMinor: raw.priceMinor as number,
     currency: raw.currency as string,
   };
+  if (typeof raw.description === 'string') course.description = raw.description;
   if (typeof raw.categoryId === 'string') course.categoryId = raw.categoryId;
   const branding = parseSafeCompanyBranding(raw.companyBranding);
   if (branding) course.companyBranding = branding;

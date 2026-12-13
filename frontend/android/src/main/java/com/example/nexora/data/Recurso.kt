@@ -10,5 +10,6 @@ data class Recurso(
     val titulo: String,
     val tipo: String,   // PDF, ZIP, VÍDEO, DOCX
     val tamano: String, // "2,4 MB"
-    val contenido: String? = null
+    val contenido: String? = null,
+    val url: String? = null
 )

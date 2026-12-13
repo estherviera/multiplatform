@@ -19,6 +19,7 @@ data class PublicCatalogCourse(
     val currency: Currency,
     val companyName: String? = null,
     val companyBranding: PublicCompanyBranding? = null,
+    val description: String = "",
 ) {
     init {
         require(priceMinor >= 0) { "Price cannot be negative" }

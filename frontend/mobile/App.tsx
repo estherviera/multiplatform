@@ -6,7 +6,7 @@ import { AuthSession, createAuthApi } from './src/auth';
 import { CourseCertificate, createCertificateApi } from './src/certificates';
 import { createEnrollmentApi, Enrollment, EnrollmentPage } from './src/enrollments';
 import { createIdentityApi } from './src/identity';
-import { completedActivityKeys, createLearningApi, LearningView, Lesson, textLessonStatus } from './src/learning';
+import { completedActivityKeys, createLearningApi, LearningView, Lesson, lessonLinks, textLessonStatus } from './src/learning';
 import {
   createNotificationApi,
   InAppNotification,
@@ -16,9 +16,13 @@ import {
 import { createSessionStore, RunVerified } from './src/session';
 import { createCourseAdminApi } from './src/courseAdmin';
 import { CourseAdminPanel } from './src/CourseAdminPanel';
+import { createLessonMediaApi } from './src/lessonMedia';
+import { LessonPdfs } from './src/LessonPdfs';
 import {
   ActivityIndicator,
   FlatList,
+  Modal,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -49,9 +53,9 @@ const learning = createLearningApi(apiUrl);
 const certificates = createCertificateApi(apiUrl);
 const notificationsApi = createNotificationApi(apiUrl);
 const courseAdminApi = createCourseAdminApi(apiUrl);
-const localAuth = Platform.OS === 'android' ? 'http://10.0.2.2:55421' : 'http://127.0.0.1:55421';
+const lessonMediaApi = createLessonMediaApi(apiUrl);
 const auth = createAuthApi(
-  process.env.EXPO_PUBLIC_AUTH_URL?.trim() || (__DEV__ ? localAuth : undefined),
+  process.env.EXPO_PUBLIC_AUTH_URL?.trim(),
   process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim(),
 );
 type AuthMode = 'signin' | 'signup';
@@ -147,7 +151,7 @@ export default function App() {
               <Action label="Volver al catálogo" onPress={() => navigate('/')} />
               {account}
             </View>
-            {accountState.kind === 'verified' && <CourseAdminPanel key={accountState.identity.userId} api={courseAdminApi}
+            {accountState.kind === 'verified' && <CourseAdminPanel key={accountState.identity.userId} api={courseAdminApi} media={lessonMediaApi}
               auth={auth} getTaxonomy={api.taxonomy} runVerified={session.runVerified} />}
           </View>
         ))}
@@ -184,7 +188,7 @@ function CatalogNavigation({ view, onChange, signedIn, unread, compact }: {
 }) {
   return (
     <View style={styles.navigationSurface}>
-      <View style={styles.navigation}>
+      <View style={[styles.navigation, compact && styles.drawerLinks]}>
         {navigation.filter(link => signedIn || link.view !== 'admin').map(link => {
           const current = link.view === view;
           return (
@@ -194,7 +198,7 @@ function CatalogNavigation({ view, onChange, signedIn, unread, compact }: {
               ]}>
               <Ionicons name={link.icon} size={18} color={current ? colors.accent : colors.muted} />
               <Text style={[styles.navLabel, current && styles.navLabelCurrent]}>
-                {compact && link.view === 'explore' ? 'Explorar' : link.label}
+                {link.label}
               </Text>
             </Pressable>
           );
@@ -234,8 +238,10 @@ function Catalog({ account, enrollmentAccess, openWebAdmin }: {
   const compact = width < 600;
   const columns = contentWidth >= 900 ? 2 : 1;
   const [view, setView] = useState<CatalogView>('explore');
+  const [menuOpen, setMenuOpen] = useState(false);
   const [favorites, setFavorites] = useState<Record<string, PublicCourse>>({});
   const changeView = (destination: CatalogView) => {
+    setMenuOpen(false);
     if (destination === 'admin' && openWebAdmin) { openWebAdmin(); return; }
     setSelected(undefined);
     setView(destination);
@@ -335,15 +341,43 @@ function Catalog({ account, enrollmentAccess, openWebAdmin }: {
     <View style={styles.main}>
       <View style={styles.masthead}>
         <View style={styles.topbar}>
-          <Brand />
+          <View style={styles.inline}>
+            {compact && (
+              <Pressable accessibilityRole="button" accessibilityLabel="Abrir menú de navegación"
+                accessibilityState={{ expanded: menuOpen }} onPress={() => setMenuOpen(true)} style={styles.menuButton}>
+                <Ionicons name="menu-outline" size={27} color={colors.ink} />
+              </Pressable>
+            )}
+            <Brand />
+          </View>
           {account}
         </View>
       </View>
-      <CatalogNavigation view={view} onChange={changeView} signedIn={Boolean(enrollmentAccess.userId)}
-        unread={unreadNotifications} compact={compact} />
+      {compact ? (
+        <Modal visible={menuOpen} transparent animationType="none" onRequestClose={() => setMenuOpen(false)}>
+          <View style={styles.drawerOverlay}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)}
+              importantForAccessibility="no" accessible={false} />
+            <SafeAreaView style={styles.drawer} accessibilityViewIsModal>
+              <View style={styles.drawerHeader}>
+                <Text accessibilityRole="header" style={styles.resultsTitle}>Menú</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Cerrar menú de navegación"
+                  onPress={() => setMenuOpen(false)} style={styles.menuButton}>
+                  <Ionicons name="close-outline" size={24} color={colors.ink} />
+                </Pressable>
+              </View>
+              <ScrollView>
+                <CatalogNavigation view={view} onChange={changeView} signedIn={Boolean(enrollmentAccess.userId)}
+                  unread={unreadNotifications} compact />
+              </ScrollView>
+            </SafeAreaView>
+          </View>
+        </Modal>
+      ) : <CatalogNavigation view={view} onChange={changeView} signedIn={Boolean(enrollmentAccess.userId)}
+        unread={unreadNotifications} compact={false} />}
     {view === 'admin' ? (
       enrollmentAccess.userId
-        ? <CourseAdminPanel key={enrollmentAccess.userId} api={courseAdminApi} auth={auth} getTaxonomy={api.taxonomy}
+        ? <CourseAdminPanel key={enrollmentAccess.userId} api={courseAdminApi} media={lessonMediaApi} auth={auth} getTaxonomy={api.taxonomy}
             runVerified={enrollmentAccess.runVerified} />
         : <View style={[styles.layout, styles.header]}>
             <Text style={styles.sectionTitle} accessibilityRole="header">Administración de cursos</Text>
@@ -826,15 +860,22 @@ function CourseLearning({ course, existingCertificate, onCertificateIssued, runV
     setRefresh(previous => previous + 1);
   }
 
-  async function complete(lesson: Lesson, revisionId: string) {
+  async function complete(lesson: Lesson, revisionId: string, answers?: number[]) {
     if (savePending.current) return;
     savePending.current = true;
     setSaving(true);
     setSaveError('');
     try {
-      const progress = await runVerified((token, signal) =>
-        learning.complete(course.courseId, revisionId, lesson.id, token, signal));
-      if (progress) setView(current => current?.revision.id === revisionId ? { ...current, progress } : current);
+      if (answers) {
+        const result = await runVerified((token, signal) =>
+          learning.attempt(course.courseId, revisionId, lesson.id, answers, token, signal));
+        if (result) setView(current => current?.revision.id === revisionId
+          ? { ...current, progress: result.progress, attempts: [...(current.attempts ?? []), result.attempt] } : current);
+      } else {
+        const progress = await runVerified((token, signal) =>
+          learning.complete(course.courseId, revisionId, lesson.id, token, signal));
+        if (progress) setView(current => current?.revision.id === revisionId ? { ...current, progress } : current);
+      }
     } catch (error) {
       setSaveError(learningError(error, 'No se pudo guardar el progreso.'));
     } finally {
@@ -906,15 +947,14 @@ function CourseLearning({ course, existingCertificate, onCertificateIssued, runV
               {module.lessons.map(lesson => {
                 const status = textLessonStatus(lesson, completed, view.canProgress);
                 const isOpen = selected?.id === lesson.id;
+                const locked = status === 'locked' ||
+                  (status === 'exercise' && Boolean(lesson.prerequisiteKey && !completed.has(lesson.prerequisiteKey)));
                 return (
                   <View key={lesson.id} style={styles.lessonRow}>
-                    {status === 'locked' || status === 'exercise' ? (
+                    {locked ? (
                       <>
                         <Text style={styles.panelTitle}>{lesson.title}</Text>
-                        <Text style={styles.muted}>
-                          {status === 'locked' ? 'Completa primero la lección requerida.' :
-                            completed.has(lesson.activityKey) ? 'Ejercicio completado.' : 'Ejercicio pendiente.'}
-                        </Text>
+                        <Text style={styles.muted}>Completa primero la lección requerida.</Text>
                       </>
                     ) : (
                       <Pressable accessibilityRole="button" accessibilityState={{ expanded: isOpen }} disabled={saving} style={styles.lessonButton}
@@ -924,9 +964,21 @@ function CourseLearning({ course, existingCertificate, onCertificateIssued, runV
                       </Pressable>
                     )}
                     {status === 'completed' && <Text style={styles.muted}>Lección completada</Text>}
-                    {isOpen && status !== 'locked' && status !== 'exercise' && (
+                    {status === 'exercise' && !locked && <Text style={styles.muted}>
+                      {completed.has(lesson.activityKey) ? 'Ejercicio completado.' : 'Ejercicio pendiente.'}
+                    </Text>}
+                    {isOpen && !locked && (
                       <>
-                        <Text style={styles.reading} selectable>{lesson.body}</Text>
+                        {lesson.body && <Text style={styles.reading} selectable>{lesson.body}</Text>}
+                        {lessonLinks(lesson).map(url => <Action key={url} label={url}
+                          onPress={() => { Linking.openURL(url).catch(() => setSaveError('No se pudo abrir el recurso.')); }} />)}
+                        <LessonPdfs key={lesson.id} api={lessonMediaApi} runVerified={runVerified} lessonId={lesson.id} />
+                        {status === 'exercise' && lesson.exercise && (
+                          <ExerciseForm key={lesson.id + '-exercise'} exercise={lesson.exercise}
+                            lastScore={view.attempts?.filter(attempt => attempt.lessonId === lesson.id).at(-1)?.scorePercent}
+                            enabled={view.canProgress && !saving && !completed.has(lesson.activityKey)}
+                            submit={answers => complete(lesson, view.revision.id, answers)} />
+                        )}
                         {status === 'available' && (
                           <Action label={saving ? 'Guardando…' : saveError ? 'Reintentar guardado' : 'Marcar como completada'} disabled={saving}
                             onPress={() => complete(lesson, view.revision.id)} />
@@ -947,6 +999,30 @@ function CourseLearning({ course, existingCertificate, onCertificateIssued, runV
         </>
       )}
     </ScrollView>
+  );
+}
+
+function ExerciseForm({ exercise, lastScore, enabled, submit }: {
+  exercise: NonNullable<Lesson['exercise']>; lastScore?: number; enabled: boolean; submit: (answers: number[]) => void;
+}) {
+  const [answers, setAnswers] = useState<Record<number, number>>({});
+  return (
+    <View style={styles.lesson}>
+      {lastScore !== undefined && <Text style={styles.muted} accessibilityLiveRegion="polite">Último intento: {lastScore} %</Text>}
+      {enabled && exercise.questions.map((question, index) => (
+        <View key={index}>
+          <Text style={styles.panelTitle}>{question.prompt}</Text>
+          {question.options.map((option, choice) => (
+            <Pressable key={choice} accessibilityRole="radio" accessibilityState={{ checked: answers[index] === choice }}
+              style={styles.lessonButton} onPress={() => setAnswers(current => ({ ...current, [index]: choice }))}>
+              <Text style={styles.action}>{answers[index] === choice ? '● ' : '○ '}{option}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ))}
+      {enabled && <Action label="Enviar respuestas" disabled={Object.keys(answers).length !== exercise.questions.length}
+        onPress={() => submit(exercise.questions.map((_, index) => answers[index]))} />}
+    </View>
   );
 }
 
@@ -1052,8 +1128,6 @@ function CourseDetail({ course, category, onBack, account, enrollmentAction }: {
 }) {
   const { width } = useWindowDimensions();
   const wide = width >= 820;
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const hasPreview = course.id === 'f0000000-0000-4000-8000-000000000030';
   const brandName = course.companyBranding?.displayName || course.companyName;
   const accent = safeAccentColor(course.companyBranding, colors.gold);
 
@@ -1072,32 +1146,10 @@ function CourseDetail({ course, category, onBack, account, enrollmentAction }: {
       </View>
       <View style={[styles.detailLayout, wide && styles.detailWide]}>
         <View style={[styles.detailPanel, wide && styles.detailMain]}>
-          <Text style={styles.panelTitle} accessibilityRole="header">
-            {hasPreview ? 'Tu primer programa en Java' : 'Sobre el curso'}
-          </Text>
+          <Text style={styles.panelTitle} accessibilityRole="header">Sobre el curso</Text>
           <Text style={styles.muted}>
-            {hasPreview
-              ? 'Empieza con un programa que escribe un saludo en la consola.'
-              : 'Consulta la academia, la categoría y el precio de este curso.'}
+            {course.description || 'Consulta la academia, la categoría y el precio de este curso.'}
           </Text>
-          {hasPreview && <Action
-            label={previewOpen ? 'Ocultar lección de muestra' : 'Ver lección de muestra'}
-            onPress={() => setPreviewOpen(current => !current)}
-          />}
-          {previewOpen && (
-            <View style={styles.lesson}>
-              <Text style={styles.panelTitle}>Hola, mundo</Text>
-              <Text style={styles.muted}>Guarda este código como Main.java. El método main es el punto de entrada del programa.</Text>
-              <ScrollView horizontal style={styles.code}>
-                <Text selectable style={styles.codeText}>{`public class Main {
-    public static void main(String[] args) {
-        System.out.println("Hola, mundo");
-    }
-}`}</Text>
-              </ScrollView>
-              <Text style={styles.muted}>Compila con javac Main.java y ejecuta java Main. La consola debe mostrar «Hola, mundo».</Text>
-            </View>
-          )}
         </View>
         <View style={[styles.detailPanel, wide && styles.detailAside]}>
           <Text style={styles.panelTitle} accessibilityRole="header">Datos del curso</Text>
@@ -1225,6 +1277,11 @@ const styles = StyleSheet.create({
   },
   brandLockup: { flexDirection: 'row', alignItems: 'center', gap: 9, flexShrink: 0 },
   mark: { width: 35, height: 35, borderRadius: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.deep },
+  menuButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  drawerOverlay: { flex: 1, flexDirection: 'row', backgroundColor: colors.scrim },
+  drawer: { width: '84%', maxWidth: 360, backgroundColor: colors.paper },
+  drawerHeader: { minHeight: 52, paddingLeft: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  drawerLinks: { flexDirection: 'column', flexWrap: 'nowrap' },
   brand: { color: colors.ink, fontFamily: displayFont, fontSize: 24, fontWeight: '700', letterSpacing: -0.75 },
   navigationSurface: { borderBottomWidth: 1, borderColor: colors.rule, backgroundColor: colors.paper },
   navigation: {
@@ -1292,8 +1349,6 @@ const styles = StyleSheet.create({
   lessonRow: { borderTopWidth: 1, borderColor: colors.rule, paddingVertical: 8, gap: 8 },
   lessonButton: { flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 44 },
   reading: { color: colors.ink, fontFamily: displayFont, fontSize: 19, lineHeight: 29, maxWidth: 680, marginBottom: 10 },
-  code: { alignSelf: 'stretch', backgroundColor: colors.deep, borderRadius: 5 },
-  codeText: { color: colors.paper, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', padding: 14, lineHeight: 21 },
   filters: { gap: 10 },
   filterRow: { gap: 4 },
   filterLabel: { color: colors.ink, fontSize: 14, fontWeight: '700' },

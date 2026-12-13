@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { AdminButton } from './CourseAdminControls';
+import type { EditableRevision } from './courseAdmin';
 import { color, ui } from './design';
 
-type Question = { id: number; prompt: string; options: string; answer: string };
+type Question = { id: number; prompt: string; options: string[]; answer: string };
 type LessonDraft = {
   id: number; title: string; activityKey: string; prerequisiteKey: string; kind: 'text' | 'exercise';
   body: string; resourceUrl: string; maxAttempts: string; passingScore: string; questions: Question[];
@@ -15,9 +16,32 @@ const lesson = (id: number): LessonDraft => ({
   maxAttempts: '3', passingScore: '70', questions: [],
 });
 
-export function SyllabusEditor({ busy, onPublish }: { busy: boolean; onPublish: (syllabus: unknown) => Promise<void> }) {
-  const counter = useRef(2);
-  const [modules, setModules] = useState<ModuleDraft[]>([{ id: 1, title: '', lessons: [lesson(2)] }]);
+function draftFromRevision(revision?: EditableRevision) {
+  let lastId = 0;
+  const modules: ModuleDraft[] = revision ? revision.modules.map(module => ({
+    id: ++lastId, title: module.title,
+    lessons: module.lessons.map(item => ({
+      ...lesson(++lastId),
+      title: item.title, activityKey: item.activityKey, kind: item.kind, body: item.body,
+      resourceUrl: item.resourceUrl ?? '', prerequisiteKey: item.prerequisiteKey ?? '',
+      ...(item.exercise && {
+        maxAttempts: String(item.exercise.maxAttempts), passingScore: String(item.exercise.passingScorePercent),
+        questions: item.exercise.questions.map(question => ({
+          id: ++lastId, prompt: question.prompt, options: [...question.options], answer: String(question.correctOption + 1),
+        })),
+      }),
+    })),
+  })) : [{ id: ++lastId, title: '', lessons: [lesson(++lastId)] }];
+  return { modules, lastId };
+}
+
+export function SyllabusEditor({ initialRevision, allowIncomplete, busy, onPublish }: {
+  initialRevision?: EditableRevision; allowIncomplete: boolean; busy: boolean; onPublish: (syllabus: unknown) => Promise<void>;
+}) {
+  const [initial] = useState(() => draftFromRevision(initialRevision));
+  const counter = useRef(initial.lastId);
+  const [modules, setModules] = useState(initial.modules);
+  const [openLesson, setOpenLesson] = useState<number | undefined>(initialRevision ? undefined : initial.modules[0]?.lessons[0]?.id);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState('');
   function editModule(id: number, patch: Partial<ModuleDraft>) {
@@ -45,10 +69,10 @@ export function SyllabusEditor({ busy, onPublish }: { busy: boolean; onPublish: 
         if (prerequisiteKey && !previous.has(prerequisiteKey)) throw new Error('El prerrequisito debe aparecer antes en el temario.');
         if (resourceUrl && !resourceUrl.startsWith('https://')) throw new Error('Los enlaces de las lecciones requieren HTTPS.');
         previous.add(activityKey);
-        const common = { title: item.title.trim(), activityKey, prerequisiteKey, resourceUrl, kind: item.kind };
+        const common = { title: item.title.trim(), activityKey, prerequisiteKey, resourceUrl, kind: item.kind, body: item.body };
         if (item.kind === 'text') {
-          if (!item.body.trim() && !resourceUrl) throw new Error('Cada lección de texto necesita contenido o un enlace.');
-          return { ...common, body: item.body.trim() || undefined };
+          if (!allowIncomplete && !item.body.trim() && !resourceUrl) throw new Error('Cada lección de texto necesita contenido o un enlace.');
+          return common;
         }
         const maxAttempts = Number(item.maxAttempts);
         const passingScorePercent = Number(item.passingScore);
@@ -56,10 +80,10 @@ export function SyllabusEditor({ busy, onPublish }: { busy: boolean; onPublish: 
             !/^\d+$/.test(item.passingScore) || passingScorePercent < 0 || passingScorePercent > 100 ||
             !item.questions.length) throw new Error('Configura los intentos, el porcentaje de aprobado y al menos una pregunta.');
         const questions = item.questions.map(question => {
-          const options = question.options.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+          const options = question.options.map(option => option.trim());
           const correctOption = Number(question.answer) - 1;
           if (!question.prompt.trim() || options.length < 2 || options.length > 8 ||
-              options.some(option => option.length > 300) ||
+              options.some(option => !option || option.length > 300) ||
               !/^\d+$/.test(question.answer) || correctOption < 0 || correctOption >= options.length) {
             throw new Error('Cada pregunta necesita entre dos y ocho opciones y el número de la opción correcta.');
           }
@@ -76,6 +100,9 @@ export function SyllabusEditor({ busy, onPublish }: { busy: boolean; onPublish: 
       <Field label={'Título del módulo ' + (index + 1)} value={module.title}
         onChangeText={value => editModule(module.id, { title: value })} maxLength={200} editable={!busy} />
       {module.lessons.map((item, index) => <View key={item.id} style={styles.group}>
+        <AdminButton label={item.title || 'Lección ' + (index + 1)} secondary selected={openLesson === item.id}
+          disabled={busy} onPress={() => setOpenLesson(current => current === item.id ? undefined : item.id)} />
+        {openLesson === item.id && <>
         <Field label={'Título de la lección ' + (index + 1)} value={item.title}
           onChangeText={title => editLesson(module.id, item.id, { title })} maxLength={200} editable={!busy} />
         <Field label="Clave de actividad" value={item.activityKey} placeholder="por-ejemplo-introduccion"
@@ -90,10 +117,9 @@ export function SyllabusEditor({ busy, onPublish }: { busy: boolean; onPublish: 
           <AdminButton label="Ejercicio" secondary selected={item.kind === 'exercise'} disabled={busy}
             onPress={() => editLesson(module.id, item.id, { kind: 'exercise' })} />
         </View>
-        {item.kind === 'text'
-          ? <Field label="Contenido de la lección" value={item.body} onChangeText={body => editLesson(module.id, item.id, { body })}
-              multiline maxLength={50000} editable={!busy} />
-          : <>
+        <Field label="Contenido de la lección" value={item.body} onChangeText={body => editLesson(module.id, item.id, { body })}
+          multiline maxLength={50000} editable={!busy} />
+        {item.kind === 'exercise' && <>
             <Field label="Número máximo de intentos" value={item.maxAttempts} onChangeText={maxAttempts => editLesson(module.id, item.id, { maxAttempts })}
               keyboardType="number-pad" maxLength={2} editable={!busy} />
             <Field label="Porcentaje de aprobado" value={item.passingScore} onChangeText={passingScore => editLesson(module.id, item.id, { passingScore })}
@@ -101,22 +127,35 @@ export function SyllabusEditor({ busy, onPublish }: { busy: boolean; onPublish: 
             {item.questions.map(question => <View key={question.id} style={styles.group}>
               <Field label="Enunciado" value={question.prompt} onChangeText={prompt => editQuestion(module.id, item, question.id, { prompt })}
                 maxLength={1000} editable={!busy} />
-              <Field label="Opciones, una por línea" value={question.options}
-                onChangeText={options => editQuestion(module.id, item, question.id, { options })} multiline maxLength={2408} editable={!busy} />
+              {question.options.map((option, position) => <Field key={position} label={'Opción ' + (position + 1)}
+                value={option} onChangeText={text => editQuestion(module.id, item, question.id, {
+                  options: question.options.map((value, index) => index === position ? text : value),
+                })} multiline maxLength={300} editable={!busy} />)}
+              <View style={styles.row}>
+                <AdminButton label="Añadir opción" secondary disabled={busy || question.options.length >= 8}
+                  onPress={() => editQuestion(module.id, item, question.id, { options: [...question.options, ''] })} />
+                <AdminButton label="Quitar última opción" secondary disabled={busy || question.options.length <= 2}
+                  onPress={() => editQuestion(module.id, item, question.id, { options: question.options.slice(0, -1) })} />
+              </View>
               <Field label="Número de la opción correcta" value={question.answer}
                 onChangeText={answer => editQuestion(module.id, item, question.id, { answer })} keyboardType="number-pad" maxLength={1} editable={!busy} />
               <AdminButton label="Quitar pregunta" secondary danger disabled={busy} onPress={() =>
                 editLesson(module.id, item.id, { questions: item.questions.filter(value => value.id !== question.id) })} />
             </View>)}
             <AdminButton label="Añadir pregunta" secondary disabled={busy || item.questions.length >= 50} onPress={() =>
-              editLesson(module.id, item.id, { questions: [...item.questions, { id: ++counter.current, prompt: '', options: '', answer: '1' }] })} />
+              editLesson(module.id, item.id, { questions: [...item.questions, { id: ++counter.current, prompt: '', options: ['', ''], answer: '1' }] })} />
           </>}
         {module.lessons.length > 1 && <AdminButton label="Quitar lección" secondary danger disabled={busy}
           onPress={() => editModule(module.id, { lessons: module.lessons.filter(value => value.id !== item.id) })} />}
+        </>}
       </View>)}
       <View style={styles.row}>
         <AdminButton label="Añadir lección" secondary disabled={busy || modules.reduce((count, value) => count + value.lessons.length, 0) >= 500}
-          onPress={() => editModule(module.id, { lessons: [...module.lessons, lesson(++counter.current)] })} />
+          onPress={() => {
+            const added = lesson(++counter.current);
+            editModule(module.id, { lessons: [...module.lessons, added] });
+            setOpenLesson(added.id);
+          }} />
         {modules.length > 1 && <AdminButton label="Quitar módulo" secondary danger disabled={busy}
           onPress={() => setModules(values => values.filter(value => value.id !== module.id))} />}
       </View>
@@ -125,6 +164,7 @@ export function SyllabusEditor({ busy, onPublish }: { busy: boolean; onPublish: 
       onPress={() => {
         const newModule = { id: ++counter.current, title: '', lessons: [lesson(++counter.current)] };
         setModules(values => [...values, newModule]);
+        setOpenLesson(newModule.lessons[0].id);
       }} />
     {error !== '' && <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>}
     {confirm ? <View style={styles.stack}>

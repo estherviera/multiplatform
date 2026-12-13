@@ -135,7 +135,7 @@ paths:
         - $ref: '#/components/parameters/PageOffset'
       responses:
         '200':
-          description: Página de gestión. Una cuenta sin cursos recibe una lista vacía. platformAvailable solo permite mostrar la entrada a la vista global.
+          description: Página de gestión. staffAccess indica si la cuenta posee algún rol activo de gestión, aunque la página esté vacía. platformAvailable indica si puede solicitar acceso a la vista global.
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStoreCacheControl'
@@ -289,6 +289,44 @@ paths:
           $ref: '#/components/responses/PayloadTooLargeError'
         '415':
           $ref: '#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: '#/components/responses/TooManyRequestsError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/platform/companies/{companyId}/courses/{courseId}/revisions/editor:
+    get:
+      operationId: getPlatformSyllabusForEditing
+      tags: [PlatformAdmin]
+      summary: Lee una revisión completa con respuestas para la administración global con MFA reciente
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - $ref: '#/components/parameters/CourseIdPath'
+        - name: number
+          in: query
+          description: Número de revisión. Si se omite, devuelve la última.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Temario completo para preparar una nueva revisión
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyllabusRevision'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
         '429':
           $ref: '#/components/responses/TooManyRequestsError'
         '503':
@@ -2257,6 +2295,68 @@ paths:
           $ref: "#/components/responses/ConflictError"
         "503":
           $ref: "#/components/responses/ServiceUnavailableError"
+  /api/v1/companies/{companyId}/courses/{courseId}/revisions/latest:
+    get:
+      operationId: getLatestAuthorRevision
+      tags: [Learning]
+      summary: Identificadores de las lecciones de la última revisión, para el formador activo asignado al curso
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - $ref: '#/components/parameters/CourseIdPath'
+      responses:
+        '200':
+          description: Última revisión y sus módulos y lecciones. Solo incluye los títulos e identificadores necesarios para seleccionar el destino de un adjunto.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorRevisionTargets'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
+  /api/v1/companies/{companyId}/courses/{courseId}/revisions/editor:
+    get:
+      operationId: getAuthorSyllabusForEditing
+      tags: [Learning]
+      summary: Lee una revisión completa con respuestas para el formador activo asignado
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - $ref: '#/components/parameters/CourseIdPath'
+        - name: number
+          in: query
+          description: Número de revisión. Si se omite, devuelve la última.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Temario completo para preparar una nueva revisión
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyllabusRevision'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailableError'
   /api/v1/courses/{courseId}/learning:
     get:
       tags:
@@ -3308,6 +3408,31 @@ components:
         offset: {type: integer, minimum: 0, maximum: 10000}
         hasMore: {type: boolean}
         platformAvailable: {type: boolean}
+        staffAccess:
+          type: boolean
+          description: Existe alguna membresía activa de administrador de empresa o formador en una empresa activa.
+    AuthorRevisionTargets:
+      type: object
+      required: [id, number, modules]
+      properties:
+        id: {type: string, format: uuid}
+        number: {type: integer, minimum: 1}
+        modules:
+          type: array
+          items:
+            type: object
+            required: [id, title, lessons]
+            properties:
+              id: {type: string, format: uuid}
+              title: {type: string}
+              lessons:
+                type: array
+                items:
+                  type: object
+                  required: [id, title]
+                  properties:
+                    id: {type: string, format: uuid}
+                    title: {type: string}
     CourseAdminTrainerPage:
       type: object
       additionalProperties: false
@@ -3818,6 +3943,9 @@ components:
           type: string
         title:
           type: string
+        description:
+          type: string
+          maxLength: 4000
         categoryId:
           type: string
           format: uuid

@@ -44,6 +44,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             NexoraTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    if (!BuildConfig.NEXORA_LOCAL_DEMO) {
+                        PantallaFormacionNube()
+                        return@Surface
+                    }
                     val authViewModel: AuthViewModel = viewModel()
                     val videoViewModel: VideoViewModel = viewModel()
                     val nexoraViewModel: NexoraViewModel = viewModel()
@@ -237,8 +241,17 @@ fun AppPrincipal(
                 PantallaCurso(
                     cursoId = cursoId,
                     viewModel = nexoraViewModel,
-                    volver = { navController.popBackStack() }
+                    volver = { navController.popBackStack() },
+                    abrirExamen = { navController.navigate("examen/$cursoId") }
                 )
+            }
+
+            composable(
+                "examen/{cursoId}",
+                arguments = listOf(navArgument("cursoId") { type = NavType.IntType })
+            ) { backStackEntry ->
+                val cursoId = backStackEntry.arguments?.getInt("cursoId") ?: 0
+                PantallaExamen(cursoId, nexoraViewModel, volver = { navController.popBackStack() })
             }
 
             // Pantallas heredadas del proyecto original de vídeos

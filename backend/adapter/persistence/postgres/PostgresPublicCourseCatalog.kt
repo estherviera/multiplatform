@@ -55,6 +55,7 @@ class PostgresPublicCourseCatalog(
                             currency = Currency.getInstance(rows.getString("currency")),
                             companyName = companyName,
                             companyBranding = branding,
+                            description = rows.getString("description"),
                         ))
                     }
                 }
@@ -85,7 +86,7 @@ class PostgresPublicCourseCatalog(
                 SELECT ?::uuid AS company, ?::uuid AS category, ?::uuid AS topic,
                        ?::text AS currency, ?::bigint AS min_price, ?::bigint AS max_price
             )
-            SELECT c.id, c.company_id, c.company_name, c.title, c.category_id, c.topic_ids, c.price_minor, c.currency,
+            SELECT c.id, c.company_id, c.company_name, c.title, c.category_id, c.topic_ids, c.price_minor, c.currency, c.description,
                    c.branding_display_name, c.branding_tagline, c.branding_primary_color,
                    c.branding_secondary_color, c.branding_accent_color, c.branding_logo_path, c.branding_banner_path
             FROM nexora.public_course_catalog c CROSS JOIN filters f

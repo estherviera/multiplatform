@@ -1,6 +1,6 @@
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -62,6 +62,47 @@ function assertExecutedTests() {
   if (skipped) throw new Error('Integration-enabled run skipped ' + skipped + ' tests');
 }
 
+function verifyAndroidCatalog(env) {
+  const companies = Object.fromEntries(['pixel', 'code', 'growth'].map(key => [
+    key, { companyId: randomUUID(), adminId: randomUUID(), trainerId: randomUUID() },
+  ]));
+  const setup = Object.entries(companies).map(([key, { companyId, adminId, trainerId }]) => `
+    INSERT INTO auth.users (id) VALUES ('${adminId}'), ('${trainerId}');
+    INSERT INTO nexora.profiles (id, display_name) VALUES ('${adminId}', 'Admin'), ('${trainerId}', 'Trainer');
+    INSERT INTO nexora.companies (id, slug, name) VALUES ('${companyId}', 'import-${key}', 'Import ${key}');
+    INSERT INTO nexora.company_memberships (company_id, user_id, role, status) VALUES
+      ('${companyId}', '${adminId}', 'company_admin', 'active'),
+      ('${companyId}', '${trainerId}', 'trainer', 'active');
+  `).join('\n');
+  query('BEGIN;\n' + setup + '\nCOMMIT;');
+  const file = 'backend/build/' + namespace + '-import.json';
+  const fileUrl = new URL('../../' + file, import.meta.url);
+  writeFileSync(fileUrl, JSON.stringify({ projectRef: null, companies }));
+  try {
+    const run = mode => gradle(['--offline', 'importAndroidCatalog', '--args=' + mode + ' ../' + file], env);
+    const count = () => query("SELECT count(*) FROM nexora.courses c JOIN nexora.companies co ON co.id = c.company_id WHERE co.slug IN ('import-pixel','import-code','import-growth');").stdout.trim();
+    run('preview');
+    if (count() !== '0') throw new Error('Preview wrote to the catalog');
+    run('apply');
+    query("UPDATE nexora.courses SET title = 'UX con título editorial' WHERE title = 'Fundamentos de UX/UI';");
+    run('apply');
+    if (count() !== '6') throw new Error('Expected exactly six courses after replay');
+    const details = query(`
+      SELECT count(DISTINCT m.id), count(*) FILTER (WHERE l.kind = 'text'),
+             count(*) FILTER (WHERE l.kind = 'exercise' AND l.prerequisite_key = 'unidad-15'
+                AND jsonb_array_length(l.exercise->'questions') = 12 AND l.exercise->>'passingScorePercent' = '83'),
+             count(*) FILTER (WHERE c.status <> 'draft')
+      FROM nexora.courses c JOIN nexora.course_revisions r ON r.course_id = c.id
+      JOIN nexora.revision_modules m ON m.revision_id = r.id
+      JOIN nexora.revision_lessons l ON l.module_id = m.id
+      WHERE c.title = 'UX con título editorial';
+    `).stdout.trim();
+    if (details !== '5|15|1|0') throw new Error('Unexpected imported UX/UI syllabus or editorial state');
+  } finally {
+    unlinkSync(fileUrl);
+  }
+}
+
 let networkCreated = false;
 try {
   docker(['network', 'create', '--label', 'nexora.ci=' + namespace, namespace]);
@@ -106,6 +147,7 @@ try {
   gradle(['-Dnexora.test.localPostgres=true', '-Dnexora.test.localAuth=true', '-Dnexora.test.localCourses=true',
     '-Dnexora.test.localAuthUrl=' + issuer, '-Dnexora.test.localPostgresUrl=' + jdbc, 'clean', 'test'], env);
   assertExecutedTests();
+  verifyAndroidCatalog(env);
 } finally {
   for (const name of owned.reverse()) {
     docker(['rm', '-f', '-v', name], { expectFailure: true });

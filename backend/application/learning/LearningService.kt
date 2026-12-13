@@ -66,6 +66,23 @@ class LearningService(
     private val repository: LearningRepository,
     private val clock: Clock = Clock.systemUTC(),
 ) {
+    suspend fun latestAuthorRevision(
+        principal: AuthenticatedPrincipal,
+        companyId: UUID,
+        courseId: UUID,
+        number: Int? = null,
+    ): CourseRevision = transactionManager.inAuthenticatedTransaction(principal) { session ->
+        val context = repository.lockAuthoringContext(session, companyId, courseId)
+            ?: throw ResourceNotFoundException("course_not_found", "Course not found")
+        if (!context.actorIsAssignedActiveTrainer) {
+            throw ResourceNotFoundException("course_not_found", "Course not found")
+        }
+        val revision = if (number == null) repository.findLatestRevision(session, courseId)
+            else repository.findRevisionByNumber(session, courseId, number)
+        revision
+            ?: throw ResourceNotFoundException("syllabus_not_found", "No syllabus has been published")
+    }
+
     suspend fun publishRevision(
         principal: AuthenticatedPrincipal,
         companyId: UUID,

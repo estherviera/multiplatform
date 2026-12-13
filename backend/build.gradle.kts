@@ -65,14 +65,21 @@ kotlin {
 }
 
 application {
-    mainClass.set("com.nexora.backend.MainKt")
+    mainClass.set("com.nexora.backend.bootstrap.SaasMainKt")
 }
 
 tasks.register<JavaExec>("runSaas") {
     group = "application"
-    description = "Runs the Ktor SaaS backend entrypoint (separate from the legacy SQLite demo)."
+    description = "Runs the Ktor SaaS backend."
     classpath = sourceSets["main"].runtimeClasspath
-    mainClass.set("com.nexora.backend.bootstrap.SaasMainKt")
+    mainClass.set(application.mainClass)
+}
+
+tasks.register<JavaExec>("runLegacyDemo") {
+    group = "application"
+    description = "Runs the legacy SQLite demo."
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.nexora.backend.MainKt")
 }
 
 tasks.register<JavaExec>("migrate") {
@@ -92,4 +99,22 @@ tasks.withType<Test> {
     System.getProperty("nexora.test.localPostgresUrl")?.let {
         systemProperty("nexora.test.localPostgresUrl", it)
     }
+}
+
+val androidCourseSources = tasks.register<Sync>("syncAndroidCourseSources") {
+    from("../frontend/android/src/main/java") {
+        include("**/CursoFundamentosUxUi.kt", "**/CursoUxUiAmpliado.kt", "**/PreguntasUxUi.kt")
+    }
+    into(layout.buildDirectory.dir("generated/android-course-sources"))
+}
+
+kotlin.sourceSets.named("main") {
+    kotlin.srcDir(androidCourseSources)
+}
+
+tasks.register<JavaExec>("importAndroidCatalog") {
+    group = "database"
+    description = "Previews or imports the Android demo catalog as drafts"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.nexora.backend.bootstrap.ImportAndroidCatalogKt")
 }

@@ -11,6 +11,7 @@ import com.example.nexora.data.TITULO_MODULO_INICIAL
 import com.example.nexora.data.Usuario
 import com.example.nexora.data.Video
 import com.example.nexora.data.crearBaseLocal
+import com.example.nexora.data.modulosUxUi
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -58,7 +59,7 @@ class CatalogoRoomTest {
                     for (curso in cursos) {
                         val modulos = db.formacionDao().modulos(curso.id).first()
                         val titulos = if (curso.id == CursoFundamentosUxUi.id) {
-                            CursoFundamentosUxUi.lecciones.map { it.modulo }
+                            modulosUxUi
                         } else {
                             listOf(TITULO_MODULO_INICIAL)
                         }

@@ -1,6 +1,8 @@
 package com.nexora.backend.adapter.persistence.postgres
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.nexora.backend.application.courses.CourseAdminFilter
 import com.nexora.backend.application.courses.PlatformCourseAdministration
 import com.nexora.backend.application.courses.PlatformCourseChange
@@ -16,6 +18,7 @@ import com.nexora.backend.domain.multitenant.CompanyRole
 import com.nexora.backend.domain.multitenant.CompanyStatus
 import com.nexora.backend.domain.multitenant.MembershipStatus
 import com.nexora.backend.domain.auth.GlobalAdminPrincipal
+import com.nexora.backend.domain.learning.CourseRevision
 import com.nexora.backend.domain.multitenant.PageRequest
 import java.sql.Connection
 import java.sql.Types
@@ -40,6 +43,18 @@ class PostgresPlatformCompanyRepository(
         inPlatformTransaction(readOnly = true) { connection ->
             connection.courseAdminPage("SELECT * FROM nexora_platform.list_admin_courses(?, ?, ?, ?)", filter, page)
         }
+
+    override suspend fun readRevision(
+        actor: GlobalAdminPrincipal, companyId: UUID, courseId: UUID, number: Int?,
+    ): CourseRevision = inPlatformTransaction(readOnly = true) { connection ->
+        val revision = connection.prepareStatement("SELECT nexora_platform.read_admin_course_revision(?, ?, ?)").use { statement ->
+            statement.setObject(1, companyId)
+            statement.setObject(2, courseId)
+            statement.setObject(3, number, Types.INTEGER)
+            statement.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else null }
+        } ?: throw ResourceNotFoundException("syllabus_not_found", "Syllabus revision not found")
+        revisionMapper.readValue(revision, CourseRevision::class.java)
+    }
 
     override suspend fun changeGlobal(
         actor: GlobalAdminPrincipal, companyId: UUID, courseId: UUID, change: PlatformCourseChange, requestId: String?,
@@ -245,6 +260,7 @@ class PostgresPlatformCompanyRepository(
 
     private companion object {
         val mapper = ObjectMapper()
+        val revisionMapper = jacksonObjectMapper().registerModule(JavaTimeModule())
         const val CREATE_COMPANY_SQL = """
             SELECT
                 replayed,

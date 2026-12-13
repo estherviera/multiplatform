@@ -80,6 +80,50 @@ class LearningRoutesTest {
     }
 
     @Test
+    fun `only the assigned trainer can select latest revision lessons for attachments`() = testApplication {
+        app()
+        val revisionPath = "/api/v1/companies/$company/courses/$course/revisions"
+        val latestPath = "$revisionPath/latest"
+        assertEquals(HttpStatusCode.Unauthorized, client.get(latestPath).status)
+        val missing = client.get(latestPath) { bearerAuth("trainer-token") }
+        assertEquals(HttpStatusCode.NotFound, missing.status)
+        assertEquals("syllabus_not_found", json(missing)["error"]["code"].asText())
+        val first = json(client.postJson(revisionPath, syllabus, "trainer-token"))
+        val second = json(client.postJson(revisionPath, syllabus, "trainer-token"))
+        val latest = client.get(latestPath) { bearerAuth("trainer-token") }
+        assertEquals(HttpStatusCode.OK, latest.status)
+        assertEquals("no-store", latest.headers[HttpHeaders.CacheControl])
+        val target = json(latest)
+        assertEquals(second["id"], target["id"])
+        assertEquals(2, target["number"].asInt())
+        val lessons = target["modules"][0]["lessons"]
+        assertEquals(second["modules"][0]["lessons"][0]["id"], lessons[0]["id"])
+        assertFalse(first["modules"][0]["lessons"][0]["id"] == lessons[0]["id"])
+        assertEquals(setOf("id", "title"), lessons[1].properties().map { it.key }.toSet())
+        assertEquals(HttpStatusCode.NotFound, client.get(latestPath) { bearerAuth("student-token") }.status)
+        assertEquals(
+            HttpStatusCode.NotFound,
+            client.get("/api/v1/companies/${UUID.randomUUID()}/courses/$course/revisions/latest") { bearerAuth("trainer-token") }.status,
+        )
+    }
+
+    @Test
+    fun `editor loads a historical syllabus with its answers only for its assigned trainer`() = testApplication {
+        app()
+        val path = "/api/v1/companies/$company/courses/$course/revisions"
+        val first = json(client.postJson(path, syllabus, "trainer-token"))
+        client.postJson(path, syllabus.replace("Hola", "Cambio"), "trainer-token")
+        val older = client.get("$path/editor?number=1") { bearerAuth("trainer-token") }
+        assertEquals(HttpStatusCode.OK, older.status)
+        assertEquals("no-store", older.headers[HttpHeaders.CacheControl])
+        assertEquals(first, json(older))
+        val latest = client.get("$path/editor") { bearerAuth("trainer-token") }
+        assertEquals("Cambio", json(latest)["modules"][0]["lessons"][0]["body"].asText())
+        assertEquals(HttpStatusCode.NotFound, client.get("$path/editor") { bearerAuth("student-token") }.status)
+        assertEquals(HttpStatusCode.BadRequest, client.get("$path/editor?number=0") { bearerAuth("trainer-token") }.status)
+    }
+
+    @Test
     fun `student completes, attempts and receives server computed progress`() = testApplication {
         app()
         val revision = json(client.postJson("/api/v1/companies/$company/courses/$course/revisions", syllabus, "trainer-token"))

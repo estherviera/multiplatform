@@ -21,11 +21,15 @@ import com.example.nexora.data.Recurso
 import kotlinx.coroutines.launch
 
 @Composable
-fun PantallaCurso(cursoId: Int, viewModel: NexoraViewModel, volver: () -> Unit) {
+fun PantallaCurso(cursoId: Int, viewModel: NexoraViewModel, volver: () -> Unit, abrirExamen: () -> Unit) {
     val cursoActual by viewModel.cursoActual.collectAsStateWithLifecycle()
     val curso = cursoActual?.takeIf { it.id == cursoId }
     val formacion by remember(viewModel, cursoId) { viewModel.formacionPorCurso(cursoId) }
         .collectAsStateWithLifecycle(initialValue = null)
+    val examen by remember(viewModel, cursoId) { viewModel.examenPorCurso(cursoId) }
+        .collectAsStateWithLifecycle(initialValue = null)
+    val aprobado by remember(viewModel, cursoId) { viewModel.examenAprobado(cursoId) }
+        .collectAsStateWithLifecycle(initialValue = false)
     val seleccion by viewModel.leccionActual.collectAsStateWithLifecycle()
     val modulos = remember(formacion) {
         formacion?.map { modulo ->
@@ -34,13 +38,18 @@ fun PantallaCurso(cursoId: Int, viewModel: NexoraViewModel, volver: () -> Unit) 
     }
     val lecciones = remember(modulos) { modulos.orEmpty().flatMap { it.lecciones } }
     val leccionActiva = seleccion ?: lecciones.firstOrNull()?.leccion?.id
+    val examenHabilitado = examen != null && lecciones.isNotEmpty() && lecciones.all { it.leccion.completada }
     val estadoLista = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var recursoAbiertoId by rememberSaveable(cursoId) { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(cursoId) { viewModel.seleccionarCurso(cursoId) }
 
-    Scaffold(topBar = { BarraEditorial("Curso", volver) }) { padding ->
+    Scaffold(topBar = {
+        BarraEditorial("Curso", volver) {
+            if (examenHabilitado) TextButton(onClick = abrirExamen) { Text("Ir al examen") }
+        }
+    }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
                 modifier = Modifier.anchoEditorial(),
@@ -88,6 +97,19 @@ fun PantallaCurso(cursoId: Int, viewModel: NexoraViewModel, volver: () -> Unit) 
                                     )
                                 }
                                 siguienteIndice = inicioLecciones + modulo.lecciones.size.coerceAtLeast(1)
+                            }
+                        }
+                    }
+                    examen?.let { prueba ->
+                        item(key = "examen-final") {
+                            PanelEditorial {
+                                TituloEditorial("Examen final")
+                                Text("${prueba.preguntas.size} preguntas · ${prueba.examen.minimoAciertos} aciertos para aprobar")
+                                if (aprobado) Text("Examen aprobado")
+                                if (!examenHabilitado) Text("Completa las lecciones para acceder al examen.")
+                                Button(onClick = abrirExamen, enabled = examenHabilitado, modifier = Modifier.heightIn(min = 48.dp)) {
+                                    Text("Abrir examen final")
+                                }
                             }
                         }
                     }

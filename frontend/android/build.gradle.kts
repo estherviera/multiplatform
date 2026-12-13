@@ -17,10 +17,26 @@ android {
         versionCode = 1
         versionName = "1.0"
 
+        buildConfigField("boolean", "NEXORA_LOCAL_DEMO", "false")
+        listOf("apiUrl", "authUrl", "publishableKey", "adminUrl").forEach { key ->
+            val value = providers.gradleProperty("nexora.$key").orElse("").get()
+            require(value.none { it in charArrayOf('"', '\\', '\r', '\n') }) { "Invalid nexora.$key" }
+            if (key == "publishableKey" && value.isNotEmpty()) {
+                require(value.matches(Regex("sb_publishable_[A-Za-z0-9_-]+"))) {
+                    "nexora.publishableKey must be a Supabase publishable key"
+                }
+            }
+            buildConfigField("String", "NEXORA_${key.uppercase()}", "\"$value\"")
+        }
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        debug {
+            val localDemo = providers.gradleProperty("nexora.localDemo").orElse("false").get().toBooleanStrict()
+            buildConfigField("boolean", "NEXORA_LOCAL_DEMO", localDemo.toString())
+        }
         release {
             optimization {
                 enable = true
@@ -34,6 +50,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

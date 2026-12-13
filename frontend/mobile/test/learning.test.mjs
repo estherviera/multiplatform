@@ -93,3 +93,17 @@ test('a 401 from learning clears the verified session', async () => {
     api.complete(courseId, revisionId, first.id, token, requestSignal)), undefined);
   assert.deepEqual(session.getSnapshot(), { kind: 'signedOut', rejected: true });
 });
+
+test('submits only answer indexes and uses the server grade for the pinned revision', async () => {
+  const attempt = { lessonId: 'examen', scorePercent: 83, passed: true };
+  const api = createLearningApi(apiUrl, async (url, options) => {
+    assert.equal(url.pathname, `/api/v1/courses/${courseId}/lessons/examen/attempts`);
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), { answers: [1, 0] });
+    return Response.json({ attempt, progress }, { status: 201 });
+  });
+  assert.deepEqual(await api.attempt(courseId, revisionId, 'examen', [1, 0], account.accessToken, signal),
+    { attempt, progress });
+  const denied = createLearningApi(apiUrl, async () => new Response(null, { status: 401 }));
+  assert.equal(await denied.attempt(courseId, revisionId, 'examen', [1, 0], account.accessToken, signal), null);
+});

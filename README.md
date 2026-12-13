@@ -5,12 +5,12 @@ Nexora es una plataforma de comunidades y formación. Expo es el cliente princip
 | Ruta | Contenido |
 | --- | --- |
 | `frontend/mobile/` | Cliente Expo y TypeScript. Consulta el catálogo público de Ktor y permite registrarse e iniciar y cerrar sesión. |
-| `backend/` | API SaaS con perfiles, empresas, cursos, matrículas, aprendizaje, comunidad y tutoría. Incluye la API de demostración con SQLite. |
-| `frontend/android/` | Prototipo Android con Kotlin y Compose. Guarda sus datos y sesiones en el dispositivo. |
+| `backend/` | API Ktor con perfiles, empresas, cursos, matrículas, aprendizaje, comunidad y tutoría. |
+| `frontend/android/` | Cliente Android con Kotlin y Compose para la formación alojada. [Configuración del catálogo alojado](docs/postgres-hosted.md#android-conectado-y-verificación). |
 
 ## Arranque
 
-La [guía de arranque](docs/arranque-nexora.md) explica cómo iniciar Ktor, preparar un curso de ejemplo y abrir el cliente Expo. La [guía de Expo](frontend/mobile/README.md) detalla cómo probarlo en el emulador Android y en el navegador. Consulta también el [contrato OpenAPI](docs/openapi/nexora-saas-v1.yaml) y la [configuración del backend](backend/README.md).
+La [guía de arranque](docs/arranque-nexora.md) explica cómo conectar Ktor y Expo a Supabase. La [guía de Expo](frontend/mobile/README.md) detalla cómo probarlo en el emulador Android y en el navegador. Consulta también el [contrato OpenAPI](docs/openapi/nexora-saas-v1.yaml) y la [configuración del backend](backend/README.md).
 
 ## Comprobaciones
 

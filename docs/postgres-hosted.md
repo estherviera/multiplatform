@@ -41,3 +41,71 @@ try {
 ```
 
 El migrador impide aplicar V3 y posteriores en modo alojado mientras falte la clave foránea validada. Una vez instalado el esquema, usa el rol `app_runtime.<project-ref>` con TLS verificado y configura en Ktor el emisor y JWKS del mismo proyecto de Auth. Consulta el [README del backend](../backend/README.md).
+
+## Importar el catálogo del prototipo Android
+
+Usa el procedimiento de esta página para llegar a la versión vigente de Flyway. Si el proyecto ya contiene Nexora, empieza con `migrate --args="info"` y comprueba la clave foránea validada de `nexora.profiles.id` a `auth.users.id`. Continúa desde la primera etapa pendiente identificada en el historial. La preparación de roles y el bootstrap están previstos para instalaciones nuevas.
+
+1. Confirma la referencia del proyecto con el operador de Ktor. El usuario alojado de Flyway debe ser `app_migrator.<referencia>`. Configura Ktor con el rol de ejecución y el emisor Auth de esa misma referencia. Expo y Android apuntarán a la misma URL HTTPS de Ktor.
+2. Usa el alta de empresas de plataforma y las invitaciones para preparar Pixel Academy, CodeLab Studio y Growth Business, o elige las tres empresas existentes que las representan. Cada empresa debe tener un administrador activo y un formador activo con perfiles vinculados a cuentas de Supabase Auth. La misma persona puede participar en varias empresas con sus membresías correspondientes.
+3. Fuera del repositorio, prepara un JSON con esta forma. Reemplaza cada etiqueta por el UUID correspondiente. Usa `null` como referencia solo al ensayar en una instancia local.
+
+```json
+{
+  "projectRef": "<referencia Supabase>",
+  "companies": {
+    "pixel": { "companyId": "<UUID>", "adminId": "<UUID>", "trainerId": "<UUID>" },
+    "code": { "companyId": "<UUID>", "adminId": "<UUID>", "trainerId": "<UUID>" },
+    "growth": { "companyId": "<UUID>", "adminId": "<UUID>", "trainerId": "<UUID>" }
+  }
+}
+```
+
+Con las variables `FLYWAY_*` activas, ejecuta desde la raíz de Nexora. Es más sencillo usar una ruta absoluta sin espacios en el primer ensayo.
+
+```powershell
+.\gradlew.bat -p backend migrate --args="validate"
+.\gradlew.bat -p backend importAndroidCatalog --args="preview C:/ruta/privada/catalogo.json"
+.\gradlew.bat -p backend importAndroidCatalog --args="apply C:/ruta/privada/catalogo.json"
+.\gradlew.bat -p backend importAndroidCatalog --args="preview C:/ruta/privada/catalogo.json"
+```
+
+La última simulación debe indicar seis coincidencias. La importación se confirma en una transacción. Un conflicto de título en una empresa aborta el lote. Resuelve la colisión con el responsable del curso antes de repetir. Las filas ya importadas conservan sus cambios editoriales. El importador inscribe el temario inicial en una revisión privada de cada borrador y asigna al formador indicado. El administrador puede designarlo como formador principal en `/admin`; el equipo completa la clasificación y publica mediante el flujo habitual.
+
+| Curso | Empresa | Contenido importado |
+| --- | --- | --- |
+| Fundamentos de UX/UI | Pixel Academy | 5 módulos, 15 lecciones de texto, materiales y enlaces, y un examen al final del quinto módulo. |
+| Diseño visual para marcas | Pixel Academy | 1 módulo con 3 títulos de lección. |
+| Desarrollo web desde cero | CodeLab Studio | 1 módulo con 4 títulos de lección. |
+| Introducción a la IA | CodeLab Studio | 1 módulo con 3 títulos de lección. |
+| Marketing digital estratégico | Growth Business | 1 módulo con 3 títulos de lección. |
+| Emprender paso a paso | Growth Business | 1 módulo con 3 títulos de lección. |
+
+Los cinco esquemas necesitan contenido editorial antes de publicarse. Las fichas PDF y ZIP de la semilla Android solo tienen metadatos de demostración. Si recuperas los archivos, súbelos mediante el flujo de recursos privados de Ktor. Fundamentos de UX/UI usa una secuencia de prerrequisitos para exigir las quince lecciones antes del examen. Se califica con el flujo existente de ejercicios (10 de 12 respuestas, umbral entero de 83 %, hasta 20 intentos). Las explicaciones de corrección del prototipo requieren una ampliación del contrato para ofrecer retroalimentación individual.
+
+### Android conectado y verificación
+
+Compila desde la raíz con las propiedades Gradle `nexora.apiUrl`, `nexora.authUrl` (incluye `/auth/v1`), `nexora.publishableKey` y `nexora.adminUrl` (URL completa de `/admin`). Usa HTTPS en los tres destinos. Android abre la formación remota por defecto y muestra un aviso cuando falta la configuración. **Grupos** agrupa el catálogo publicado por empresa y **Gestión** muestra el inventario autorizado con acceso al editor de Expo. La sesión de formación nativa se mantiene en memoria.
+
+Para revisar datos del prototipo en un dispositivo o hacer pruebas de regresión, compila una versión de depuración desde la raíz con `.\gradlew.bat :app:assembleDebug "-Pnexora.localDemo=true"`.
+
+Ejemplo desde la raíz con valores públicos del despliegue:
+
+```powershell
+.\gradlew.bat :app:assembleRelease `
+  "-Pnexora.apiUrl=https://api.ejemplo.invalid" `
+  "-Pnexora.authUrl=https://referencia.supabase.co/auth/v1" `
+  "-Pnexora.publishableKey=sb_publishable_ejemplo" `
+  "-Pnexora.adminUrl=https://nexora.ejemplo.invalid/admin"
+```
+
+En un entorno de prueba, publica primero UX/UI como gratuito y comprueba lo siguiente:
+
+- El formador y el administrador ven sus cursos en `/admin`. Un alumno sin permisos carece de inventario de gestión.
+- El curso publicado aparece en Android y Expo. Tras una edición permitida, comprueba el cambio con una recarga. Una revisión nueva solo afecta a matrículas que aún no tienen una revisión fijada.
+- La misma cuenta matriculada conserva su avance al cambiar de cliente. Verifica el examen bloqueado antes de la última lección, un intento de 9 aciertos y uno aprobado con 10.
+- Los otros cinco cursos siguen como borradores hasta completar su contenido. Una instalación actualizada conserva los datos de Room. Los porcentajes de la semilla quedan fuera de las matrículas de Supabase.
+
+Para recuperar avance real de instalaciones antiguas, primero copia la base de origen en un lugar privado. Verifica la titularidad con una sesión de Supabase y revisa la correspondencia por curso y actividad con su revisión remota. Las cuatro lecciones UX/UI anteriores se preservaron en Room y corresponden a las unidades remotas 1, 6, 7 y 11. El avance antiguo puede incluir marcas de la semilla y es global al dispositivo, así que requiere reconciliación por cuenta. Esta entrega no sube ese avance automáticamente ni copia intentos examinados en el dispositivo.
+
+Si hay que revertir en un entorno compartido, retira primero la distribución conectada y vuelve a la versión anterior del cliente. Archiva los cursos ya publicados mediante el flujo de Ktor para conservar las matrículas y sus revisiones. Los borradores pueden permanecer privados mientras corriges la importación. Para revertir completamente un ensayo aislado, restaura la instantánea previa y vuelve a validar Flyway. No restaures una instantánea del entorno compartido sobre cambios posteriores de usuarios.

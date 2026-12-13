@@ -97,6 +97,28 @@ class NexoraRepository internal constructor(context: Context, private val db: Ne
     // ── Lecciones ──
     fun leccionesPorCurso(cursoId: Int): Flow<List<Leccion>> = leccionDao.porCurso(cursoId)
     internal fun formacionPorCurso(cursoId: Int) = db.formacionDao().modulos(cursoId)
+    internal fun examenPorCurso(cursoId: Int) = db.examenDao().observar(cursoId)
+    internal fun ultimoIntentoExamen(cursoId: Int) = db.examenDao().ultimoIntento(cursoId)
+    internal fun examenAprobado(cursoId: Int) = db.examenDao().aprobado(cursoId)
+    internal fun cursoCompletado(cursoId: Int) = leccionDao.cursoCompletado(cursoId)
+
+    internal suspend fun entregarExamen(cursoId: Int, elecciones: Map<Int, Int>) = db.withTransaction {
+        val totalLecciones = leccionDao.totalPorCurso(cursoId)
+        check(totalLecciones > 0 && leccionDao.completadasPorCurso(cursoId) == totalLecciones)
+        val examenDao = db.examenDao()
+        val examen = checkNotNull(examenDao.obtener(cursoId))
+        val aciertos = puntuarExamen(examen, elecciones)
+        val intentoId = examenDao.insertarIntento(
+            IntentoExamen(
+                cursoId = cursoId,
+                aciertos = aciertos,
+                total = examen.preguntas.size,
+                aprobado = aciertos >= examen.examen.minimoAciertos,
+                entregadoEn = System.currentTimeMillis()
+            )
+        )
+        examenDao.insertarRespuestas(elecciones.map { (id, opcion) -> RespuestaExamen(intentoId, id, opcion) })
+    }
 
     suspend fun completarLeccion(leccionId: Int, cursoId: Int) {
         db.withTransaction {

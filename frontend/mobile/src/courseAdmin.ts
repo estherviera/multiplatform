@@ -11,10 +11,21 @@ export type AdminCourse = {
 export type AdminCompany = { id: string; name: string; role: 'company_admin' | 'trainer' };
 export type AdminTrainer = { id: string; displayName: string };
 export type Page<T> = { items: T[]; limit: number; offset: number; hasMore: boolean };
-export type AdminCoursePage = Page<AdminCourse> & { platformAvailable: boolean };
+export type AdminCoursePage = Page<AdminCourse> & { platformAvailable: boolean; staffAccess?: boolean };
 
 type Request = { token: string; signal: AbortSignal };
 export type Scope = 'staff' | 'platform';
+export type EditableLesson = {
+  title: string; activityKey: string; kind: 'text' | 'exercise'; body: string;
+  resourceUrl?: string | null; prerequisiteKey?: string | null;
+  exercise?: {
+    maxAttempts: number; passingScorePercent: number;
+    questions: { prompt: string; options: string[]; correctOption: number }[];
+  } | null;
+};
+export type EditableRevision = {
+  id: string; number: number; modules: { title: string; lessons: EditableLesson[] }[];
+};
 export type CourseEdit =
   | { kind: 'rename'; title: string }
   | { kind: 'classify'; categoryId: string | null; topicIds: string[] }
@@ -32,6 +43,8 @@ const errorMessages: Record<string, string> = {
   course_archived: 'Los cursos archivados conservan su último temario.',
   platform_profile_required: 'Crea primero un perfil de Nexora para publicar el temario.',
   persistence_unavailable: 'El servidor no pudo consultar la base de datos. Inténtalo de nuevo.',
+  not_found: 'Esta función no está disponible en el servidor configurado. Comprueba que Ktor está actualizado.',
+  auth_verifier_unavailable: 'El servidor no pudo verificar la sesión con Supabase. Inténtalo de nuevo.',
 };
 
 export class CourseAdminError extends Error {
@@ -61,6 +74,26 @@ function object(value: unknown): value is Record<string, unknown> {
 
 function strings(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(item => typeof item === 'string');
+}
+
+function editableLesson(value: unknown): value is EditableLesson {
+  if (!object(value) || typeof value.title !== 'string' || typeof value.activityKey !== 'string' ||
+      typeof value.body !== 'string' || (value.resourceUrl != null && typeof value.resourceUrl !== 'string') ||
+      (value.prerequisiteKey != null && typeof value.prerequisiteKey !== 'string')) return false;
+  if (value.kind === 'text') return value.exercise == null;
+  const exercise = value.exercise;
+  return value.kind === 'exercise' && object(exercise) &&
+    Number.isInteger(exercise.maxAttempts) && Number.isInteger(exercise.passingScorePercent) &&
+    Array.isArray(exercise.questions) && exercise.questions.every(question =>
+      object(question) && typeof question.prompt === 'string' && strings(question.options) &&
+      Number.isInteger(question.correctOption));
+}
+
+function editableRevision(value: unknown): value is EditableRevision {
+  return object(value) && typeof value.id === 'string' && typeof value.number === 'number' &&
+    Number.isSafeInteger(value.number) && value.number > 0 && Array.isArray(value.modules) &&
+    value.modules.every(module => object(module) && typeof module.title === 'string' &&
+      Array.isArray(module.lessons) && module.lessons.every(editableLesson));
 }
 
 function course(value: unknown): value is AdminCourse {
@@ -103,7 +136,12 @@ export function createCourseAdminApi(baseUrl: string, request: typeof fetch = fe
   const id = encodeURIComponent;
 
   async function call(path: string, method: Parameters<typeof send>[1], session: Request, body?: unknown) {
-    const response = await send(api + path, method, session.token, session.signal, body);
+    const response = await send(api + path, method, session.token, session.signal, body).catch(error => {
+      if (error instanceof TypeError || error instanceof Error && error.name === 'AbortError') {
+        throw new Error('No se pudo conectar con Ktor. Comprueba la conexión e inténtalo de nuevo.');
+      }
+      throw error;
+    });
     if (response.status === 401) return null;
     if (response.status >= 400) {
       const error = object(response.error) ? response.error.error : undefined;
@@ -122,7 +160,8 @@ export function createCourseAdminApi(baseUrl: string, request: typeof fetch = fe
       const result = await call(base + '?' + query, 'GET', session);
       if (result === null) return null;
       return { ...page(result.data, course),
-        platformAvailable: object(result.data) && result.data.platformAvailable === true };
+        platformAvailable: object(result.data) && result.data.platformAvailable === true,
+        ...(object(result.data) && typeof result.data.staffAccess === 'boolean' ? { staffAccess: result.data.staffAccess } : {}) };
     },
     async companies(session: Request, offset: number): Promise<Page<AdminCompany> | null> {
       const result = await call('/me/companies?limit=100&offset=' + offset, 'GET', session);
@@ -133,6 +172,19 @@ export function createCourseAdminApi(baseUrl: string, request: typeof fetch = fe
     async trainers(companyId: string, session: Request, offset: number): Promise<Page<AdminTrainer> | null> {
       const result = await call('/companies/' + id(companyId) + '/course-trainers?limit=50&offset=' + offset, 'GET', session);
       return result === null ? null : page(result.data, trainer);
+    },
+    async revision(scope: Scope, item: AdminCourse, session: Request, number?: number) {
+      const path = (scope === 'platform' ? '/platform' : '') +
+        '/companies/' + id(item.companyId) + '/courses/' + id(item.id) + '/revisions/editor';
+      try {
+        const result = await call(path + (number === undefined ? '' : '?number=' + number), 'GET', session);
+        if (result === null) return null;
+        if (!editableRevision(result.data)) throw new Error('El servidor devolvió un temario inesperado.');
+        return result.data;
+      } catch (error) {
+        if (number === undefined && error instanceof CourseAdminError && error.code === 'syllabus_not_found') return undefined;
+        throw error;
+      }
     },
     async create(companyId: string, title: string, session: Request) {
       return (await call('/companies/' + id(companyId) + '/courses', 'POST', session, { title })) === null ? null : true;

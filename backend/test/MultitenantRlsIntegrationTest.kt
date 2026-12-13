@@ -3,12 +3,14 @@ package com.nexora.backend
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.nexora.backend.adapter.persistence.postgres.PostgresEnrollmentRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresLearningRepository
+import com.nexora.backend.adapter.persistence.postgres.PostgresPrivateMediaRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresTutorChatRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresStaffCourseAdministration
 import com.nexora.backend.adapter.persistence.postgres.PostgresPlatformCompanyRepository
 import com.nexora.backend.adapter.persistence.postgres.PlatformDatabaseConfig
 import com.nexora.backend.adapter.persistence.postgres.PostgresPlatformPool
 import com.nexora.backend.application.courses.CourseAdminFilter
+import com.nexora.backend.application.courses.CatalogFilters
 import com.nexora.backend.application.courses.PlatformCourseChange
 import com.nexora.backend.domain.auth.GlobalAdminPrincipal
 import com.nexora.backend.application.chat.TutorChatService
@@ -24,6 +26,11 @@ import com.nexora.backend.application.learning.SyllabusDraft
 import com.nexora.backend.application.learning.ExerciseDraft
 import com.nexora.backend.application.learning.QuestionDraft
 import com.nexora.backend.application.learning.buildModules
+import com.nexora.backend.application.media.MediaScope
+import com.nexora.backend.application.media.MediaStorageUnavailableException
+import com.nexora.backend.application.media.MediaTarget
+import com.nexora.backend.application.media.PrivateMediaService
+import com.nexora.backend.application.media.PrivateObjectStore
 import com.nexora.backend.application.multitenant.DomainConflictException
 import com.nexora.backend.application.multitenant.ResourceNotFoundException
 import com.nexora.backend.domain.courses.CourseStatus
@@ -684,6 +691,50 @@ class MultitenantRlsIntegrationTest {
     }
 
     @Test
+    fun `lesson PDFs follow the pinned revision and failed uploads stay invisible in PostgreSQL`() =
+        withPublishedCourse(priceMinor = 0) { fixture, courseId, transactions ->
+            val enrollments = EnrollmentService(transactions, PostgresEnrollmentRepository())
+            val learning = LearningService(transactions, PostgresLearningRepository())
+            val draft = SyllabusDraft(listOf(ModuleDraft("Materiales", listOf(LessonDraft("intro", "Introducción", LessonKind.TEXT)))))
+            val first = learning.publishRevision(fixture.trainerA, fixture.companyA, courseId, draft)
+            enrollments.enrollInFreeCourse(fixture.memberA, courseId)
+            assertEquals(first.id, learning.openCourse(fixture.memberA, courseId).revision.id)
+            val latest = learning.publishRevision(fixture.trainerA, fixture.companyA, courseId, draft)
+            assertEquals(latest.id, learning.latestAuthorRevision(fixture.trainerA, fixture.companyA, courseId).id)
+            assertFailsWith<ResourceNotFoundException> { learning.latestAuthorRevision(fixture.adminB, fixture.companyA, courseId) }
+            val target = MediaTarget(MediaScope.LESSON, latest.modules.single().lessons.single().id)
+            val bytes = "%PDF-1.7\nSynthetic storage fixture".toByteArray()
+            val stored = mutableMapOf<UUID, ByteArray>()
+            var available = true
+            val storage = object : PrivateObjectStore {
+                override suspend fun put(id: UUID, contentType: String, bytes: ByteArray) {
+                    if (!available) throw MediaStorageUnavailableException()
+                    stored[id] = bytes
+                }
+
+                override suspend fun sign(id: UUID, ttlSeconds: Int): URI {
+                    assertEquals(60, ttlSeconds)
+                    check(stored.containsKey(id))
+                    return URI("https://media.example.test/$id")
+                }
+            }
+            val media = PrivateMediaService(transactions, PostgresPrivateMediaRepository(), storage) { true }
+            val uploaded = media.upload(fixture.trainerA, target, "application/pdf", bytes)
+            assertTrue(bytes.contentEquals(stored.getValue(uploaded.id)))
+            assertFailsWith<ResourceNotFoundException> { media.upload(fixture.adminB, target, "application/pdf", bytes) }
+            assertFailsWith<ResourceNotFoundException> { media.download(fixture.memberA, uploaded.id) }
+            assertFailsWith<ResourceNotFoundException> { media.download(fixture.adminB, uploaded.id) }
+            enrollments.enrollInFreeCourse(fixture.outsider, courseId)
+            assertEquals(latest.id, learning.openCourse(fixture.outsider, courseId).revision.id)
+            assertEquals(listOf(uploaded), media.list(fixture.outsider, target))
+            assertEquals("media.example.test", media.download(fixture.outsider, uploaded.id).host)
+            available = false
+            assertFailsWith<MediaStorageUnavailableException> { media.upload(fixture.trainerA, target, "application/pdf", bytes) }
+            assertEquals(listOf(uploaded), media.list(fixture.trainerA, target))
+            assertEquals(listOf(uploaded), media.list(fixture.outsider, target))
+        }
+
+    @Test
     fun `real PostgreSQL opens one tutor conversation and isolates participants`() = withPublishedCourse(priceMinor = 0) { fixture, courseId, transactions ->
         val enrollments = EnrollmentService(transactions, PostgresEnrollmentRepository())
         val chat = TutorChatService(transactions, PostgresTutorChatRepository())
@@ -747,6 +798,9 @@ class MultitenantRlsIntegrationTest {
         assertFalse(trainer.actions.assignTrainers)
         assertEquals(otherCourse, staff.list(fixture.adminB, filter, page).items.single().id)
         assertTrue(staff.list(fixture.memberA, filter, page).items.isEmpty())
+        assertTrue(staff.hasStaffAccess(fixture.adminA))
+        assertTrue(staff.hasStaffAccess(fixture.trainerA))
+        assertFalse(staff.hasStaffAccess(fixture.memberA))
         assertTrue(staff.list(fixture.trainerA, CourseAdminFilter(fixture.companyB, null), page).items.isEmpty())
         assertEquals(fixture.trainerA.userId, staff.listTrainers(fixture.adminA, fixture.companyA, page).items.single().id)
         assertFailsWith<ResourceNotFoundException> { staff.listTrainers(fixture.adminB, fixture.companyA, page) }
@@ -757,6 +811,20 @@ class MultitenantRlsIntegrationTest {
         val password = requireNotNull(System.getenv("NEXORA_PLATFORM_PASSWORD"))
         PostgresPlatformPool.create(PlatformDatabaseConfig(jdbcUrl, "app_platform", password)).use { pool ->
             val platform = PostgresPlatformCompanyRepository(pool)
+            openMigratorConnection().use { conn ->
+                conn.prepareStatement("UPDATE nexora.courses SET title = title || ? WHERE id IN (?, ?)").use { statement ->
+                    statement.setString(1, " $courseId")
+                    statement.setObject(2, courseId)
+                    statement.setObject(3, otherCourse)
+                    statement.executeUpdate()
+                }
+            }
+            val search = CourseAdminFilter(null, courseId.toString())
+            val firstPage = platform.listGlobal(platformActor, search, PageRequest(limit = 1, offset = 0))
+            val secondPage = platform.listGlobal(platformActor, search, PageRequest(limit = 1, offset = 1))
+            assertTrue(firstPage.hasMore)
+            assertFalse(secondPage.hasMore)
+            assertEquals(setOf(courseId, otherCourse), (firstPage.items + secondPage.items).map { it.id }.toSet())
             assertEquals(otherCourse, platform.listGlobal(platformActor, CourseAdminFilter(fixture.companyB, null), page).items.single().id)
             val company = CourseAdminFilter(fixture.companyA, "test draft")
             val global = platform.listGlobal(platformActor, company, page).items.single()
@@ -783,12 +851,34 @@ class MultitenantRlsIntegrationTest {
                 )),
             )))))
             platform.changeGlobal(platformActor, fixture.companyA, courseId, PlatformCourseChange.Revise(revision), "req-course-revise")
+            val storedRevision = platform.readRevision(platformActor, fixture.companyA, courseId, 1)
+            assertEquals(revision, storedRevision.modules)
+            assertEquals(platformActor.userId, storedRevision.publishedBy)
+            assertEquals(storedRevision, platform.readRevision(platformActor, fixture.companyA, courseId, null))
+            assertFailsWith<ResourceNotFoundException> {
+                platform.readRevision(platformActor, fixture.companyB, courseId, 1)
+            }
             platform.changeGlobal(platformActor, fixture.companyA, courseId,
                 PlatformCourseChange.Publish(CoursePublicationChange.Publish(CourseVisibility.PUBLIC)), "req-course-2")
+            val catalog = PostgresPublicCourseCatalog(transactions)
+            val catalogFilter = CatalogFilters(companyId = fixture.companyA)
+            assertTrue(catalog.list(catalogFilter, page).items.any { it.id == courseId })
+            val enrollment = EnrollmentService(transactions, PostgresEnrollmentRepository())
+            val learning = LearningService(transactions, PostgresLearningRepository())
+            enrollment.enrollInFreeCourse(fixture.memberA, courseId)
+            val opened = learning.openCourse(fixture.memberA, courseId)
             assertFailsWith<DomainConflictException> {
                 platform.changeGlobal(platformActor, fixture.companyA, courseId, PlatformCourseChange.Rename("Invalid"), null)
             }
             platform.changeGlobal(platformActor, fixture.companyA, courseId, PlatformCourseChange.Archive, "req-course-3")
+            assertTrue(catalog.list(catalogFilter, page).items.none { it.id == courseId })
+            assertEquals(courseId, enrollment.listMyEnrollments(fixture.memberA, page).items.single().enrollment.courseId)
+            val archived = learning.openCourse(fixture.memberA, courseId)
+            assertEquals(opened.revision.id, archived.revision.id)
+            assertFalse(archived.canProgress)
+            assertFailsWith<DomainConflictException> {
+                learning.completeLesson(fixture.memberA, courseId, opened.revision.modules.single().lessons.first().id)
+            }
             val updated = staff.list(fixture.adminA, filter, page).items.single()
             assertEquals("Renamed", updated.title)
             assertEquals("archived", updated.status)
@@ -856,6 +946,7 @@ class MultitenantRlsIntegrationTest {
             } finally {
                 openMigratorConnection().use { conn ->
                     val statements = listOf(
+                        "DELETE FROM nexora.private_media WHERE course_id = ?",
                         """DELETE FROM nexora.lesson_completions WHERE enrollment_id IN
                             (SELECT id FROM nexora.enrollments WHERE course_id = ?)""",
                         "DELETE FROM nexora.enrollment_revisions WHERE course_id = ?",

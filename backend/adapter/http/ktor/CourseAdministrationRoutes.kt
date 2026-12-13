@@ -43,6 +43,7 @@ internal fun Route.registerCourseAdministrationRoutes(
                 "limit" to page.limit,
                 "offset" to page.offset,
                 "hasMore" to page.hasMore,
+                "staffAccess" to (page.items.isNotEmpty() || service.hasStaffAccess(actor)),
                 "platformAvailable" to (platform != null && actor.userId == globalAdminId),
             ))
         }
@@ -62,6 +63,15 @@ internal fun Route.registerCourseAdministrationRoutes(
         call.respond(PagedResponse(page.items, page.limit, page.offset, page.hasMore))
     }
     route("/api/v1/platform/companies/{companyId}/courses/{courseId}") {
+        get("/revisions/editor") {
+            val actor = call.authorizeCoursePlatform(authorizer, clientIpResolver, limiter, "read_revision") ?: return@get
+            val service = platform ?: throw persistenceUnavailable()
+            val revision = service.readRevision(
+                actor, call.parseCanonicalUuidParam("companyId"), call.parseCanonicalUuidParam("courseId"),
+                call.requestedRevisionNumber(),
+            )
+            call.respond(revisionBody(revision, includeAnswers = true))
+        }
         patch {
             val actor = call.authorizeCoursePlatform(authorizer, clientIpResolver, limiter, "rename") ?: return@patch
             val title = call.receiveDraftTitle().trim()

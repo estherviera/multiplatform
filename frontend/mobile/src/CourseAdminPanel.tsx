@@ -8,22 +8,24 @@ import type { RunVerified } from './session';
 import { CourseAdminEditor } from './CourseAdminEditor';
 import { AdminButton, messageOf } from './CourseAdminControls';
 import { color, displayFont, ui } from './design';
+import type { LessonMediaApi } from './lessonMedia';
 
 
 type Props = {
   api: CourseAdminApi;
+  media: LessonMediaApi;
   auth: ReturnType<typeof createAuthApi>;
   getTaxonomy: (signal?: AbortSignal) => Promise<CatalogTaxonomy>;
   runVerified: RunVerified;
 };
 type CourseList = { kind: 'loading' } | { kind: 'ready'; page: AdminCoursePage } |
-  { kind: 'error'; message: string } | { kind: 'mfa' };
+  { kind: 'error'; message: string } | { kind: 'mfa'; expired: boolean };
 type Editor = { kind: 'new' } | { kind: 'existing'; item: AdminCourse };
 
 const statusLabel = { draft: 'Borrador', published: 'Publicado', archived: 'Archivado' };
 const visibilityLabel = { public: 'Público', private: 'Privado', unlisted: 'No listado' };
 
-export function CourseAdminPanel({ api, auth, getTaxonomy, runVerified }: Props) {
+export function CourseAdminPanel({ api, media, auth, getTaxonomy, runVerified }: Props) {
   const { width } = useWindowDimensions();
   const wide = width >= 1150;
   const [scope, setScope] = useState<Scope>('staff');
@@ -44,6 +46,26 @@ export function CourseAdminPanel({ api, auth, getTaxonomy, runVerified }: Props)
   const inFlight = useRef(false);
   const getTrainers = useCallback((id: string, pageOffset: number) =>
     runVerified((token, signal) => api.trainers(id, { token, signal }, pageOffset)), [api, runVerified]);
+  const getRevision = useCallback(async (item: AdminCourse, number?: number) => {
+    try {
+      const read = await runVerified(async (token, signal) => {
+        const result = await api.revision(scope, item, { token: scope === 'platform' ? elevated ?? token : token, signal }, number);
+        if (scope === 'platform' && elevated && result === null) {
+          throw new CourseAdminError(403, 'mfa_reauthentication_required');
+        }
+        return result === null ? null : { revision: result };
+      });
+      return read ? read.revision : null;
+    } catch (error) {
+      if (error instanceof CourseAdminError && error.requiresMfa) {
+        setEditor(undefined);
+        setList({ kind: 'mfa', expired: error.code === 'mfa_reauthentication_required' });
+        setNotice('Verifica de nuevo tu identidad para continuar.');
+        return null;
+      }
+      throw error;
+    }
+  }, [api, runVerified, scope, elevated]);
 
   useEffect(() => {
     let current = true;
@@ -69,7 +91,8 @@ export function CourseAdminPanel({ api, auth, getTaxonomy, runVerified }: Props)
     }).catch(error => {
       if (!current) return;
       setList(error instanceof CourseAdminError && error.requiresMfa
-        ? { kind: 'mfa' } : { kind: 'error', message: messageOf(error) });
+        ? { kind: 'mfa', expired: error.code === 'mfa_reauthentication_required' }
+        : { kind: 'error', message: messageOf(error) });
     });
     return () => { current = false; };
   }, [api, runVerified, scope, elevated, offset, companyId, search, refresh]);
@@ -78,6 +101,9 @@ export function CourseAdminPanel({ api, auth, getTaxonomy, runVerified }: Props)
     setEditor(undefined);
     setNotice('');
     setScope(next);
+    setInput('');
+    setSearch('');
+    setCompanyId(undefined);
     setOffset(0);
     setList({ kind: 'loading' });
     if (next === 'staff') setElevated(undefined);
@@ -120,7 +146,7 @@ export function CourseAdminPanel({ api, auth, getTaxonomy, runVerified }: Props)
     } catch (error) {
       if (error instanceof CourseAdminError && error.requiresMfa) {
         setEditor(undefined);
-        setList({ kind: 'mfa' });
+        setList({ kind: 'mfa', expired: error.code === 'mfa_reauthentication_required' });
         setNotice('Verifica de nuevo tu identidad para continuar.');
         return;
       }
@@ -150,18 +176,21 @@ export function CourseAdminPanel({ api, auth, getTaxonomy, runVerified }: Props)
         )}
       </View>
       {platformAvailable && <View style={styles.row}>
-        <AdminButton label="Mis empresas" selected={scope === 'staff'} disabled={busy}
+        <AdminButton label="Mis empresas y asignaciones" selected={scope === 'staff'} disabled={busy}
           onPress={() => { if (scope !== 'staff') changeScope('staff'); }} secondary />
         <AdminButton label="Toda la plataforma" icon="shield-checkmark-outline" selected={scope === 'platform'} disabled={busy}
           onPress={() => { if (scope !== 'platform') changeScope('platform'); }} secondary />
       </View>}
+      {scope === 'staff' && page && !page.platformAvailable && (
+        <Text style={styles.muted}>Esta sesión no tiene acceso a Toda la plataforma.</Text>
+      )}
       {notice !== '' && <Text style={styles.notice} accessibilityLiveRegion="polite">{notice}</Text>}
       {scope === 'staff' && companyError !== '' && (
         <View style={styles.row}><Text style={styles.muted}>{companyError}</Text>
           <AdminButton label="Reintentar" disabled={busy} secondary onPress={() => setRefresh(value => value + 1)} /></View>
       )}
       {list.kind === 'mfa' ? (
-        <MfaPrompt auth={auth} runVerified={runVerified} onVerified={token => {
+        <MfaPrompt auth={auth} runVerified={runVerified} expired={list.expired} onVerified={token => {
           setNotice('');
           setElevated(token);
           setRefresh(value => value + 1);
@@ -198,7 +227,9 @@ export function CourseAdminPanel({ api, auth, getTaxonomy, runVerified }: Props)
               {list.kind === 'loading' && <ActivityIndicator style={styles.spinner} color={color.accent} accessibilityLabel="Cargando cursos" />}
               {list.kind === 'error' && <Text style={styles.inlineError} accessibilityLiveRegion="polite">{list.message}</Text>}
               {page?.items.length === 0 && <Text style={styles.empty}>
-                {search ? 'No hay resultados para la búsqueda.' : 'No hay cursos disponibles en este ámbito.'}
+                {scope === 'staff' && page.staffAccess === false
+                  ? 'Tu cuenta no tiene un rol activo de administrador de empresa o formador.'
+                  : search ? 'No hay resultados para la búsqueda.' : 'No hay cursos disponibles en este ámbito.'}
               </Text>}
               {page?.items.map(item => {
                 const current = item.id === selected?.id;
@@ -230,7 +261,9 @@ export function CourseAdminPanel({ api, auth, getTaxonomy, runVerified }: Props)
           {editor && (
             <CourseAdminEditor key={editor.kind === 'new' ? 'new' : editor.item.id} item={selected}
               createCompanies={createCompanies} initialCompanyId={companyId} getTaxonomy={getTaxonomy}
-              getTrainers={getTrainers}
+              getTrainers={getTrainers} getRevision={getRevision}
+              media={scope === 'staff' ? media : undefined} runVerified={runVerified}
+              onMediaBusyChange={setBusy}
               onClose={() => setEditor(undefined)} onSave={save} busy={busy} />
           )}
         </View>
@@ -239,8 +272,9 @@ export function CourseAdminPanel({ api, auth, getTaxonomy, runVerified }: Props)
   );
 }
 
-function MfaPrompt({ auth, runVerified, onVerified }: Pick<Props, 'auth' | 'runVerified'> & {
+function MfaPrompt({ auth, runVerified, onVerified, expired }: Pick<Props, 'auth' | 'runVerified'> & {
   onVerified: (token: string) => void;
+  expired: boolean;
 }) {
   const [factors, setFactors] = useState<TotpFactor[]>();
   const [factorId, setFactorId] = useState('');
@@ -277,7 +311,9 @@ function MfaPrompt({ auth, runVerified, onVerified }: Pick<Props, 'auth' | 'runV
   }
   return <View style={styles.mfa}>
     <Text style={styles.heading} accessibilityRole="header">Verifica tu identidad</Text>
-    <Text style={styles.muted}>La vista de plataforma requiere un código reciente de tu autenticador.</Text>
+    <Text style={styles.muted}>{expired
+      ? 'La verificación anterior ya no es válida. Introduce un código nuevo de tu autenticador.'
+      : 'La vista de plataforma requiere un código reciente de tu autenticador.'}</Text>
     {!factors ? <ActivityIndicator color={color.accent} /> : factors.length ? <>
       {factors.length > 1 && <View style={styles.row}>{factors.map((item, index) => (
         <AdminButton key={item.id} label={item.label + ' ' + (index + 1)} selected={item.id === factorId}

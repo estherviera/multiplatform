@@ -47,6 +47,8 @@ interface LearningRepository {
 
     fun findLatestRevision(session: TransactionalSession, courseId: UUID): CourseRevision?
 
+    fun findRevisionByNumber(session: TransactionalSession, courseId: UUID, number: Int): CourseRevision?
+
     fun lockLearnerContext(session: TransactionalSession, courseId: UUID): LearnerContext?
 
     fun pinRevision(session: TransactionalSession, enrollmentId: UUID, revisionId: UUID, pinnedAt: Instant)

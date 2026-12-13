@@ -1,10 +1,10 @@
 # Backend de Nexora
 
-Servicio local en Kotlin/JVM con SQLite. Requiere JDK 17 o superior. Desde la raíz del repositorio:
+La aplicación arranca Ktor con `run` o `runSaas`. El comando `runLegacyDemo` abre el servicio de demostración en Kotlin/JVM con SQLite. Requiere JDK 17 o superior. Desde la raíz del repositorio:
 
 ```powershell
 .\gradlew.bat -p backend test
-.\gradlew.bat -p backend run
+.\gradlew.bat -p backend runLegacyDemo
 ```
 
 El servicio escucha en `http://127.0.0.1:3000`. Puedes cambiar el puerto con `PORT` y la ruta de SQLite con `DATABASE_PATH`. Por defecto, Gradle ejecuta el servicio desde `backend/` y la base se guarda en `backend/data/nexora.db`.
@@ -259,6 +259,8 @@ Mantén el bucket privado y sin políticas de acceso directo para el cliente. Cl
 
 La subida recibe bytes con el tipo de contenido correspondiente. El endpoint de descarga devuelve una URL temporal que se debe tratar como credencial. Para el chat, abre SSE con la cabecera de autorización y reanuda con el último ID de evento recibido. Los contratos están en [OpenAPI](../docs/openapi/nexora-saas-v1.yaml).
 
+Un formador activo asignado puede consultar `GET /api/v1/companies/{companyId}/courses/{courseId}/revisions/latest` para obtener los IDs de las lecciones de la revisión actual. La respuesta incluye títulos e identificadores, con `404 syllabus_not_found` si falta el temario. Expo utiliza la lección elegida en `POST /api/v1/media/lesson/{targetId}`, con bytes PDF en el cuerpo. El lector usa los IDs de la revisión fijada a la matrícula. Los límites de Nexora son 5 MiB por archivo, hasta cinco adjuntos por destino y 50 MiB por curso. Solo se listan archivos publicados tras completar el análisis y la subida.
+
 ## Alcance de Fase 8 (notificaciones in-app, certificados, branding e informes)
 
 La Fase 8 implementa en servidor (`V18`–`V21`) y en el cliente Expo (`frontend/mobile/`): branding estructurado no ejecutable, informes académicos agregados de solo lectura e historial de auditoría, certificados inmutables ligados a la revisión evaluada al 100 % y bandeja duradera de notificaciones in-app con preferencias opt-out por usuario. Quedan fuera de alcance de esta fase las notificaciones push externas (FCM/APNs) y el envío de correos SMTP.
@@ -281,7 +283,11 @@ Al arrancar, Ktor comprueba current_user, session_user, los atributos del rol de
 
 Aplica la migración `V22__course_administration.sql` con Flyway y reinicia Ktor. El panel Expo usa JWT de Supabase y consulta `GET /api/v1/me/course-administration`. El servidor calcula las acciones disponibles para cada curso; los endpoints de escritura vuelven a comprobar los permisos y el estado actual al guardar.
 
+El inventario personal incluye `staffAccess` para distinguir la falta de una membresía de gestión activa de un inventario vacío. `platformAvailable` habilita la entrada al inventario global para la identidad configurada cuando su ejecutor está disponible. El endpoint global exige MFA reciente en cada solicitud. Archivar un curso lo retira del catálogo y conserva la lectura de las revisiones fijadas a matrículas existentes, sin nuevo progreso. La operación global queda en el registro de auditoría.
+
 El cliente web ofrece acceso directo en `/admin`. Cada cuenta inicia sesión con sus propias credenciales de Supabase Auth. Los permisos se determinan por su UUID y sus membresías o asignaciones activas. La demo incluye scripts para preparar cuentas de prueba y asociar la cuenta del dueño a Ktor. [Acceso web y cuentas de la demo](../frontend/mobile/README.md#administrar-cursos)
+
+El editor carga el contenido completo mediante `GET .../revisions/editor`. Se puede elegir una versión anterior con `?number=N` y usarla para preparar una nueva revisión. El formador asignado accede por la ruta de su empresa y el administrador global por la ruta de plataforma con MFA reciente. Este último acceso requiere V24. Las matrículas que ya tienen una versión fijada conservan esa versión.
 
 | Rol efectivo | Cursos visibles | Acciones |
 | --- | --- | --- |
@@ -293,3 +299,7 @@ El cliente web ofrece acceso directo en `/admin`. Cada cuenta inicia sesión con
 El ámbito global se habilita con `NEXORA_GLOBAL_ADMIN_SUB` y la conexión dedicada `NEXORA_PLATFORM_JDBC_URL`, `NEXORA_PLATFORM_USER` y `NEXORA_PLATFORM_PASSWORD`. Ktor verifica la sesión viva y un TOTP reciente en cada solicitud global. Las funciones de V22 conceden a `app_platform` solo las operaciones globales de curso definidas y registran cada escritura en `nexora.audit_events` en la misma transacción. Mantén la contraseña del rol en el servidor, con la misma custodia y límites de red indicados para la creación de empresas.
 
 El dueño de la plataforma necesita un perfil de Nexora para publicar temarios. La cuenta titular puede crearlo mediante `PUT /api/v1/me/profile` con `displayName`. Las revisiones son inmutables y las matrículas que ya tienen una revisión fijada la conservan. Publicar o archivar conserva el requisito de formador principal activo. [Contrato OpenAPI](../docs/openapi/nexora-saas-v1.yaml)
+
+## Catálogo importado desde Android
+
+La migración V23 añade una descripción opcional a `GET /api/v1/catalog/courses`. Las fichas anteriores sin descripción conservan su respuesta. `importAndroidCatalog` importa los seis cursos como borradores privados con UUID estables, temario inicial y una asignación de formador por curso. La simulación valida la configuración sin escribir. Consulta el [procedimiento alojado](../docs/postgres-hosted.md#importar-el-catálogo-del-prototipo-android) para preparar las empresas, las cuentas, el despliegue y la verificación.

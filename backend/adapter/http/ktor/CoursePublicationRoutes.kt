@@ -55,6 +55,7 @@ internal fun Route.registerCoursePublicationRoutes(
                     put("companyId", it.companyId)
                     put("companyName", it.companyName)
                     put("title", it.title)
+                    if (it.description.isNotEmpty()) put("description", it.description)
                     put("categoryId", it.categoryId)
                     put("topicIds", it.topicIds)
                     put("priceMinor", it.priceMinor)

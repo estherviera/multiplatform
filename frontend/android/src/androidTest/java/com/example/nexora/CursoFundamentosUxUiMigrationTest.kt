@@ -10,16 +10,21 @@ import com.example.nexora.data.MIGRACION_1_2
 import com.example.nexora.data.MIGRACION_2_3
 import com.example.nexora.data.MIGRACION_3_4
 import com.example.nexora.data.MIGRACION_4_5
+import com.example.nexora.data.MIGRACION_5_6
 import com.example.nexora.data.NexoraDatabase
 import com.example.nexora.data.NexoraRepository
 import com.example.nexora.data.Recurso
 import com.example.nexora.data.TITULO_MODULO_INICIAL
+import com.example.nexora.data.MaterialUx
+import com.example.nexora.data.modulosUxUi
+import com.example.nexora.data.unidadesUxUi
 import androidx.sqlite.db.SupportSQLiteDatabase
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -33,6 +38,9 @@ class CursoFundamentosUxUiMigrationTest {
 
     @Test
     fun migraDesdeVersion4() = comprobarMigracion(4)
+
+    @Test
+    fun migraDesdeVersion5() = comprobarMigracion(5)
 
     private fun comprobarMigracion(versionInicial: Int) {
         runBlocking(Dispatchers.IO) {
@@ -53,7 +61,7 @@ class CursoFundamentosUxUiMigrationTest {
 
             suspend fun abrirBase(action: suspend (NexoraDatabase) -> Unit) {
                 val db = Room.databaseBuilder(context, NexoraDatabase::class.java, nombre)
-                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5)
+                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6)
                     .build()
                 try {
                     action(db)
@@ -78,47 +86,45 @@ class CursoFundamentosUxUiMigrationTest {
                         "INSERT INTO recursos(id, empresaId, titulo, tipo, tamano) VALUES (?, ?, ?, ?, ?)",
                         arrayOf<Any>(recursoAnterior.id, recursoAnterior.empresaId, recursoAnterior.titulo, recursoAnterior.tipo, recursoAnterior.tamano)
                     )
-                    if (versionInicial == 4) {
+                    if (versionInicial >= 4) {
                         MIGRACION_3_4.migrate(sqlite)
-                        sqlite.execSQL("UPDATE modulos SET titulo = 'Fundamentos previos' WHERE cursoId = 1 AND orden = 1")
+                        if (versionInicial == 5) MIGRACION_4_5.migrate(sqlite)
                     }
                     sqlite.version = versionInicial
                 }
                 abrirBase { db ->
-                    assertEquals(
-                        curso.copy(titulo = CursoFundamentosUxUi.titulo, descripcion = CursoFundamentosUxUi.descripcion),
-                        db.cursoDao().porId(curso.id)
-                    )
-                    assertEquals(
-                        lecciones.mapIndexed { index, leccion ->
-                            leccion.copy(titulo = CursoFundamentosUxUi.lecciones[index].titulo)
-                        },
-                        db.leccionDao().porCurso(curso.id).first().map { it.copy(moduloId = 0) }
-                    )
+                    val cursoMigrado = checkNotNull(db.cursoDao().porId(curso.id))
+                    assertEquals(CursoFundamentosUxUi.titulo, cursoMigrado.titulo)
+                    assertEquals(2 * 100 / unidadesUxUi.size, cursoMigrado.progreso)
+                    val leccionesMigradas = db.leccionDao().porCurso(curso.id).first()
+                    assertEquals(unidadesUxUi.map { it.titulo }, leccionesMigradas.map { it.titulo })
+                    unidadesUxUi.forEachIndexed { index, unidad ->
+                        val previo = unidad.leccionPrevia?.let { lecciones[it - 1] }
+                        if (previo != null) {
+                            assertEquals(previo.id, leccionesMigradas[index].id)
+                            assertEquals(previo.completada, leccionesMigradas[index].completada)
+                        }
+                    }
                     assertEquals(otroCurso, db.cursoDao().porId(otroCurso.id))
                     val moduloOtroCurso = db.formacionDao().modulos(otroCurso.id).first().single()
                     assertEquals(TITULO_MODULO_INICIAL, moduloOtroCurso.modulo.titulo)
                     assertEquals(otraLeccion.copy(moduloId = moduloOtroCurso.modulo.id), moduloOtroCurso.lecciones.single().leccion)
                     assertEquals(emptyList<Leccion>(), db.formacionDao().modulos(cursoVacio.id).first().single().lecciones)
                     val modulos = db.formacionDao().modulos(curso.id).first()
-                    val formacion = modulos.flatMap { it.lecciones }
-                    val titulos = demo.lecciones.map { it.modulo }.toMutableList()
-                    if (versionInicial == 4) titulos[0] = "Fundamentos previos"
-                    assertEquals(titulos, modulos.map { it.modulo.titulo })
-                    assertEquals(demo.lecciones.map { it.explicacion }, formacion.map { it.detalle?.explicacion })
-                    assertEquals(
-                        demo.lecciones.map { leccion -> leccion.recursos.map { it.obligatorio } },
-                        formacion.map { fila -> fila.recursos.sortedBy { it.enlace.orden }.map { it.enlace.obligatorio } }
-                    )
-                    val compartidoDiseno = formacion[2].recursos.single { it.recurso.titulo == "Lista de revisión de interfaz y accesibilidad" }
-                    val compartidoPrueba = formacion[3].recursos.single { it.recurso.id == compartidoDiseno.recurso.id }
+                    val formacion = modulos.flatMap { it.lecciones }.sortedBy { it.leccion.orden }
+                    assertEquals(modulosUxUi, modulos.map { it.modulo.titulo })
+                    assertEquals(unidadesUxUi.map { it.explicacion }, formacion.map { it.detalle?.explicacion })
+                    val compartidoDiseno = formacion.single { it.leccion.id == lecciones[2].id }
+                        .recursos.single { it.recurso.titulo == "Lista de revisión de interfaz y accesibilidad" }
+                    val compartidoPrueba = formacion.single { it.leccion.id == lecciones[3].id }
+                        .recursos.single { it.recurso.id == compartidoDiseno.recurso.id }
                     assertEquals(compartidoDiseno.recurso, compartidoPrueba.recurso)
                     val indice = db.recursoDao().porEmpresa("pixel").first()
                     assertEquals(recursoAnterior, indice.single { it.id == recursoAnterior.id })
-                    assertEquals(7, indice.count { !it.contenido.isNullOrBlank() })
+                    assertEquals(7 + MaterialUx.entries.size, indice.count { !it.contenido.isNullOrBlank() })
+                    assertTrue(indice.any { it.url == MaterialUx.Wcag.url })
                     val sqlite = db.openHelper.writableDatabase
                     sqlite.execSQL("UPDATE modulos SET titulo = 'Fundamentos editados' WHERE id = ?", arrayOf(modulos[0].modulo.id))
-                    sqlite.execSQL("UPDATE lecciones SET moduloId = ? WHERE id = ?", arrayOf(modulos[0].modulo.id, lecciones[1].id))
                     sqlite.execSQL("UPDATE recursos SET contenido = 'Texto editado' WHERE id = ?", arrayOf(compartidoDiseno.recurso.id))
                     val repositorio = NexoraRepository(context, db)
                     repositorio.completarLeccion(lecciones[2].id, curso.id)
@@ -126,19 +132,19 @@ class CursoFundamentosUxUiMigrationTest {
                 }
                 abrirBase { db ->
                     val repositorio = NexoraRepository(context, db)
-                    assertEquals(75, repositorio.obtenerCurso(curso.id)?.progreso)
+                    assertEquals(3 * 100 / unidadesUxUi.size, repositorio.obtenerCurso(curso.id)?.progreso)
                     val modulos = db.formacionDao().modulos(curso.id).first()
                     val formacion = modulos.flatMap { it.lecciones }
-                    assertEquals(4, formacion.size)
+                    assertEquals(15, formacion.size)
                     assertEquals("Fundamentos editados", modulos.first().modulo.titulo)
-                    assertEquals(2, modulos.first().lecciones.size)
+                    assertEquals(3, modulos.first().lecciones.size)
                     assertEquals(2, formacion.flatMap { it.recursos }.count { it.recurso.contenido == "Texto editado" })
                     val indice = db.recursoDao().porEmpresa("pixel").first()
-                    assertEquals(8, indice.size)
+                    assertEquals(8 + MaterialUx.entries.size, indice.size)
                     assertEquals("Texto editado", indice.single { it.titulo == "Lista de revisión de interfaz y accesibilidad" }.contenido)
                     assertEquals(
-                        listOf(true, true, true, false),
-                        repositorio.leccionesPorCurso(curso.id).first().map { it.completada }
+                        setOf(lecciones[0].id, lecciones[1].id, lecciones[2].id),
+                        repositorio.leccionesPorCurso(curso.id).first().filter { it.completada }.map { it.id }.toSet()
                     )
                 }
             } finally {
@@ -149,6 +155,7 @@ class CursoFundamentosUxUiMigrationTest {
 }
 
 internal fun quitarTablasDeCatalogo(db: SupportSQLiteDatabase) {
-    listOf("leccion_recursos", "leccion_detalles", "lecciones", "modulos", "recursos", "cursos", "empresas", "publicaciones")
+    listOf("respuestas_examen", "intentos_examen", "opciones_examen", "preguntas_examen", "examenes",
+        "leccion_recursos", "leccion_detalles", "lecciones", "modulos", "recursos", "cursos", "empresas", "publicaciones")
         .forEach { tabla -> db.execSQL("DROP TABLE $tabla") }
 }

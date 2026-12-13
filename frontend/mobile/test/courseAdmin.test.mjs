@@ -38,3 +38,22 @@ test('sends an elevated edit through the platform endpoint and accepts an empty 
   assert.equal(await api.change('platform', course, { kind: 'classify', categoryId: null, topicIds: [] }, session), true);
   await assert.rejects(() => api.change('platform', course, { kind: 'assign', trainerId: 'other' }, session));
 });
+
+test('reads a historical syllabus with its exercise and prerequisite in both administration scopes', async () => {
+  const item = { id: 'course', companyId: 'company' };
+  const revision = { id: 'revision', number: 2, modules: [{ title: 'Inicio', lessons: [
+    { title: 'Lee', activityKey: 'intro', kind: 'text', body: 'Contenido', resourceUrl: 'https://example.test/intro' },
+    { title: 'Practica', activityKey: 'quiz', kind: 'exercise', body: 'Instrucciones', prerequisiteKey: 'intro',
+      exercise: { maxAttempts: 2, passingScorePercent: 70, questions: [{ prompt: 'A o B', options: ['A', 'B'], correctOption: 1 }] } },
+  ] }] };
+  for (const scope of ['staff', 'platform']) {
+    const api = createCourseAdminApi('http://127.0.0.1:8080', async (url, options) => {
+      assert.equal(url.pathname, '/api/v1' + (scope === 'platform' ? '/platform' : '') +
+        '/companies/company/courses/course/revisions/editor');
+      assert.equal(url.searchParams.get('number'), '2');
+      assert.equal(options.headers.Authorization, 'Bearer test-token');
+      return Response.json(revision);
+    });
+    assert.deepEqual(await api.revision(scope, item, session, 2), revision);
+  }
+});
