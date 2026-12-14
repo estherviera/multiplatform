@@ -48,7 +48,21 @@ import {
 } from './src/catalog';
 
 const localApi = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://127.0.0.1:8080';
-const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim() || localApi;
+const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+const apiUrl = configuredApiUrl || (__DEV__ ? localApi : '');
+const hostedApiConfigured = __DEV__ || hasHostedApi(apiUrl);
+
+function hasHostedApi(value: string) {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase().replace(/\.$/, '');
+    return url.protocol === 'https:' && !!host && !url.username && !url.password &&
+      !host.startsWith('127.') && !host.endsWith('.localhost') &&
+      !['localhost', '0.0.0.0', '10.0.2.2', '[::1]'].includes(host);
+  } catch {
+    return false;
+  }
+}
 const api = createCatalogApi(apiUrl);
 const identity = createIdentityApi(apiUrl);
 const enrollments = createEnrollmentApi(apiUrl);
@@ -79,6 +93,22 @@ type CourseState =
   | { kind: 'ready'; page: CatalogPage };
 
 export default function App() {
+  if (!hostedApiConfigured) {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.safeArea}>
+          <View style={styles.layout}>
+            <Text accessibilityRole="header" style={styles.title}>Nexora no está configurada</Text>
+            <Text style={styles.muted}>Esta compilación necesita la URL HTTPS de la API alojada.</Text>
+          </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
+  return <ConfiguredApp />;
+}
+
+function ConfiguredApp() {
   const [mode, setMode] = useState<AuthMode>();
   const [adminPage, setAdminPage] = useState(isAdminPage);
   const [catalogMounted, setCatalogMounted] = useState(!adminPage);

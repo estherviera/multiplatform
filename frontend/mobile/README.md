@@ -181,3 +181,5 @@ Detén Ktor con `Ctrl+C` en su terminal y vuelve a arrancarlo con la cuenta eleg
 ### URL en un alojamiento web
 
 Compila con `npx expo export --platform web` desde `frontend/mobile`. Define `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_AUTH_URL` y, si usas Supabase alojado, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` antes de compilar. Sirve `dist/` por HTTPS y configura el alojamiento para responder con `index.html` al navegar directamente a `/admin`. Autoriza solo el origen web correspondiente en `NEXORA_CORS_ALLOWED_ORIGINS`. Gestiona las cuentas y membresías de cada empresa mediante los endpoints de invitaciones del backend. [Contrato OpenAPI](../../docs/openapi/nexora-saas-v1.yaml)
+
+Las compilaciones de distribución requieren una URL HTTPS alojada en `EXPO_PUBLIC_API_URL` y muestran un error de configuración si falta. El retorno a la API de loopback se reserva para Metro en desarrollo.
