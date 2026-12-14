@@ -216,6 +216,32 @@ Las contraseñas de las cuentas están en el gestor de secretos del equipo, en l
 5. **Administrador global (3 min).** Entra como administrador global, abre **Usuarios y empresas → Toda la plataforma** e introduce el TOTP. Suspende y reactiva una cuenta de prueba y comprueba que conserva su matrícula y progreso.
 6. **Registro (opcional, 2 min).** En el proyecto aislado (`-Perfil demo-aislado`), crea una cuenta con un correo ficticio desde **Perfil → Crear cuenta**: entra directamente como cliente, sin empresas.
 
+### 5.1 Flujo Fundamentos de UX/UI (organizadora y cliente)
+
+Prueba el permiso de publicación del organizador (V30) y la matrícula del cliente con las cuentas reales `organizadora@nexora.test` y `cliente@nexora.test` en **Pixel Academy**. Requiere Flyway hasta **V30** en el proyecto.
+
+**Preparación (operador de la base, una vez por ensayo).** Ejecuta [`infra/hosted/flujo-ux-ui.sql`](../infra/hosted/flujo-ux-ui.sql) en **SQL Editor**:
+
+1. Ejecuta la consulta del paso 1 del script y copia el **ID exacto** de *Fundamentos de UX/UI* en Pixel Academy.
+2. Pega el ID en `curso_id` y ejecuta el bloque. Solo crea las membresías que falten (organizadora como `company_admin`, cliente como `member`). No toca revisiones, contraseñas ni matrículas.
+3. Si el script se detiene, no ha cambiado nada. Lee el motivo: membresía suspendida, invitada o con otro rol (corrígela en **Usuarios y empresas**), revisión vigente sin lecciones, o cliente ya matriculado en un ensayo anterior. En este último caso usa otra cuenta de cliente de prueba y cambia `correo_cliente`.
+
+**Organizadora.**
+
+1. Inicia sesión con `organizadora@nexora.test`. Abre el menú superior o **Perfil → Administración → Gestión de cursos**.
+2. Abre *Fundamentos de UX/UI*. El temario muestra los cinco módulos de la revisión vigente.
+3. Si el curso está en **Borrador**: elige **Público**, precio `0` y moneda `EUR` y pulsa **Publicar curso**. No hace falta designar formador principal. Si respondiera «Guarda el temario con al menos una lección…», la revisión vigente está vacía: guarda el temario y repite.
+4. Comprueba en **Inicio** que el curso aparece en el catálogo. Cierra sesión.
+
+**Cliente.**
+
+1. Inicia sesión con `cliente@nexora.test` (o la cuenta de prueba elegida).
+2. En **Inicio**, abre *Fundamentos de UX/UI* y pulsa **Matricularme**.
+3. Comprueba que el curso aparece en **Mis cursos** y abre la primera lección.
+4. **Comunidad y tutor → Tutor → Abrir conversación**: si el curso se publicó sin formador principal, la app muestra «Este curso no tiene tutor disponible». Es el comportamiento esperado; el selector de otros formadores queda para una entrega posterior.
+
+Durante cada carga, el indicador aparece centrado en la pantalla.
+
 ## 6. Cuentas de prueba
 
 | Rol | Correo por defecto | Datos necesarios |
@@ -224,6 +250,8 @@ Las contraseñas de las cuentas están en el gestor de secretos del equipo, en l
 | Organizador | `nexora.demo.organizador@example.com` | `company_admin` activo de **Nexora Demo** |
 | Formador | `nexora.demo.formador@example.com` | `trainer` activo asignado al curso de prueba |
 | Cliente | `nexora.demo.cliente@example.com` | Sin empresa al empezar: la invitación se hace en directo |
+| Organizadora (flujo UX/UI) | `organizadora@nexora.test` | `company_admin` activo de **Pixel Academy** (apartado 5.1) |
+| Cliente (flujo UX/UI) | `cliente@nexora.test` | `member` activo de **Pixel Academy** y sin matrícula en el curso |
 
 Las contraseñas solo están en el gestor de secretos, no en este archivo.
 
