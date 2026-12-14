@@ -1007,10 +1007,42 @@ class MultitenantRlsIntegrationTest {
             val learning = LearningService(transactions, PostgresLearningRepository())
             enrollment.enrollInFreeCourse(fixture.memberA, courseId)
             val opened = learning.openCourse(fixture.memberA, courseId)
-            assertFailsWith<DomainConflictException> {
-                platform.changeGlobal(platformActor, fixture.companyA, courseId, PlatformCourseChange.Rename("Invalid"), null)
+            // V31: the global admin moderates published courses (rename) ...
+            val published = platform.listGlobal(platformActor, CourseAdminFilter(fixture.companyA, null), page).items.single { it.id == courseId }
+            assertTrue(published.actions.editTitle)
+            assertTrue(published.actions.archive)
+            platform.changeGlobal(platformActor, fixture.companyA, courseId, PlatformCourseChange.Rename("Renamed live"), "req-course-live")
+            // ... and archives it even with a suspended company and no active primary trainer.
+            fun companyStatus(status: String) = openMigratorConnection().use { conn ->
+                conn.prepareStatement("UPDATE nexora.companies SET status = ? WHERE id = ?").use { statement ->
+                    statement.setString(1, status)
+                    statement.setObject(2, fixture.companyA)
+                    statement.executeUpdate()
+                }
             }
-            platform.changeGlobal(platformActor, fixture.companyA, courseId, PlatformCourseChange.Archive, "req-course-3")
+            openMigratorConnection().use { conn ->
+                conn.prepareStatement("UPDATE nexora.courses SET primary_trainer_id = NULL WHERE id = ?").use { statement ->
+                    statement.setObject(1, courseId)
+                    statement.executeUpdate()
+                }
+            }
+            companyStatus("suspended")
+            try {
+                val suspended = platform.listGlobal(platformActor, CourseAdminFilter(fixture.companyA, null), page).items.single { it.id == courseId }
+                assertEquals("suspended", suspended.companyStatus)
+                assertFalse(suspended.primaryTrainerActive)
+                assertTrue(suspended.actions.archive)
+                assertFalse(suspended.actions.editTitle)
+                assertFalse(suspended.actions.publishRevision)
+                assertFailsWith<ResourceNotFoundException> {
+                    platform.changeGlobal(platformActor, fixture.companyA, courseId, PlatformCourseChange.Rename("Invalid"), null)
+                }
+                platform.changeGlobal(platformActor, fixture.companyA, courseId, PlatformCourseChange.Archive, "req-course-3")
+                assertEquals("archived", platform.listGlobal(platformActor,
+                    CourseAdminFilter(fixture.companyA, null), page).items.single { it.id == courseId }.status)
+            } finally {
+                companyStatus("active")
+            }
             assertTrue(catalog.list(catalogFilter, page).items.none { it.id == courseId })
             assertEquals(courseId, enrollment.listMyEnrollments(fixture.memberA, page).items.single().enrollment.courseId)
             val archived = learning.openCourse(fixture.memberA, courseId)
@@ -1020,14 +1052,14 @@ class MultitenantRlsIntegrationTest {
                 learning.completeLesson(fixture.memberA, courseId, opened.revision.modules.single().lessons.first().id)
             }
             val updated = staff.list(fixture.adminA, filter, page).items.single()
-            assertEquals("Renamed", updated.title)
+            assertEquals("Renamed live", updated.title)
             assertEquals("archived", updated.status)
             assertEquals(category, updated.categoryId)
             openMigratorConnection().use { conn ->
                 conn.prepareStatement("SELECT count(*) FROM nexora.audit_events WHERE actor_user_id = ? AND target_id = ? AND action LIKE 'platform.course.%'").use { statement ->
                     statement.setObject(1, platformActor.userId)
                     statement.setString(2, courseId.toString())
-                    statement.executeQuery().use { rows -> assertTrue(rows.next()); assertEquals(5, rows.getInt(1)) }
+                    statement.executeQuery().use { rows -> assertTrue(rows.next()); assertEquals(6, rows.getInt(1)) }
                 }
                 conn.prepareStatement("""SELECT r.published_by, r.number, l.prerequisite_key, l.exercise->'questions'->0->>'correctOption'
                     FROM nexora.course_revisions r JOIN nexora.revision_lessons l ON l.revision_id = r.id

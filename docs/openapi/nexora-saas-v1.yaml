@@ -535,7 +535,7 @@ paths:
     patch:
       operationId: renamePlatformManagedCourse
       tags: [Courses]
-      summary: Edita el título de un borrador de una empresa activa
+      summary: Edita el título de un borrador o curso publicado de una empresa activa
       description: Requiere administrador global, sesión viva y MFA TOTP reciente. Registra el cambio en auditoría.
       security:
         - BearerAuth: []
@@ -739,8 +739,8 @@ paths:
     post:
       operationId: archivePlatformManagedCourse
       tags: [Courses]
-      summary: Archiva un curso publicado de una empresa activa con un formador principal activo
-      description: Requiere administrador global, sesión viva y MFA TOTP reciente. Registra el cambio en auditoría.
+      summary: Archiva cualquier curso publicado
+      description: Requiere administrador global, sesión viva y MFA TOTP reciente. Desde V31 no exige empresa activa ni formador principal activo. Registra el cambio en auditoría.
       security:
         - BearerAuth: []
       parameters:

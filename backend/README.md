@@ -291,7 +291,7 @@ El editor carga el contenido completo mediante `GET .../revisions/editor`. Se pu
 
 | Rol efectivo | Cursos visibles | Acciones |
 | --- | --- | --- |
-| Administración global | Todas las empresas, incluidas las suspendidas | Editar título y clasificación de borradores, publicar temarios y publicar o archivar cursos de empresas activas. |
+| Administración global | Todas las empresas, incluidas las suspendidas | En empresas activas: editar título y clasificación de borradores y publicados, publicar temarios y publicar cursos. Desde V31 archiva cualquier curso publicado, aunque la empresa esté suspendida o no haya formador principal activo. |
 | `company_admin` activo | Todos los cursos de su empresa activa | Crear borradores, editar título, clasificación y temario, adjuntar PDF y publicar o archivar los cursos de su empresa sin validación previa (V30). También gestiona el equipo docente y designa al formador principal. No queda asignado como formador ni como tutor. |
 | `trainer` activo asignado | Cursos en los que está asignado | Editar el borrador y publicar revisiones del temario. El formador principal activo puede publicar o archivar el curso. Un `trainer` activo puede crear borradores en su empresa y queda asignado al crearlo. |
 | `member` u otra cuenta sin permiso | Inventario de administración vacío | Acceso al catálogo y a sus matrículas según las reglas habituales. |
@@ -307,6 +307,13 @@ El dueño de la plataforma necesita un perfil de Nexora para publicar temarios. 
 - Un curso publicado sin formador principal no tiene tutor por defecto: `POST .../tutor/conversations` sin `tutorId` responde `409 tutor_not_available`. Si hay otros formadores asignados, el alumno puede indicar uno en `tutorId`; la app Android todavía no ofrece ese selector.
 - La comunidad y la tutoría siguen limitadas a los formadores asignados: el organizador no las modera por publicar un curso.
 - Compatibilidad: un cliente que publicaba antes de guardar el temario recibe ahora `409`; debe guardar primero una revisión.
+
+### Moderación global desde V31
+
+- `nexora_platform.change_admin_course` deja de exigir empresa activa y formador principal activo para **archivar**. El inventario global marca `actions.archive = true` en todo curso publicado, también de empresas suspendidas, para retirar cursos problemáticos desde la app Android (modo Toda la plataforma).
+- Renombrar y clasificar se permiten también sobre cursos publicados (`409 course_archived` si ya está archivado). En una empresa suspendida, cualquier operación distinta de archivar responde `404 course_not_found`.
+- Publicar sigue exigiendo empresa activa, borrador, temario utilizable y formador principal activo. El borrado definitivo no está implementado.
+- Requiere Ktor con la credencial `app_platform` (sin `-WithoutPlatform`) y el administrador global con MFA `aal2`.
 
 ## Administración de usuarios y cuentas
 

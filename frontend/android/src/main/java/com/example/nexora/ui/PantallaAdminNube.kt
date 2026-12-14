@@ -159,7 +159,10 @@ private fun LazyListScope.editorCurso(
             Text(curso.titulo, style = MaterialTheme.typography.headlineSmall)
             Text("${curso.empresa} · ${etiquetaEstado[curso.estado] ?: curso.estado} · " +
                 "${etiquetaVisibilidad[curso.visibilidad] ?: curso.visibilidad} · ${precio(curso.precio, curso.moneda)}")
-            if (!curso.empresaActiva) Text("La empresa está suspendida: el curso es de solo lectura.")
+            if (!curso.empresaActiva) Text(
+                if (estado.ambito == AmbitoNube.Plataforma && acciones.archivar) "La empresa está suspendida: solo puedes archivar el curso."
+                else "La empresa está suspendida: el curso es de solo lectura.",
+            )
             if (acciones.editarTitulo) {
                 OutlinedTextField(titulo, { titulo = it.take(200) }, Modifier.fillMaxWidth(), label = { Text("Título") }, singleLine = true)
                 OutlinedButton(enabled = disponible && titulo.isNotBlank() && titulo != curso.titulo, onClick = { modelo.renombrar(titulo) }) {

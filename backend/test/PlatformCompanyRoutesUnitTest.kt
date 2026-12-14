@@ -253,6 +253,10 @@ class PlatformCompanyRoutesUnitTest {
         assertEquals(HttpStatusCode.Forbidden, missingMfa.status)
         assertEquals("mfa_required", json.readTree(missingMfa.bodyAsText())["error"]["code"].asText())
         assertEquals(HttpStatusCode.Forbidden, rename(signToken(key, mfaAgeSeconds = 600), "Blocked").status)
+        // V31: global archive stays reserved to the global admin.
+        assertEquals(HttpStatusCode.Forbidden, client.post("$path/archive") {
+            header(HttpHeaders.Authorization, "Bearer ${signToken(key, ordinaryUserId)}")
+        }.status)
         val token = signToken(key)
         assertEquals(HttpStatusCode.Forbidden, client.get("$path/revisions/editor") {
             header(HttpHeaders.Authorization, "Bearer ${signToken(key, aal = "aal1")}")
