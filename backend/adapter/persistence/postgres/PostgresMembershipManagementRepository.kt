@@ -141,7 +141,7 @@ class PostgresMembershipManagementRepository : MembershipManagementRepository {
             stmt.setInt(2, page.limit + 1)
             stmt.setInt(3, page.offset)
             stmt.executeQuery().use { rs ->
-                buildList { while (rs.next()) add(mapInvitation(rs)) }
+                buildList { while (rs.next()) add(mapInvitation(rs).copy(companyName = rs.getString("company_name"))) }
             }
         }
         val hasMore = rows.size > page.limit
@@ -160,7 +160,7 @@ class PostgresMembershipManagementRepository : MembershipManagementRepository {
     ): CompanyInvitation? = session.connection.prepareStatement(FIND_INVITATION_FOR_USER_SQL).use { stmt ->
         stmt.setString(1, invitationId.toString())
         stmt.setString(2, userId.toString())
-        stmt.executeQuery().use { rs -> if (rs.next()) mapInvitation(rs) else null }
+        stmt.executeQuery().use { rs -> if (rs.next()) mapInvitation(rs).copy(companyName = rs.getString("company_name")) else null }
     }
 
     override fun findInvitationForUpdate(
@@ -352,7 +352,8 @@ class PostgresMembershipManagementRepository : MembershipManagementRepository {
         """
 
         const val LIST_USER_INVITATIONS_SQL = """
-            SELECT id, company_id, invitee_user_id, invited_by_user_id, role, status, expires_at, responded_at, created_at, updated_at
+            SELECT id, company_id, invitee_user_id, invited_by_user_id, role, status, expires_at, responded_at, created_at, updated_at,
+                nexora.my_invitation_company_name(id) AS company_name
             FROM nexora.company_invitations
             WHERE invitee_user_id = ?::uuid
             ORDER BY created_at DESC, id ASC
@@ -360,7 +361,8 @@ class PostgresMembershipManagementRepository : MembershipManagementRepository {
         """
 
         const val FIND_INVITATION_FOR_USER_SQL = """
-            SELECT id, company_id, invitee_user_id, invited_by_user_id, role, status, expires_at, responded_at, created_at, updated_at
+            SELECT id, company_id, invitee_user_id, invited_by_user_id, role, status, expires_at, responded_at, created_at, updated_at,
+                nexora.my_invitation_company_name(id) AS company_name
             FROM nexora.company_invitations
             WHERE id = ?::uuid AND invitee_user_id = ?::uuid
         """

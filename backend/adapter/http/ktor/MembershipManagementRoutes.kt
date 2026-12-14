@@ -48,6 +48,7 @@ data class InvitationResponse(
     val respondedAt: Instant?,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val companyName: String? = null,
 )
 
 data class ReplaceAdminResponse(
@@ -265,6 +266,7 @@ private fun CompanyInvitation.toResponse() = InvitationResponse(
     respondedAt = respondedAt,
     createdAt = createdAt,
     updatedAt = updatedAt,
+    companyName = companyName,
 )
 
 private fun CompanyMembership.toMembershipResponse() = MembershipResponse(

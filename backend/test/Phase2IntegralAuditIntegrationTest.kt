@@ -235,7 +235,7 @@ class Phase2IntegralAuditIntegrationTest {
             assertEquals("invalid_json", mapper.readTree(trailingJson.bodyAsText())["error"]["code"].asText())
 
             // 6. Legacy demo routes and unintended admin/company-creation routes do not exist
-            for (path in listOf("/api/communities", "/health", "/api/v1/admin", "/api/v1/platform/users")) {
+            for (path in listOf("/api/communities", "/health", "/api/v1/admin")) {
                 val resp = client.get(path) { header(HttpHeaders.Authorization, "Bearer $tokenA") }
                 assertEquals(HttpStatusCode.NotFound, resp.status, "Unexpected route $path")
                 assertNotNull(resp.headers[HttpHeaders.XRequestId])

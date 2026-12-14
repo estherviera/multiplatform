@@ -28,6 +28,7 @@ private class NexoraJwtAuthenticationProvider(
     config: Config,
 ) : AuthenticationProvider(config) {
     private val verifier: AccessTokenVerifier = config.verifier
+    private val sessionAllowed = config.sessionAllowed
 
     override suspend fun onAuthenticate(context: AuthenticationContext) {
         val call = context.call
@@ -59,6 +60,20 @@ private class NexoraJwtAuthenticationProvider(
 
         when (val result = withContext(Dispatchers.IO) { verifier.verify(token) }) {
             is TokenVerificationResult.Valid -> {
+                val code = try {
+                    if (sessionAllowed?.invoke(result.principal) == false) "account_session_inactive" else null
+                } catch (_: java.sql.SQLException) {
+                    "account_verification_unavailable"
+                }
+                if (code != null) {
+                    context.challenge(NEXORA_JWT_AUTH, AuthenticationFailedCause.InvalidCredentials) { challenge, rejected ->
+                        val status = if (code == "account_session_inactive") HttpStatusCode.Unauthorized else HttpStatusCode.ServiceUnavailable
+                        rejected.response.header(HttpHeaders.CacheControl, "no-store")
+                        rejected.respond(status, ApiErrorResponse(ErrorDetail(code, "Account access could not be verified", rejected.callId)))
+                        challenge.complete()
+                    }
+                    return
+                }
                 context.principal(NEXORA_JWT_AUTH, result.principal)
             }
             is TokenVerificationResult.Invalid -> {
@@ -120,12 +135,16 @@ private class NexoraJwtAuthenticationProvider(
     class Config(
         name: String,
         val verifier: AccessTokenVerifier,
+        val sessionAllowed: (suspend (com.nexora.backend.domain.auth.AuthenticatedPrincipal) -> Boolean)?,
     ) : AuthenticationProvider.Config(name)
 }
 
-fun Application.configureJwtAuthentication(verifier: AccessTokenVerifier) {
+fun Application.configureJwtAuthentication(
+    verifier: AccessTokenVerifier,
+    sessionAllowed: (suspend (com.nexora.backend.domain.auth.AuthenticatedPrincipal) -> Boolean)? = null,
+) {
     install(Authentication) {
-        register(NexoraJwtAuthenticationProvider(NexoraJwtAuthenticationProvider.Config(NEXORA_JWT_AUTH, verifier)))
+        register(NexoraJwtAuthenticationProvider(NexoraJwtAuthenticationProvider.Config(NEXORA_JWT_AUTH, verifier, sessionAllowed)))
     }
 }
 

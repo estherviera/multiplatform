@@ -300,6 +300,27 @@ El ámbito global se habilita con `NEXORA_GLOBAL_ADMIN_SUB` y la conexión dedic
 
 El dueño de la plataforma necesita un perfil de Nexora para publicar temarios. La cuenta titular puede crearlo mediante `PUT /api/v1/me/profile` con `displayName`. Las revisiones son inmutables y las matrículas que ya tienen una revisión fijada la conservan. Publicar o archivar conserva el requisito de formador principal activo. [Contrato OpenAPI](../docs/openapi/nexora-saas-v1.yaml)
 
+## Administración de usuarios y cuentas
+
+Aplica Flyway hasta **V25** en la base de pruebas. Ejecuta [prepare-account-auth.sql](../infra/hosted/prepare-account-auth.sql) como administrador de esa base después de instalar Auth. Crea dos vistas privadas con identificador, correo, estado de confirmación y vigencia de sesión. Concede lectura a `app_migrator`. `app_runtime` y `app_platform` conservan sus permisos de tabla y solo ejecutan las funciones acotadas de V25. La API de gestión de usuarios necesita estas vistas. Instala V25 antes de reiniciar Ktor, también si solo vas a usar las pantallas anteriores.
+
+| Variable en el servidor | Uso |
+| --- | --- |
+| `NEXORA_AUTH_ADMIN_KEY` | Clave secreta **del proyecto de pruebas** para crear identidades mediante la API de invitaciones de Auth. |
+| `NEXORA_AUTH_API_KEY` | Clave publicable del mismo proyecto para las solicitudes normales de Auth. |
+| `NEXORA_ACCOUNT_CALLBACK_URL` | URL exacta del retorno web, con ruta `/auth/confirm`. Usa HTTPS fuera de loopback. |
+| `NEXORA_GLOBAL_ADMIN_SUB` | UUID de la única identidad con autorización global, con TOTP verificado. Configura también la conexión `app_platform`. |
+
+El directorio global y cada operación global exigen MFA reciente y una sesión vigente. Un administrador de empresa ve únicamente su empresa y los correos de sus membresías o invitaciones. Los cambios de rol y estado de membresía mantienen las reglas anteriores. Para desactivar globalmente a una persona que administra una empresa, primero transfiere su responsabilidad y retira su rol activo. Ktor bloquea la cuenta en todo Nexora desde la siguiente petición con ese token. Reactivar la cuenta conserva las membresías, las matrículas, el progreso y el estado de cada sesión que aún siga vigente. La suspensión se aplica a Nexora. La identidad sigue alojada en Supabase Auth.
+
+La invitación por correo reutiliza la identidad de Auth y la aceptación empresarial. Si Auth ya creó la identidad y falló el correo, una nueva solicitud puede recuperar el mismo UUID. La base admite una sola invitación pendiente por empresa y destinatario. Al repetir un alta pendiente se devuelve la invitación existente. **Reenviar** permite volver a solicitar el correo cuando la invitación está pendiente. Para renovar una invitación caducada, crea una nueva con el mismo correo. La revocación impide aceptar la invitación incluso si se abre el correo después. Si el envío resulta incierto, el panel conserva la invitación y permite reintentar. Los eventos guardan UUID, empresa, acción y resultado, sin contenido de correos ni enlaces.
+
+Tras cambiar o recuperar la contraseña, Expo solicita a Supabase el cierre global de sesiones. Ktor comprueba la sesión en PostgreSQL y rechaza desde la siguiente petición los JWT de sesiones que Auth eliminó. Si el cierre devuelve un fallo de transporte después de guardar la contraseña, la interfaz informa de que el cierre de las demás sesiones queda sin confirmar. [Sesiones de Supabase](https://supabase.com/docs/guides/auth/sessions)
+
+La solicitud pública `POST /api/v1/auth/recovery` aplica un límite por origen y responde con el mismo `202` sin revelar si el destinatario existe. La solicitud administrativa exige MFA y registra el resultado del envío. Supabase Auth conserva la auditoría de las operaciones sobre credenciales.
+
+Para verificar contra PostgreSQL y Auth aislados, ejecuta `node infra/ci/test-postgres.mjs`. Para ejecutar el recorrido adicional con SMTP real dentro del entorno aislado, ejecuta `node infra/ci/test-postgres.mjs --account-email`. El segundo comando usa Mailpit, las plantillas de prueba y una instancia Ktor en el puerto 18080. Ambos comandos destruyen sus contenedores y crean sus propias credenciales.
+
 ## Catálogo importado desde Android
 
 La migración V23 añade una descripción opcional a `GET /api/v1/catalog/courses`. Las fichas anteriores sin descripción conservan su respuesta. `importAndroidCatalog` importa los seis cursos como borradores privados con UUID estables, temario inicial y una asignación de formador por curso. La simulación valida la configuración sin escribir. Consulta el [procedimiento alojado](../docs/postgres-hosted.md#importar-el-catálogo-del-prototipo-android) para preparar las empresas, las cuentas, el despliegue y la verificación.

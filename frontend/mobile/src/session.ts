@@ -88,6 +88,7 @@ export function createSessionStore(verifyIdentity: VerifyIdentity, revoke: (sess
         // The local session has already been cleared.
       }
     },
+    clear: clearSession,
   };
 }
 

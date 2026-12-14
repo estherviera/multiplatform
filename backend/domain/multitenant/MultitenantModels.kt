@@ -95,6 +95,7 @@ data class CompanyInvitation(
     val respondedAt: Instant?,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val companyName: String? = null,
 )
 
 data class ReplaceAdminResult(

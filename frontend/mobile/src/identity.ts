@@ -16,6 +16,12 @@ export function createIdentityApi(baseUrl: string, request: typeof fetch = fetch
       if (status !== 200) throw new Error('No se pudo verificar la cuenta.');
       return parseIdentity(data);
     },
+    async initialize(accessToken: string, signal: AbortSignal): Promise<boolean> {
+      const { status } = await send('/api/v1/me/profile/initialize', 'POST', accessToken, signal);
+      if (status === 401) return false;
+      if (status !== 204) throw new Error('No se pudo preparar tu perfil.');
+      return true;
+    },
   };
 }
 

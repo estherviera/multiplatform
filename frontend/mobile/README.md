@@ -35,6 +35,24 @@ npm.cmd run android -- --localhost
 
 Si el SDK está en otra carpeta, ajusta la ruta de ADB. Si hay varios emuladores, usa `-s` con el número de serie que muestra `adb devices` en lugar de `-e`.
 
+## Probar cuentas y administración de usuarios
+
+1. Prepara un **proyecto Supabase de pruebas**, aplica V25 y configura Ktor con la [guía del backend](../../backend/README.md#administración-de-usuarios-y-cuentas). Habilita confirmación de correo, la política de contraseña que quieras probar y el segundo factor TOTP. Conecta un SMTP de pruebas y desactiva la reescritura de enlaces del proveedor.
+2. En **Authentication → URL Configuration**, configura el **Site URL** al origen web de pruebas, sin barra final. Añade el destino exacto `<origen>/auth/confirm` a la lista de redirecciones. En el host web de Expo sirve tanto `/admin` como `/auth/confirm` con el mismo `index.html`. En el cliente define `EXPO_PUBLIC_ACCOUNT_CALLBACK_URL` con ese destino, además de la URL de Auth y la clave publicable. [Redirecciones de Supabase](https://supabase.com/docs/guides/auth/redirect-urls)
+3. En las plantillas de correo **Confirm sign up**, **Invite user**, **Reset password** y **Magic link** usa un enlace al retorno de Nexora. Para las cuatro plantillas cambia `email` por `invite`, `recovery` y `magiclink` respectivamente. El enlace se verifica cuando el titular pulsa **Verificar enlace** y el hash se envía en el cuerpo a Auth. [Plantillas de Supabase](https://supabase.com/docs/guides/auth/auth-email-templates) · [SMTP de pruebas](https://supabase.com/docs/guides/auth/auth-smtp)
+
+   ```html
+   <a href="{{ .SiteURL }}/auth/confirm#token_hash={{ .TokenHash }}&amp;type=email">Abrir Nexora</a>
+   ```
+
+4. Prepara tres cuentas de prueba con buzones accesibles. Asigna el UUID del administrador global a `NEXORA_GLOBAL_ADMIN_SUB` y configura su autenticador TOTP. Añade al organizador como `company_admin` activo en su empresa. Registra el cliente desde Expo con un correo nuevo. Tras confirmar, su perfil se inicializa con acceso básico y sin membresías de empresa hasta que acepte una invitación.
+5. En Expo Go abre **Mi cuenta** para cambiar la contraseña o responder invitaciones. Para confirmar un alta o recuperar una contraseña, abre el correo en el navegador, verifica el enlace en `/auth/confirm` y vuelve a iniciar sesión en Expo Go. El recorrido web funciona con la app abierta o cerrada, ya que el navegador verifica el enlace. Para un entorno local en Windows usa el mismo host para el destino de correo y Expo web. Si abres el navegador del emulador, puedes redirigir el puerto 8083 con ADB y usar `http://127.0.0.1:8083/auth/confirm`.
+6. Para probar el retorno directo a la app, instala una **compilación de desarrollo** con el esquema `nexora` de `app.json`. En un proyecto de pruebas puedes configurar plantillas que apunten a `nexora://auth/confirm#token_hash=…&type=…`. Expo escucha tanto el enlace inicial como los que recibe mientras está abierto. Usa el retorno web para Expo Go. [Enlaces entrantes de Expo](https://docs.expo.dev/linking/into-your-app/)
+
+En **Administrar usuarios**, comprueba que el cliente no ve el acceso al panel, que el organizador solo puede gestionar su empresa y que **Toda la plataforma** solicita el TOTP. Prueba la recuperación con un enlace ya usado y solicita otro. Deja una segunda sesión abierta durante el cambio de contraseña o la suspensión. Comprueba en esa sesión el resultado de la siguiente petición y que el progreso anterior se conserva al reactivar. Vuelve a `/admin` en web para verificar el editor de cursos.
+
+Para repetir la comprobación automatizada en un emulador Android con Expo Go, arranca Metro en loopback en el puerto 8082. Usa `http://127.0.0.1:18080` como API, `http://127.0.0.1:55722` como Auth y `http://127.0.0.1:8083/auth/confirm` como retorno web. Ejecuta `node infra/ci/test-postgres.mjs --account-email --expo-android` desde la raíz. La prueba configura ADB y usa únicamente las cuentas desechables de su entorno aislado.
+
 ### Comprobaciones
 
 1. Abre **Explorar cursos**. Si aún no tienes cursos públicos publicados, debe aparecer «Aún no hay cursos».

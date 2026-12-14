@@ -11,7 +11,11 @@ import com.nexora.backend.adapter.auth.NimbusJwtAccessTokenVerifier
 import com.nexora.backend.adapter.auth.SupabaseAuthSessionVerifier
 import com.nexora.backend.application.auth.AccessTokenVerifier
 import com.nexora.backend.application.auth.DefaultGlobalAdminAuthorizer
+import com.nexora.backend.application.auth.AccountAdministration
+import com.nexora.backend.application.auth.AccountAdministrationRepository
 import com.nexora.backend.application.auth.GlobalAdminAuthorizer
+import com.nexora.backend.domain.auth.GlobalAdminAuthorizationResult
+import com.nexora.backend.domain.auth.GlobalAdminDenialReason
 import com.nexora.backend.application.auth.GlobalAdminPolicyConfig
 import com.nexora.backend.application.auth.TokenVerificationResult
 import com.nexora.backend.application.certificates.CertificateService
@@ -89,6 +93,8 @@ fun Application.nexoraSaasModule(
     privateMediaService: PrivateMediaService? = null,
     staffCourseAdministration: StaffCourseAdministration? = null,
     platformCourseAdministration: PlatformCourseAdministration? = null,
+    accountRepository: AccountAdministrationRepository? = null,
+    accountAdministration: AccountAdministration? = null,
     additionalRoutes: Route.() -> Unit = {},
 ) {
     install(CallId) {
@@ -137,11 +143,27 @@ fun Application.nexoraSaasModule(
     }
 
     configureErrorHandling()
-    configureJwtAuthentication(accessTokenVerifier)
+    val protectedGlobalAuthorizer = accountRepository?.let { repository ->
+        object : GlobalAdminAuthorizer {
+            override suspend fun authorize(rawAccessToken: String?, correlationId: String?, operation: String):
+                GlobalAdminAuthorizationResult {
+                val result = globalAdminAuthorizer.authorize(rawAccessToken, correlationId, operation)
+                if (result !is GlobalAdminAuthorizationResult.Authorized) return result
+                return try {
+                    if (repository.allowed(result.principal.userId, result.principal.sessionId)) result
+                    else GlobalAdminAuthorizationResult.Denied(GlobalAdminDenialReason.SESSION_REVOKED_OR_INVALID)
+                } catch (_: java.sql.SQLException) {
+                    GlobalAdminAuthorizationResult.Unavailable("account_verification_unavailable")
+                }
+            }
+        }
+    } ?: globalAdminAuthorizer
+    configureJwtAuthentication(accessTokenVerifier, accountRepository?.let { repository -> { repository.allowed(it.userId, it.sessionId) } })
 
     routing {
         registerHealthRoutes(healthService, config.readinessToken)
         registerIdentityRoutes()
+        registerAccountAdministrationRoutes(accountRepository, accountAdministration, protectedGlobalAuthorizer, config.globalAdmin?.globalAdminUserId, clientIpResolver)
         registerMultitenantRoutes(profileService, companyQueryService)
         registerMembershipManagementRoutes(membershipManagementService)
         registerCompanyBrandingRoutes(companyBrandingService)
@@ -151,13 +173,13 @@ fun Application.nexoraSaasModule(
         registerCourseRoutes(createDraftCourse, editDraftCourse)
         registerCoursePublicationRoutes(manageDraftCourse, changeCoursePublication, listPublicCourses, readCourseTaxonomy)
         registerCourseAdministrationRoutes(
-            staffCourseAdministration, platformCourseAdministration, globalAdminAuthorizer, config.globalAdmin?.globalAdminUserId, clientIpResolver,
+            staffCourseAdministration, platformCourseAdministration, protectedGlobalAuthorizer, config.globalAdmin?.globalAdminUserId, clientIpResolver,
         )
         registerEnrollmentRoutes(enrollmentService)
         registerLearningRoutes(learningService)
         registerCommunityRoutes(communityService, tutorChatService)
         registerPrivateMediaRoutes(privateMediaService)
-        registerPlatformCompanyRoutes(globalAdminAuthorizer, platformCompanyService, platformRateLimiter, clientIpResolver)
+        registerPlatformCompanyRoutes(protectedGlobalAuthorizer, platformCompanyService, platformRateLimiter, clientIpResolver)
         additionalRoutes()
     }
 }

@@ -1,5 +1,9 @@
 package com.nexora.backend.bootstrap
 
+import com.nexora.backend.adapter.auth.SupabaseAccountEmail
+import com.nexora.backend.adapter.persistence.postgres.PostgresAccountAdministration
+import com.nexora.backend.application.auth.AccountAdministration
+
 import com.nexora.backend.adapter.http.ktor.nexoraSaasModule
 import com.nexora.backend.adapter.persistence.postgres.JdbcTransactionManager
 import com.nexora.backend.adapter.persistence.postgres.PostgresCertificateRepository
@@ -68,6 +72,7 @@ fun main() {
     var profileService: ProfileService? = null
     var companyQueryService: CompanyQueryService? = null
     var membershipManagementService: MembershipManagementService? = null
+    var accountRepository: PostgresAccountAdministration? = null
     var companyBrandingService: CompanyBrandingService? = null
     var companyReportingService: CompanyReportingService? = null
     var certificateService: CertificateService? = null
@@ -86,6 +91,7 @@ fun main() {
     var privateMediaService: PrivateMediaService? = null
     if (runtimePool != null) {
         val transactionManager = JdbcTransactionManager(runtimePool)
+        accountRepository = PostgresAccountAdministration(transactionManager, platformPool)
         val companyQueryRepo = PostgresCompanyQueryRepository()
         createDraftCourse = CreateDraftCourse(PostgresDraftCourseRepository(transactionManager))
         editDraftCourse = EditDraftCourse(PostgresDraftCourseEditor(transactionManager))
@@ -178,6 +184,10 @@ fun main() {
             platformCompanyService = platformCompanyService,
             staffCourseAdministration = staffCourseAdministration,
             platformCourseAdministration = platformRepository,
+            accountRepository = accountRepository,
+            accountAdministration = accountRepository?.let {
+                AccountAdministration(it, SupabaseAccountEmail.fromEnv(config.auth?.issuer))
+            },
         )
     }
 

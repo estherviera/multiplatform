@@ -272,7 +272,7 @@ export function CourseAdminPanel({ api, media, auth, getTaxonomy, runVerified }:
   );
 }
 
-function MfaPrompt({ auth, runVerified, onVerified, expired }: Pick<Props, 'auth' | 'runVerified'> & {
+export function MfaPrompt({ auth, runVerified, onVerified, expired }: Pick<Props, 'auth' | 'runVerified'> & {
   onVerified: (token: string) => void;
   expired: boolean;
 }) {

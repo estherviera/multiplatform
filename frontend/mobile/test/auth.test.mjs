@@ -1,8 +1,55 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAuthApi } from '../src/auth.ts';
+import { createAuthApi, readAccountLink } from '../src/auth.ts';
 
 const user = { id: 'auth-id', email: 'person@example.test' };
+const callback = 'https://nexora.example.test/auth/confirm';
+
+test('only accepts the expected fragment on a configured return route', () => {
+  const tokenHash = 'fake_hash_123456789012345';
+  const origin = new URL(callback).origin;
+  assert.deepEqual(readAccountLink(callback + '#type=recovery&token_hash=' + tokenHash, origin), { type: 'recovery', tokenHash });
+  assert.deepEqual(readAccountLink('nexora://auth/confirm#type=invite&token_hash=' + tokenHash), { type: 'invite', tokenHash });
+  for (const fragment of ['?type=recovery&token_hash=' + tokenHash, '#access_token=secret&type=recovery',
+    '#type=recovery&token_hash=' + tokenHash + '&token_hash=' + tokenHash, '#type=other&token_hash=' + tokenHash]) {
+    assert.equal(readAccountLink(callback + fragment, origin), 'invalid');
+  }
+  assert.equal(readAccountLink('https://other.example.test/auth/confirm#type=recovery&token_hash=' + tokenHash, origin), undefined);
+  assert.equal(readAccountLink(origin + '/admin#type=recovery&token_hash=' + tokenHash, origin), undefined);
+});
+
+test('expired or used recovery links produce the same message and are exchanged by POST', async () => {
+  for (const error_code of ['otp_expired', 'bad_jwt', 'validation_failed']) {
+    const link = { type: 'recovery', tokenHash: 'fake_token_hash_123456789' };
+    const api = createAuthApi('https://auth.example.test', undefined, async (url, options) => {
+      assert.equal(url.pathname, '/verify');
+      assert.equal(url.search, '');
+      assert.deepEqual(JSON.parse(options.body), { type: link.type, token_hash: link.tokenHash });
+      return Response.json({ error_code }, { status: 403 });
+    });
+    await assert.rejects(() => api.verifyAccountLink(link), /ha caducado, ya se usó o no es válido/);
+  }
+});
+
+test('password change uses a nonce when required and requests global logout after the update', async () => {
+  const calls = [];
+  const api = createAuthApi('https://auth.example.test', undefined, async (url, options) => {
+    calls.push(url.pathname + url.search);
+    assert.equal(options.headers.Authorization, 'Bearer access');
+    if (url.pathname === '/reauthenticate') assert.equal(options.method, 'GET');
+    if (url.pathname === '/user') {
+      assert.equal(options.method, 'PUT');
+      const body = JSON.parse(options.body);
+      if (!body.nonce) return Response.json({ error_code: 'reauthentication_needed' }, { status: 422 });
+      assert.deepEqual(body, { password: 'testing-password', nonce: '839123' });
+    }
+    return new Response(null, { status: 204 });
+  });
+  await assert.rejects(() => api.updatePassword('access', 'testing-password'), { code: 'reauthentication_needed' });
+  await api.reauthenticate('access');
+  assert.equal(await api.updatePassword('access', 'testing-password', '839123'), true);
+  assert.deepEqual(calls, ['/user', '/reauthenticate', '/user', '/logout?scope=global']);
+});
 
 test('registers through the Auth server', async () => {
   const api = createAuthApi('https://example.supabase.co/auth/v1', 'sb_publishable_test', async (url, options) => {

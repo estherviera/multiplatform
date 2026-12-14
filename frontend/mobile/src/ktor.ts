@@ -2,7 +2,7 @@ export function createAuthorizedKtorRequest(baseUrl: string, request: typeof fet
   return async (
     path: string,
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
-    accessToken: string,
+    accessToken: string | undefined,
     signal: AbortSignal,
     body?: unknown,
     raw?: { body: ArrayBuffer; contentType: string; timeoutMs: number },
@@ -20,8 +20,8 @@ export function createAuthorizedKtorRequest(baseUrl: string, request: typeof fet
     const timer = setTimeout(abort, raw?.timeoutMs ?? 8_000);
     const headers: Record<string, string> = {
       Accept: 'application/json',
-      Authorization: `Bearer ${accessToken}`,
     };
+    if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
     const init: RequestInit = {
       method,
       headers,

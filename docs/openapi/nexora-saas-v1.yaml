@@ -47,6 +47,483 @@ tags:
   - name: Notifications
     description: Fase 8D. Bandeja duradera de notificaciones in-app y preferencias por usuario.
 paths:
+  /api/v1/auth/recovery:
+    post:
+      tags: [Identity]
+      operationId: requestPublicAccountRecovery
+      summary: Solicita un enlace de recuperación con respuesta independiente de la existencia del correo
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+      responses:
+        '202':
+          description: Solicitud recibida
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted]
+                properties:
+                  accepted: {type: boolean, enum: [true]}
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '429': { $ref: '#/components/responses/AccountRateLimited' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+  /api/v1/me/user-administration:
+    get:
+      tags: [Identity]
+      operationId: getUserAdministrationAccess
+      summary: Consulta los ámbitos habilitados para la cuenta
+      security: [{BearerAuth: []}]
+      responses:
+        '200':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountAdminAccess'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+  /api/v1/me/profile/initialize:
+    post:
+      tags: [Profiles]
+      operationId: initializeMyProfile
+      summary: Crea el perfil propio si falta y conserva los datos existentes
+      security: [{BearerAuth: []}]
+      responses:
+        '204':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+  /api/v1/platform/users:
+    get:
+      tags: [PlatformAdmin]
+      operationId: listPlatformUsers
+      summary: Busca cuentas en toda la plataforma con MFA reciente
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - {name: companyId, in: query, schema: {type: string, format: uuid}}
+        - {name: role, in: query, schema: {type: string, enum: [company_admin, trainer, member]}}
+        - {name: status, in: query, schema: {type: string, enum: [active, unconfirmed, disabled]}}
+      responses:
+        '200':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagedAccountDirectory'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '429': { $ref: '#/components/responses/AccountRateLimited' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+  /api/v1/platform/users/companies:
+    get:
+      tags: [PlatformAdmin]
+      operationId: listPlatformUserCompanies
+      summary: Lista empresas activas para el directorio con MFA reciente
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
+      responses:
+        '200':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagedAccountCompanies'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '429': { $ref: '#/components/responses/AccountRateLimited' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+  /api/v1/platform/users/{userId}:
+    get:
+      tags: [PlatformAdmin]
+      operationId: getPlatformUser
+      summary: Consulta una cuenta y sus membresías con MFA reciente
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: userId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountDirectoryRow'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '429': { $ref: '#/components/responses/AccountRateLimited' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+  /api/v1/platform/users/{userId}/suspend:
+    post:
+      tags: [PlatformAdmin]
+      operationId: suspendPlatformUser
+      summary: Desactiva el acceso global a Nexora con MFA reciente
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: userId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/AccountConflict' }
+        '429': { $ref: '#/components/responses/AccountRateLimited' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+  /api/v1/platform/users/{userId}/reactivate:
+    post:
+      tags: [PlatformAdmin]
+      operationId: reactivatePlatformUser
+      summary: Reactiva el acceso global a Nexora con MFA reciente
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: userId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/AccountConflict' }
+        '429': { $ref: '#/components/responses/AccountRateLimited' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+  /api/v1/platform/users/{userId}/recovery:
+    post:
+      tags: [PlatformAdmin]
+      operationId: recoveryPlatformUser
+      summary: Solicita a Auth un correo de recuperación para el titular con MFA reciente
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: userId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/AccountConflict' }
+        '429': { $ref: '#/components/responses/AccountRateLimited' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+  /api/v1/companies/{companyId}/user-administration/members:
+    get:
+      tags: [MembershipAdmin]
+      operationId: listCompanyUserAdminMembers
+      summary: Lista las membresías autorizadas como administrador activo de la empresa
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: companyId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
+      responses:
+        '200':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagedCompanyUserAdministration'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/AccountConflict' }
+        '429': { $ref: '#/components/responses/AccountRateLimited' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+  /api/v1/companies/{companyId}/user-administration/invitations:
+    get:
+      tags: [MembershipAdmin]
+      operationId: listCompanyUserAdminInvitations
+      summary: Lista las invitaciones autorizadas como administrador activo de la empresa
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: companyId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
+      responses:
+        '200':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagedCompanyUserAdministration'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/AccountConflict' }
+        '429': { $ref: '#/components/responses/AccountRateLimited' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+    post:
+      tags: [MembershipAdmin]
+      operationId: createCompanyEmailInvitation
+      summary: Crea o recupera una invitación empresarial por correo como administrador activo de la empresa
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: companyId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountEmailInvite'
+      responses:
+        '200':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountInvitationDelivery'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/AccountConflict' }
+        '429': { $ref: '#/components/responses/AccountRateLimited' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+  /api/v1/companies/{companyId}/user-administration/invitations/{invitationId}/resend:
+    post:
+      tags: [MembershipAdmin]
+      operationId: resendCompanyEmailInvitation
+      summary: Reenvía una invitación pendiente como administrador activo de la empresa
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: companyId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: invitationId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountInvitationDelivery'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/AccountConflict' }
+        '429': { $ref: '#/components/responses/AccountRateLimited' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+  /api/v1/companies/{companyId}/user-administration/invitations/{invitationId}/revoke:
+    post:
+      tags: [MembershipAdmin]
+      operationId: revokeCompanyEmailInvitation
+      summary: Revoca una invitación pendiente como administrador activo de la empresa
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: companyId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: invitationId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountInvitationDelivery'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/AccountConflict' }
+        '429': { $ref: '#/components/responses/AccountRateLimited' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+  /api/v1/platform/companies/{companyId}/user-administration/members:
+    get:
+      tags: [PlatformAdmin]
+      operationId: listPlatformUserAdminMembers
+      summary: Lista las membresías autorizadas con MFA reciente
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: companyId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
+      responses:
+        '200':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagedCompanyUserAdministration'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/AccountConflict' }
+        '429': { $ref: '#/components/responses/AccountRateLimited' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+  /api/v1/platform/companies/{companyId}/user-administration/invitations:
+    get:
+      tags: [PlatformAdmin]
+      operationId: listPlatformUserAdminInvitations
+      summary: Lista las invitaciones autorizadas con MFA reciente
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: companyId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
+      responses:
+        '200':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagedCompanyUserAdministration'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/AccountConflict' }
+        '429': { $ref: '#/components/responses/AccountRateLimited' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+    post:
+      tags: [PlatformAdmin]
+      operationId: createPlatformEmailInvitation
+      summary: Crea o recupera una invitación empresarial por correo con MFA reciente
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: companyId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountEmailInvite'
+      responses:
+        '200':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountInvitationDelivery'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/AccountConflict' }
+        '429': { $ref: '#/components/responses/AccountRateLimited' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+  /api/v1/platform/companies/{companyId}/user-administration/invitations/{invitationId}/resend:
+    post:
+      tags: [PlatformAdmin]
+      operationId: resendPlatformEmailInvitation
+      summary: Reenvía una invitación pendiente con MFA reciente
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: companyId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: invitationId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountInvitationDelivery'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/AccountConflict' }
+        '429': { $ref: '#/components/responses/AccountRateLimited' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
+  /api/v1/platform/companies/{companyId}/user-administration/invitations/{invitationId}/revoke:
+    post:
+      tags: [PlatformAdmin]
+      operationId: revokePlatformEmailInvitation
+      summary: Revoca una invitación pendiente con MFA reciente
+      security: [{BearerAuth: []}]
+      parameters:
+        - {name: companyId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: invitationId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Operación completada
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStoreCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountInvitationDelivery'
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/AccountUnauthorized' }
+        '403': { $ref: '#/components/responses/AccountForbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/AccountConflict' }
+        '429': { $ref: '#/components/responses/AccountRateLimited' }
+        '503': { $ref: '#/components/responses/AccountUnavailable' }
   /health/live:
     get:
       tags:
@@ -3246,6 +3723,48 @@ components:
         type: integer
         minimum: 1
   responses:
+    AccountBadRequest:
+      description: Solicitud inválida
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    AccountUnauthorized:
+      description: Sesión requerida o revocada
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    AccountForbidden:
+      description: Permiso insuficiente, incluido MFA cuando se exige
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    AccountNotFound:
+      description: Recurso fuera del ámbito autorizado o inexistente
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    AccountConflict:
+      description: Estado incompatible con la operación
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    AccountRateLimited:
+      description: Límite de solicitudes
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    AccountUnavailable:
+      description: Persistencia, directorio o correo temporalmente indisponible
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     BadRequestError:
       description: Solicitud inválida o error de validación
       headers:
@@ -3330,6 +3849,83 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    AccountAdminAccess:
+      type: object
+      required: [companyAvailable, platformAvailable]
+      properties:
+        companyAvailable: {type: boolean}
+        platformAvailable: {type: boolean}
+    AccountEmailInvite:
+      type: object
+      required: [email, role]
+      properties:
+        email: {type: string, format: email}
+        role: {type: string, enum: [company_admin, trainer, member]}
+    AccountInvitationDelivery:
+      type: object
+      required: [id, status, delivery]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string}
+        delivery: {type: string, enum: [sent, failed, unchanged]}
+    AccountDirectoryMembership:
+      type: object
+      required: [companyId, companyName, role, status]
+      properties:
+        companyId: {type: string, format: uuid}
+        companyName: {type: string}
+        role: {type: string, enum: [company_admin, trainer, member]}
+        status: {type: string}
+    AccountDirectoryRow:
+      type: object
+      required: [id, email, status, memberships]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string, format: email}
+        displayName: {type: string, nullable: true}
+        status: {type: string, enum: [active, unconfirmed, disabled]}
+        memberships: {type: array, items: {$ref: '#/components/schemas/AccountDirectoryMembership'}}
+    AccountCompany:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+    CompanyUserAdminRow:
+      type: object
+      required: [id, userId, role, status, disabled]
+      properties:
+        id: {type: string, format: uuid}
+        userId: {type: string, format: uuid}
+        email: {type: string, format: email, nullable: true}
+        displayName: {type: string, nullable: true}
+        role: {type: string, enum: [company_admin, trainer, member]}
+        status: {type: string}
+        disabled: {type: boolean}
+    PagedAccountDirectory:
+      type: object
+      required: [items, limit, offset, hasMore]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/AccountDirectoryRow'}}
+        limit: {type: integer}
+        offset: {type: integer}
+        hasMore: {type: boolean}
+    PagedAccountCompanies:
+      type: object
+      required: [items, limit, offset, hasMore]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/AccountCompany'}}
+        limit: {type: integer}
+        offset: {type: integer}
+        hasMore: {type: boolean}
+    PagedCompanyUserAdministration:
+      type: object
+      required: [items, limit, offset, hasMore]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/CompanyUserAdminRow'}}
+        limit: {type: integer}
+        offset: {type: integer}
+        hasMore: {type: boolean}
     PlatformCourseTitleRequest:
       type: object
       required: [title]
@@ -3757,6 +4353,10 @@ components:
         - createdAt
         - updatedAt
       properties:
+        companyName:
+          type: string
+          nullable: true
+          description: Nombre de empresa cuando el destinatario consulta su propia invitación.
         id:
           type: string
           format: uuid

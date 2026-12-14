@@ -2,7 +2,10 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { color as colors, displayFont, ui } from './src/design';
-import { AuthSession, createAuthApi } from './src/auth';
+import { AccountLink, AuthSession, createAuthApi, readAccountLink } from './src/auth';
+import { AccountCallbackScreen, AccountScreen } from './src/AccountScreen';
+import { UserAdminPanel } from './src/UserAdminPanel';
+import { createUserAdminApi, UserAdminAccess } from './src/userAdmin';
 import { CourseCertificate, createCertificateApi } from './src/certificates';
 import { createEnrollmentApi, Enrollment, EnrollmentPage } from './src/enrollments';
 import { createIdentityApi } from './src/identity';
@@ -53,12 +56,17 @@ const learning = createLearningApi(apiUrl);
 const certificates = createCertificateApi(apiUrl);
 const notificationsApi = createNotificationApi(apiUrl);
 const courseAdminApi = createCourseAdminApi(apiUrl);
+const userAdminApi = createUserAdminApi(apiUrl);
 const lessonMediaApi = createLessonMediaApi(apiUrl);
 const auth = createAuthApi(
   process.env.EXPO_PUBLIC_AUTH_URL?.trim(),
   process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim(),
+  fetch,
+  process.env.EXPO_PUBLIC_ACCOUNT_CALLBACK_URL?.trim() || (Platform.OS === 'web' && typeof window !== 'undefined' &&
+    (window.location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(window.location.hostname))
+    ? new URL('/auth/confirm', window.location.origin).href : undefined),
 );
-type AuthMode = 'signin' | 'signup';
+type AuthMode = 'signin' | 'signup' | 'recovery' | 'confirmation';
 type EnrollmentAccess = {
   userId?: string;
   signIn?: () => void;
@@ -74,12 +82,51 @@ export default function App() {
   const [mode, setMode] = useState<AuthMode>();
   const [adminPage, setAdminPage] = useState(isAdminPage);
   const [catalogMounted, setCatalogMounted] = useState(!adminPage);
-  const [session] = useState(() => createSessionStore(identity.verify, auth.signOut));
+  const [session] = useState(() => createSessionStore(async (token, signal) => {
+    const verified = await identity.verify(token, signal);
+    return verified && await identity.initialize(token, signal) ? verified : null;
+  }, auth.signOut));
   const accountState = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const [accountPage, setAccountPage] = useState<'account' | 'users'>();
+  const [userAccess, setUserAccess] = useState<UserAdminAccess>();
+  const [callback, setCallback] = useState<AccountLink | 'invalid'>();
+  const [callbackVersion, setCallbackVersion] = useState(0);
+  const [accountNotice, setAccountNotice] = useState('');
+  const openInvitations = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    const receive = (url: string) => {
+      if (!active) return;
+      const link = readAccountLink(url, Platform.OS === 'web' ? window.location.origin : undefined);
+      if (link === undefined) return;
+      if (Platform.OS === 'web') window.history.replaceState(null, '', '/');
+      setAdminPage(false);
+      setCallback(link);
+      setCallbackVersion(version => version + 1);
+      setMode(undefined);
+    };
+    if (Platform.OS === 'web') receive(window.location.href);
+    else void Linking.getInitialURL().then(url => { if (url) receive(url); }).catch(() => undefined);
+    const listener = Platform.OS === 'web' ? undefined : Linking.addEventListener('url', event => receive(event.url));
+    return () => { active = false; listener?.remove(); };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    setUserAccess(undefined);
+    if (accountState.kind === 'verified') {
+      if (openInvitations.current) { setAccountPage('account'); openInvitations.current = false; }
+      void userAdminApi.access(session.runVerified).then(access => { if (active) setUserAccess(access); }).catch(() => undefined);
+    } else if (accountState.kind === 'signedOut') {
+      setAccountPage(undefined);
+    }
+    return () => { active = false; };
+  }, [accountState, session]);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-    const updatePage = () => { setAdminPage(isAdminPage()); setMode(undefined); };
+    const updatePage = () => { setAdminPage(isAdminPage()); setMode(undefined); setAccountPage(undefined); };
     window.addEventListener('popstate', updatePage);
     return () => window.removeEventListener('popstate', updatePage);
   }, []);
@@ -92,9 +139,18 @@ export default function App() {
     window.history.pushState(null, '', url);
     setAdminPage(url === '/admin');
     setMode(undefined);
+    setAccountPage(undefined);
   }
 
-  const signedIn = (candidate: AuthSession) => { void session.start(candidate); setMode(undefined); };
+  const signedIn = (candidate: AuthSession) => { setAccountNotice(''); void session.start(candidate); setMode(undefined); };
+  const passwordChanged = (message: string) => {
+    session.clear();
+    setCallback(undefined);
+    setAccountPage(undefined);
+    setAccountNotice(message);
+    setMode('signin');
+  };
+  const canAdminUsers = userAccess && (userAccess.companyAvailable || userAccess.platformAvailable);
 
   const account = accountState.kind === 'signedOut' ? (
     <View style={styles.accountRow}>
@@ -120,7 +176,14 @@ export default function App() {
         </>
       )}
       {accountState.kind === 'verified' && (
-        <Text style={styles.muted} numberOfLines={1}>{accountState.email}</Text>
+        <>
+          <Pressable accessibilityRole="button" onPress={() => setAccountPage('account')} style={styles.accountLink}>
+            <Text style={styles.action}>Mi cuenta</Text>
+          </Pressable>
+          {canAdminUsers && <Pressable accessibilityRole="button" onPress={() => setAccountPage('users')} style={styles.accountLink}>
+            <Text style={styles.action}>Administrar usuarios</Text>
+          </Pressable>}
+        </>
       )}
       <Pressable accessibilityRole="button" onPress={session.signOut} style={styles.accountLink}>
         <Text style={styles.action}>Cerrar sesión</Text>
@@ -133,7 +196,7 @@ export default function App() {
       <StatusBar style="dark" />
       <SafeAreaView style={styles.safeArea}>
         {(!adminPage || catalogMounted) && (
-          <View style={adminPage || mode ? styles.hidden : styles.main}>
+          <View style={adminPage || mode || accountPage || callback ? styles.hidden : styles.main}>
             <Catalog account={account} enrollmentAccess={{
               userId: accountState.kind === 'verified' ? accountState.identity.userId : undefined,
               signIn: accountState.kind === 'signedOut' ? () => setMode('signin') : undefined,
@@ -141,9 +204,9 @@ export default function App() {
             }} openWebAdmin={Platform.OS === 'web' ? () => navigate('/admin') : undefined} />
           </View>
         )}
-        {adminPage && (accountState.kind === 'signedOut' ? (
+        {adminPage && !accountPage && !callback && (accountState.kind === 'signedOut' ? (
           <AuthForm admin mode={mode ?? 'signin'} onChangeMode={setMode} onBack={() => navigate('/')} onSignedIn={signedIn}
-            rejected={accountState.rejected} />
+            rejected={accountState.rejected} notice={accountNotice} />
         ) : (
           <View style={styles.main}>
             <View style={styles.topbar}>
@@ -155,7 +218,21 @@ export default function App() {
               auth={auth} getTaxonomy={api.taxonomy} runVerified={session.runVerified} />}
           </View>
         ))}
-        {!adminPage && mode && <AuthForm mode={mode} onChangeMode={setMode} onBack={() => setMode(undefined)} onSignedIn={signedIn} />}
+        {!adminPage && mode && !callback && <AuthForm mode={mode} onChangeMode={setMode} onBack={() => setMode(undefined)}
+          onSignedIn={signedIn} notice={accountNotice} />}
+        {accountPage === 'account' && !callback && accountState.kind === 'verified' &&
+          <AccountScreen email={accountState.email} run={session.runVerified} api={userAdminApi} auth={auth}
+            onBack={() => setAccountPage(undefined)} onPasswordChanged={passwordChanged} />}
+        {accountPage === 'users' && !callback && accountState.kind === 'verified' && canAdminUsers &&
+          <UserAdminPanel access={userAccess} api={userAdminApi} run={session.runVerified} auth={auth} onBack={() => setAccountPage(undefined)} />}
+        {callback && <AccountCallbackScreen key={callbackVersion} link={callback} auth={auth}
+          onSignedIn={(candidate, invite) => { openInvitations.current = invite; setCallback(undefined); signedIn(candidate); }}
+          onExit={() => { setCallback(undefined); setMode(accountState.kind === 'signedOut' ? 'signin' : undefined); }}
+          onRetry={() => {
+            setMode(callback !== 'invalid' && (callback.type === 'signup' || callback.type === 'email') ? 'confirmation' : 'recovery');
+            setCallback(undefined);
+          }}
+          onPasswordChanged={passwordChanged} />}
       </SafeAreaView>
     </SafeAreaProvider>
   );
@@ -1163,34 +1240,41 @@ function CourseDetail({ course, category, onBack, account, enrollmentAction }: {
   );
 }
 
-function AuthForm({ mode, onChangeMode, onSignedIn, onBack, admin, rejected }: {
+function AuthForm({ mode, onChangeMode, onSignedIn, onBack, admin, rejected, notice }: {
   mode: AuthMode;
   onChangeMode: (mode: AuthMode) => void;
   onSignedIn: (session: AuthSession) => void;
   onBack: () => void;
   admin?: boolean;
   rejected?: boolean;
+  notice?: string;
 }) {
   const signup = mode === 'signup';
+  const emailOnly = mode === 'recovery' || mode === 'confirmation';
+  const heading = { signin: 'Iniciar sesión', signup: 'Crear cuenta', recovery: 'Recuperar contraseña', confirmation: 'Reenviar confirmación' }[mode];
   const { width } = useWindowDimensions();
   const wide = width >= 820;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
 
   const submit = async () => {
-    if (busy) return;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || !password ||
-        (signup && password.length < 8)) {
-      setMessage(signup ? 'Introduce un correo válido y una contraseña de al menos 8 caracteres.'
-        : 'Introduce tu correo y contraseña.');
+    if (submitting.current) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || (!emailOnly && !password)) {
+      setMessage(emailOnly ? 'Introduce un correo válido.' : 'Introduce tu correo y contraseña.');
       return;
     }
+    submitting.current = true;
     setBusy(true);
     setMessage('');
     try {
-      if (signup) {
+      if (mode === 'recovery' || mode === 'confirmation') {
+        if (mode === 'recovery') await userAdminApi.requestRecovery(email.trim());
+        else await auth.resendConfirmation(email.trim());
+        setMessage('Si el correo puede recibir esta solicitud, te llegará un enlace. Revisa tu bandeja de entrada.');
+      } else if (signup) {
         const { session } = await auth.signUp(email.trim(), password);
         setPassword('');
         if (session) onSignedIn(session);
@@ -1203,6 +1287,7 @@ function AuthForm({ mode, onChangeMode, onSignedIn, onBack, admin, rejected }: {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'No se pudo completar la solicitud.');
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
@@ -1217,7 +1302,7 @@ function AuthForm({ mode, onChangeMode, onSignedIn, onBack, admin, rejected }: {
         <View style={[styles.accessIntro, wide && styles.accessIntroWide]}>
           {admin && <Text style={styles.detailCategory}>Administración de cursos</Text>}
           <Text style={[styles.title, wide && styles.titleWide]} accessibilityRole="header">
-            {signup ? 'Crear cuenta' : 'Iniciar sesión'}
+            {heading}
           </Text>
           <Text style={styles.intro}>{admin
             ? 'Usa tu cuenta de Nexora para acceder a los cursos que administras.'
@@ -1225,24 +1310,29 @@ function AuthForm({ mode, onChangeMode, onSignedIn, onBack, admin, rejected }: {
         </View>
         <View style={styles.authPanel}>
           {rejected && <Text style={styles.muted} accessibilityLiveRegion="polite">La sesión ha caducado o ya no es válida.</Text>}
+          {notice ? <Text style={styles.muted} accessibilityLiveRegion="polite">{notice}</Text> : null}
           <Text style={styles.filterLabel}>Correo electrónico</Text>
           <TextInput style={ui.input} accessibilityLabel="Correo electrónico" value={email} onChangeText={setEmail}
             keyboardType="email-address" autoComplete="email" autoCapitalize="none" autoCorrect={false} editable={!busy} maxLength={254} />
-          <Text style={styles.filterLabel}>Contraseña</Text>
+          {!emailOnly && <><Text style={styles.filterLabel}>Contraseña</Text>
           <TextInput style={ui.input} accessibilityLabel="Contraseña" value={password} onChangeText={setPassword}
             secureTextEntry autoComplete={signup ? 'new-password' : 'current-password'} editable={!busy} maxLength={128}
-            onSubmitEditing={submit} />
+            onSubmitEditing={submit} /></>}
           {message ? <Text style={styles.muted} accessibilityLiveRegion="polite">{message}</Text> : null}
           <Pressable accessibilityRole="button" disabled={busy} style={[styles.button, busy && ui.disabled]} onPress={submit}>
-            <Text style={styles.buttonText}>{busy ? 'Enviando…' : signup ? 'Registrarse' : 'Iniciar sesión'}</Text>
+            <Text style={styles.buttonText}>{busy ? 'Enviando…' : emailOnly ? 'Enviar enlace' : signup ? 'Registrarse' : 'Iniciar sesión'}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" disabled={busy} style={styles.accountLink} onPress={() => {
             setPassword('');
             setMessage('');
-            onChangeMode(signup ? 'signin' : 'signup');
+            onChangeMode(mode === 'signin' ? 'signup' : 'signin');
           }}>
-            <Text style={styles.action}>{signup ? 'Ya tengo cuenta' : 'Crear una cuenta'}</Text>
+            <Text style={styles.action}>{mode === 'signin' ? 'Crear una cuenta' : 'Volver a iniciar sesión'}</Text>
           </Pressable>
+          {mode === 'signin' && <>
+            <Action label="Olvidé mi contraseña" disabled={busy} onPress={() => { setPassword(''); setMessage(''); onChangeMode('recovery'); }} />
+            <Action label="Reenviar confirmación" disabled={busy} onPress={() => { setPassword(''); setMessage(''); onChangeMode('confirmation'); }} />
+          </>}
         </View>
       </View>
     </ScrollView>
