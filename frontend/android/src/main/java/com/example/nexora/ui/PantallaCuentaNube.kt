@@ -91,6 +91,22 @@ internal fun PantallaCuentaNube(
     abrirInformes: () -> Unit,
     migracion: MigracionViewModel = viewModel(),
 ) {
+    ConCargaCentrada(cuenta, perfil, migracion) {
+        ContenidoCuentaNube(cuenta, perfil, formacion, abrirCursos, abrirUsuarios, abrirTutor, abrirInformes, migracion)
+    }
+}
+
+@Composable
+private fun ContenidoCuentaNube(
+    cuenta: CuentaNubeViewModel,
+    perfil: PerfilNubeViewModel,
+    formacion: FormacionNubeViewModel,
+    abrirCursos: () -> Unit,
+    abrirUsuarios: () -> Unit,
+    abrirTutor: () -> Unit,
+    abrirInformes: () -> Unit,
+    migracion: MigracionViewModel,
+) {
     val usuario by cuenta.usuario.collectAsStateWithLifecycle()
     val sesion = usuario ?: run {
         LazyColumn(contentPadding = PaddingValues(vertical = 12.dp)) {

@@ -28,6 +28,11 @@ private val etiquetaOrigen = mapOf("free" to "Gratis", "purchase" to "Compra", "
 /** Resumen de la empresa, progreso por curso y registro de auditoría para organizadores. */
 @Composable
 internal fun PantallaInformesNube(cuenta: CuentaNubeViewModel, usuarioId: String, modelo: InformesNubeViewModel = viewModel()) {
+    ConCargaCentrada(modelo, cuenta) { ContenidoInformes(cuenta, usuarioId, modelo) }
+}
+
+@Composable
+private fun ContenidoInformes(cuenta: CuentaNubeViewModel, usuarioId: String, modelo: InformesNubeViewModel) {
     val estado by modelo.estado.collectAsStateWithLifecycle()
     val operacion by modelo.operacion.collectAsStateWithLifecycle()
     val disponible = !operacion.ocupado

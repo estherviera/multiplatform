@@ -67,7 +67,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -106,6 +108,7 @@ private const val RUTA_ADMIN_USUARIOS = "admin_usuarios"
 private const val RUTA_COMUNIDAD = "comunidad"
 private const val RUTA_TUTOR = "tutor"
 private const val RUTA_INFORMES = "informes"
+internal const val ETIQUETA_CARGA = "carga_centrada"
 
 /**
  * Nexora conectada a Supabase: Ktor decide los permisos de cada acción y Supabase Auth gestiona
@@ -208,26 +211,34 @@ internal fun PantallaFormacionNube(
                     navegacion.navigate(RUTA_COMUNIDAD)
                 }
                 composable(DestinoNube.Inicio.ruta) {
-                    PantallaCatalogoNube(
-                        VistaCatalogo.Inicio, formacion, cuenta, usuario != null, abrirComunidad,
-                        abrirGestionCursos = abrirCursosAdmin.takeIf { admin.cursos },
-                    )
+                    ConCargaCentrada(formacion, cuenta) {
+                        PantallaCatalogoNube(
+                            VistaCatalogo.Inicio, formacion, cuenta, usuario != null, abrirComunidad,
+                            abrirGestionCursos = abrirCursosAdmin.takeIf { admin.cursos },
+                        )
+                    }
                 }
                 composable(DestinoNube.Empresas.ruta) {
-                    PantallaEmpresasNube(empresas, formacion, cuenta, usuario?.usuarioId) {
-                        // Abre el detalle en Inicio sin limpiar el curso elegido.
-                        navegacion.navigate(DestinoNube.Inicio.ruta) {
-                            popUpTo(navegacion.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
+                    ConCargaCentrada(empresas, formacion, cuenta) {
+                        PantallaEmpresasNube(empresas, formacion, cuenta, usuario?.usuarioId) {
+                            // Abre el detalle en Inicio sin limpiar el curso elegido.
+                            navegacion.navigate(DestinoNube.Inicio.ruta) {
+                                popUpTo(navegacion.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                            }
                         }
                     }
                 }
                 composable(DestinoNube.MisCursos.ruta) {
-                    if (usuario == null) PantallaAcceso(cuenta)
-                    else PantallaCatalogoNube(VistaCatalogo.MisCursos, formacion, cuenta, true, abrirComunidad)
+                    ConCargaCentrada(formacion, cuenta) {
+                        if (usuario == null) PantallaAcceso(cuenta)
+                        else PantallaCatalogoNube(VistaCatalogo.MisCursos, formacion, cuenta, true, abrirComunidad)
+                    }
                 }
                 composable(DestinoNube.Avisos.ruta) {
-                    if (usuario == null) PantallaAcceso(cuenta) else PantallaAvisosNube(perfil, cuenta)
+                    ConCargaCentrada(perfil, cuenta) {
+                        if (usuario == null) PantallaAcceso(cuenta) else PantallaAvisosNube(perfil, cuenta)
+                    }
                 }
                 composable(DestinoNube.Perfil.ruta) {
                     PantallaCuentaNube(cuenta, perfil, formacion,
@@ -238,28 +249,32 @@ internal fun PantallaFormacionNube(
                 }
                 composable(RUTA_COMUNIDAD) {
                     ConVolver(comunidad.estado.collectAsStateWithLifecycle().value.cursoTitulo.ifEmpty { "Comunidad" }, navegacion::popBackStack) {
-                        usuario?.let { PantallaComunidadNube(comunidad, cuenta, it.usuarioId, soloTutor = false) } ?: PantallaAcceso(cuenta)
+                        ConCargaCentrada(comunidad, cuenta) {
+                            usuario?.let { PantallaComunidadNube(comunidad, cuenta, it.usuarioId, soloTutor = false) } ?: PantallaAcceso(cuenta)
+                        }
                     }
                 }
                 composable(RUTA_TUTOR) {
                     ConVolver("Conversaciones con tutores", navegacion::popBackStack) {
-                        usuario?.let { PantallaComunidadNube(comunidad, cuenta, it.usuarioId, soloTutor = true) } ?: PantallaAcceso(cuenta)
+                        ConCargaCentrada(comunidad, cuenta) {
+                            usuario?.let { PantallaComunidadNube(comunidad, cuenta, it.usuarioId, soloTutor = true) } ?: PantallaAcceso(cuenta)
+                        }
                     }
                 }
                 composable(RUTA_INFORMES) {
                     ConVolver("Informes y auditoría", navegacion::popBackStack) {
-                        usuario?.let { PantallaInformesNube(cuenta, it.usuarioId) } ?: PantallaAcceso(cuenta)
+                        usuario?.let { PantallaInformesNube(cuenta, it.usuarioId) } ?: ConCargaCentrada(cuenta) { PantallaAcceso(cuenta) }
                     }
                 }
                 composable(RUTA_ADMIN_CURSOS) {
                     ConVolver("Gestión de cursos", navegacion::popBackStack) {
                         usuario?.let { PantallaCursosAdmin(cuenta, it.usuarioId, alPublicar = formacion::cargar) }
-                            ?: PantallaAcceso(cuenta)
+                            ?: ConCargaCentrada(cuenta) { PantallaAcceso(cuenta) }
                     }
                 }
                 composable(RUTA_ADMIN_USUARIOS) {
                     ConVolver("Usuarios y empresas", navegacion::popBackStack) {
-                        usuario?.let { PantallaUsuariosAdmin(cuenta, it.usuarioId) } ?: PantallaAcceso(cuenta)
+                        usuario?.let { PantallaUsuariosAdmin(cuenta, it.usuarioId) } ?: ConCargaCentrada(cuenta) { PantallaAcceso(cuenta) }
                     }
                 }
             }
@@ -278,13 +293,33 @@ private fun ConVolver(titulo: String, volver: () -> Unit, contenido: @Composable
     }
 }
 
-/** Error, aviso, Reintentar y la petición de código TOTP cuando Ktor exige aal2. */
+/**
+ * Indicador de carga centrado sobre la pantalla activa. Observa directamente los ViewModels de
+ * esa pantalla: no depende de que un BloqueOperacion siga compuesto o visible en una LazyColumn,
+ * y desaparece con la pantalla al volver atrás.
+ */
+@Composable
+internal fun ConCargaCentrada(vararg modelos: ViewModelNube, contenido: @Composable () -> Unit) {
+    val ocupado = modelos.map { it.operacion.collectAsStateWithLifecycle().value.ocupado }.any { it }
+    IndicadorCargaCentrado(ocupado, contenido)
+}
+
+@Composable
+internal fun IndicadorCargaCentrado(ocupado: Boolean, contenido: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        contenido()
+        if (ocupado) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center).testTag(ETIQUETA_CARGA).semantics { contentDescription = "Cargando" })
+        }
+    }
+}
+
+/** Error, aviso, Reintentar y la petición de código TOTP cuando Ktor exige aal2. La carga la dibuja ConCargaCentrada. */
 @Composable
 internal fun BloqueOperacion(modelo: ViewModelNube, cuenta: CuentaNubeViewModel) {
     val operacion by modelo.operacion.collectAsStateWithLifecycle()
     val opCuenta by cuenta.operacion.collectAsStateWithLifecycle()
     Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-        if (operacion.ocupado) CircularProgressIndicator()
         operacion.aviso?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         operacion.error?.let { error ->
             Text(error, color = MaterialTheme.colorScheme.error)

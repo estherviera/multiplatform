@@ -78,6 +78,13 @@ internal fun PantallaCursosAdmin(
     cuenta: CuentaNubeViewModel, usuarioId: String, alPublicar: () -> Unit,
     modelo: CursosAdminViewModel = viewModel(),
 ) {
+    ConCargaCentrada(modelo, cuenta) { ContenidoCursosAdmin(cuenta, usuarioId, alPublicar, modelo) }
+}
+
+@Composable
+private fun ContenidoCursosAdmin(
+    cuenta: CuentaNubeViewModel, usuarioId: String, alPublicar: () -> Unit, modelo: CursosAdminViewModel,
+) {
     val estado by modelo.estado.collectAsStateWithLifecycle()
     val operacion by modelo.operacion.collectAsStateWithLifecycle()
     LaunchedEffect(usuarioId) { modelo.cargar() }
@@ -438,6 +445,11 @@ private fun PdfsLecciones(autor: RevisionAutor, pdfs: Map<String, List<Adjunto>>
 
 @Composable
 internal fun PantallaUsuariosAdmin(cuenta: CuentaNubeViewModel, usuarioId: String, modelo: UsuariosAdminViewModel = viewModel()) {
+    ConCargaCentrada(modelo, cuenta) { ContenidoUsuariosAdmin(cuenta, usuarioId, modelo) }
+}
+
+@Composable
+private fun ContenidoUsuariosAdmin(cuenta: CuentaNubeViewModel, usuarioId: String, modelo: UsuariosAdminViewModel) {
     val estado by modelo.estado.collectAsStateWithLifecycle()
     val operacion by modelo.operacion.collectAsStateWithLifecycle()
     val disponible = !operacion.ocupado
