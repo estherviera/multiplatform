@@ -98,6 +98,7 @@ class PostgresPlatformCompanyRepository(
             "course_archived" -> throw DomainConflictException(status, "Archived courses keep their last syllabus")
             "platform_profile_required" -> throw DomainConflictException(status, "Create a Nexora profile before publishing a syllabus")
             "active_primary_trainer_required" -> throw DomainConflictException(status, "An active primary trainer is required")
+            "course_revision_required" -> throw DomainConflictException(status, "Save a syllabus with at least one lesson before publishing")
             "invalid_classification" -> throw DomainValidationException(listOf(ValidationViolation("classification", "reference_not_available")))
             "invalid_course_change" -> throw DomainValidationException(listOf(ValidationViolation("course", "invalid change")))
             else -> error("Unexpected platform course result")

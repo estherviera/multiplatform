@@ -10,6 +10,12 @@ import com.nexora.backend.adapter.persistence.postgres.PostgresCompanyBrandingRe
 import com.nexora.backend.adapter.persistence.postgres.PostgresCompanyQueryRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresCourseManagementRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresDraftCourseRepository
+import com.nexora.backend.adapter.persistence.postgres.PostgresLearningRepository
+import com.nexora.backend.application.learning.LearningService
+import com.nexora.backend.application.learning.LessonDraft
+import com.nexora.backend.application.learning.ModuleDraft
+import com.nexora.backend.application.learning.SyllabusDraft
+import com.nexora.backend.domain.learning.LessonKind
 import com.nexora.backend.adapter.persistence.postgres.PostgresPublicCourseCatalog
 import com.nexora.backend.adapter.persistence.postgres.PostgresRuntimePool
 import com.nexora.backend.application.courses.ChangeCoursePublication
@@ -309,6 +315,11 @@ class CompanyBrandingIntegrationTest {
                         val manage = ManageDraftCourse(courseRepo)
                         val publish = ChangeCoursePublication(courseRepo)
                         manage.execute(adminAPrincipal, companyA, courseAId, DraftCourseChange.SetPrimaryTrainer(trainerA.userId))
+                        // Publishing requires a usable latest revision (V30).
+                        LearningService(tx, PostgresLearningRepository()).publishRevision(
+                            trainerPrincipal, companyA, courseAId,
+                            SyllabusDraft(listOf(ModuleDraft("Módulo 1", listOf(LessonDraft("intro", "Introducción", LessonKind.TEXT, "Texto"))))),
+                        )
                         publish.execute(
                             trainerPrincipal,
                             companyA,
@@ -413,6 +424,14 @@ class CompanyBrandingIntegrationTest {
                         ps.executeUpdate()
                     }
                     conn.prepareStatement("DELETE FROM nexora.course_trainers WHERE course_id = ?").use { ps ->
+                        ps.setObject(1, courseAId)
+                        ps.executeUpdate()
+                    }
+                    for (sql in listOf(
+                        "DELETE FROM nexora.revision_lessons WHERE revision_id IN (SELECT id FROM nexora.course_revisions WHERE course_id = ?)",
+                        "DELETE FROM nexora.revision_modules WHERE revision_id IN (SELECT id FROM nexora.course_revisions WHERE course_id = ?)",
+                        "DELETE FROM nexora.course_revisions WHERE course_id = ?",
+                    )) conn.prepareStatement(sql).use { ps ->
                         ps.setObject(1, courseAId)
                         ps.executeUpdate()
                     }

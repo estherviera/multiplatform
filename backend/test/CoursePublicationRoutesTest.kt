@@ -112,7 +112,7 @@ class CoursePublicationRoutesTest {
             update: (CoursePublicationContext) -> DraftCourseDetails?,
         ): DraftCourseDetails? {
             if (saved.course.companyId != companyId || saved.course.id != courseId) return null
-            val updated = update(CoursePublicationContext(saved, access(principal), true)) ?: return null
+            val updated = update(CoursePublicationContext(saved, access(principal), true, true)) ?: return null
             saved = updated
             return updated
         }

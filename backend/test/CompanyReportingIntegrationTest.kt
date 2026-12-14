@@ -258,13 +258,11 @@ class CompanyReportingIntegrationTest {
                     // Create Course A1 (published public by trainerA1), Course A2 (draft by trainerA2), and Course B1 (published public by trainerB1)
                     assertTrue(drafts.saveIfAuthorized(Course(courseA1, companyA, "Curso A1 Seguridad"), pTrainerA1) { _, _, _ -> true })
                     manage.execute(pAdminA, companyA, courseA1, DraftCourseChange.SetPrimaryTrainer(trainerA1.userId))
-                    publish.execute(pTrainerA1, companyA, courseA1, CoursePublicationChange.Publish(CourseVisibility.PUBLIC, 0L, Currency.getInstance("EUR")))
 
                     assertTrue(drafts.saveIfAuthorized(Course(courseA2, companyA, "Curso A2 Borrador"), pTrainerA2) { _, _, _ -> true })
 
                     assertTrue(drafts.saveIfAuthorized(Course(courseB1, companyB, "Curso B1 Ajeno"), pTrainerB1) { _, _, _ -> true })
                     manage.execute(pAdminB, companyB, courseB1, DraftCourseChange.SetPrimaryTrainer(trainerB1.userId))
-                    publish.execute(pTrainerB1, companyB, courseB1, CoursePublicationChange.Publish(CourseVisibility.PUBLIC, 0L, Currency.getInstance("EUR")))
 
                     // Publish a 2-lesson syllabus for A1 (1 text lesson + 1 graded exercise) and 1-lesson syllabus for B1
                     val revA1 = learning.publishRevision(
@@ -312,6 +310,10 @@ class CompanyReportingIntegrationTest {
                             ),
                         ),
                     )
+
+                    // Publishing requires a usable latest revision (V30): publish once both syllabi exist.
+                    publish.execute(pTrainerA1, companyA, courseA1, CoursePublicationChange.Publish(CourseVisibility.PUBLIC, 0L, Currency.getInstance("EUR")))
+                    publish.execute(pTrainerB1, companyB, courseB1, CoursePublicationChange.Publish(CourseVisibility.PUBLIC, 0L, Currency.getInstance("EUR")))
 
                     // Learner 1 & Learner 2 enroll in A1; Learner 1 finishes 100% with 100% score; Learner 2 finishes 50% (0% quiz)
                     enrollments.enrollInFreeCourse(pLearner1, courseA1)

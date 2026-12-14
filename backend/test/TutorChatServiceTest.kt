@@ -48,6 +48,19 @@ class TutorChatServiceTest {
     }
 
     @Test
+    fun `a course published without a primary trainer has no default tutor but allows choosing an assigned one`() = runBlocking<Unit> {
+        store.courses.getValue(course).primaryTutor = null
+
+        val error = assertFailsWith<DomainConflictException> { service.openConversation(student, course, null) }
+        assertEquals("tutor_not_available", error.code)
+        assertTrue(store.conversations.isEmpty())
+
+        val chosen = service.openConversation(student, course, assistant.userId)
+        assertTrue(chosen.created)
+        assertEquals(assistant.userId, chosen.conversation.tutorId)
+    }
+
+    @Test
     fun `only enrolled students open conversations and only with active trainers of the course`() = runBlocking<Unit> {
         assertFailsWith<ResourceNotFoundException> { service.openConversation(outsider, course, null) }
         assertFailsWith<DomainConflictException> { service.openConversation(student, course, classmate.userId) }

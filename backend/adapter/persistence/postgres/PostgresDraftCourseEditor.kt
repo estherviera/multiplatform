@@ -20,16 +20,19 @@ class PostgresDraftCourseEditor(
         edit: (Course, DraftCourseEditAccess) -> Course?,
     ): Course? = transactionManager.inAuthenticatedTransaction(principal) { session ->
         val connection = session.connection
-        val title = connection.prepareStatement(LOCK_AUTHORIZED_DRAFT).use { statement ->
+        val (title, assigned) = connection.prepareStatement(LOCK_AUTHORIZED_DRAFT).use { statement ->
             statement.setObject(1, companyId)
             statement.setObject(2, courseId)
-            statement.executeQuery().use { rows -> if (rows.next()) rows.getString("title") else null }
+            statement.executeQuery().use { rows ->
+                if (rows.next()) rows.getString("title") to rows.getBoolean("assigned") else null
+            }
         } ?: return@inAuthenticatedTransaction null
 
         val draft = Course(courseId, companyId, title)
-        // The locking query only returns a row when all these predicates hold.
+        // The locking query only returns a row for an assigned trainer or an active company admin.
         val access = DraftCourseEditAccess(
-            CompanyStatus.ACTIVE, CompanyRole.TRAINER, MembershipStatus.ACTIVE, assignedToCourse = true,
+            CompanyStatus.ACTIVE, if (assigned) CompanyRole.TRAINER else CompanyRole.COMPANY_ADMIN,
+            MembershipStatus.ACTIVE, assignedToCourse = assigned,
         )
         val updated = edit(draft, access) ?: return@inAuthenticatedTransaction null
         check(updated == draft.copy(title = updated.title)) { "Only the draft title may change" }
@@ -44,10 +47,11 @@ class PostgresDraftCourseEditor(
 
     private companion object {
         const val LOCK_AUTHORIZED_DRAFT = """
-            SELECT title
+            SELECT title, nexora.is_assigned_active_course_trainer(company_id, id) AS assigned
               FROM nexora.courses
              WHERE company_id = ? AND id = ? AND status = 'draft'
-               AND nexora.is_assigned_active_course_trainer(company_id, id)
+               AND (nexora.is_assigned_active_course_trainer(company_id, id)
+                    OR nexora.is_active_company_admin(company_id))
              FOR UPDATE
         """
         const val UPDATE_TITLE = """

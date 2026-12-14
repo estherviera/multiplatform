@@ -52,14 +52,14 @@ class EditDraftCourse(private val editor: DraftCourseEditor) {
                 course.companyId == companyId &&
                 course.status == CourseStatus.DRAFT &&
                 access.companyStatus == CompanyStatus.ACTIVE &&
-                access.role == CompanyRole.TRAINER &&
                 access.membershipStatus == MembershipStatus.ACTIVE &&
-                access.assignedToCourse
+                ((access.role == CompanyRole.TRAINER && access.assignedToCourse) ||
+                    access.role == CompanyRole.COMPANY_ADMIN)
 
             if (canEdit) course.copy(title = normalizedTitle) else null
         } ?: throw ForbiddenOperationException(
             code = "course_edit_forbidden",
-            message = "Editing a draft requires an active trainer assignment in the company",
+            message = "Editing a draft requires an active trainer assignment or company admin role",
         )
     }
 }

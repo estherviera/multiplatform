@@ -697,7 +697,9 @@ paths:
       operationId: publishPlatformManagedCourse
       tags: [Courses]
       summary: Publica el borrador de una empresa activa con un formador principal activo
-      description: Requiere administrador global, sesión viva y MFA TOTP reciente. Registra el cambio en auditoría.
+      description: >-
+        Requiere administrador global, sesión viva y MFA TOTP reciente. Registra el cambio en auditoría.
+        Responde 409 course_revision_required si la revisión vigente no tiene lecciones.
       security:
         - BearerAuth: []
       parameters:
@@ -1605,13 +1607,19 @@ paths:
           $ref: "#/components/responses/UnauthorizedError"
         "403":
           $ref: "#/components/responses/ForbiddenError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
         "503":
           $ref: "#/components/responses/ServiceUnavailableError"
   /api/v1/companies/{companyId}/courses/{courseId}/publish:
     post:
       tags:
         - Courses
-      summary: Publica el borrador como formador principal activo
+      summary: Publica el borrador como organizador de la empresa o formador principal activo
+      description: >-
+        El organizador (company_admin) publica sin formador principal. El formador debe ser principal activo
+        (409 active_primary_trainer_required). En ambos casos la revisión vigente debe tener al menos una lección
+        (409 course_revision_required).
       operationId: publishDraftCourse
       security:
         - BearerAuth: []

@@ -14,7 +14,7 @@ data class AuthoringContext(
     val courseId: UUID,
     val companyId: UUID,
     val status: CourseStatus,
-    val actorIsAssignedActiveTrainer: Boolean,
+    val actorCanAuthor: Boolean,
     val latestRevisionNumber: Int?,
 )
 

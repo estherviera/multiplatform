@@ -254,13 +254,13 @@ class NotificationIntegrationTest {
                 // Publish free public course with 1 lesson, enroll learnerA and learnerPeer
                 assertTrue(draftRepo.saveIfAuthorized(Course(courseAId, companyA, "Curso con Notificaciones"), principal(trainerA)) { _, _, _ -> true })
                 manageDraft.execute(principal(adminA), companyA, courseAId, DraftCourseChange.SetPrimaryTrainer(trainerA.userId))
-                changePub.execute(principal(trainerA), companyA, courseAId, CoursePublicationChange.Publish(CourseVisibility.PUBLIC, 0L, Currency.getInstance("EUR")))
                 val rev1 = learningService.publishRevision(
                     principal(trainerA),
                     companyA,
                     courseAId,
                     SyllabusDraft(listOf(ModuleDraft("Módulo 1", listOf(LessonDraft("intro", "Lección única", LessonKind.TEXT, "Contenido válido del curso"))))),
                 )
+                changePub.execute(principal(trainerA), companyA, courseAId, CoursePublicationChange.Publish(CourseVisibility.PUBLIC, 0L, Currency.getInstance("EUR")))
                 val lessonId = rev1.modules.first().lessons.first().id
 
                 val enrollA = enrollmentService.enrollInFreeCourse(principal(learnerA), courseAId)

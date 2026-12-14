@@ -136,6 +136,8 @@ private val mensajesUsuarios = mapOf(
     "course_archived" to "Los cursos archivados conservan su último temario.",
     "platform_profile_required" to "Crea primero un perfil de Nexora para publicar el temario.",
     "syllabus_not_found" to "El curso todavía no tiene temario.",
+    "course_revision_required" to "Guarda el temario con al menos una lección antes de publicar el curso.",
+    "tutor_not_available" to "Este curso no tiene tutor disponible.",
     "persistence_unavailable" to "El servidor no pudo consultar la base de datos. Inténtalo de nuevo.",
     "auth_verifier_unavailable" to "No se pudo verificar tu sesión. Inténtalo de nuevo.",
     "invalid_credentials" to "El correo o la contraseña no son correctos.",

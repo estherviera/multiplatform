@@ -64,7 +64,9 @@ class ManageDraftCourse(private val repository: DraftCourseManagementRepository)
 
         when (change) {
             is DraftCourseChange.Classify -> {
-                if (access.role != CompanyRole.TRAINER || principal.userId !in draft.trainerIds) return@updateDraft null
+                val organizer = access.role == CompanyRole.COMPANY_ADMIN
+                val trainer = access.role == CompanyRole.TRAINER && principal.userId in draft.trainerIds
+                if (!organizer && !trainer) return@updateDraft null
                 if (!context.classificationAvailable) invalid("classification", "reference_not_available")
                 draft.copy(categoryId = change.categoryId, topicIds = change.topicIds.toSet())
             }

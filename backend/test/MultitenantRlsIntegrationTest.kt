@@ -513,6 +513,19 @@ class MultitenantRlsIntegrationTest {
                         assertEquals(HttpStatusCode.OK, client.put("$coursePath/primary-trainer/${trainer.userId}") {
                             bearerAuth("company-admin")
                         }.status)
+                        // V30: without a usable latest revision the same request is a 409 with an explicit code.
+                        val withoutSyllabus = client.post("$coursePath/publish") {
+                            bearerAuth("trainer")
+                            contentType(ContentType.Application.Json)
+                            setBody("""{"visibility":"public","priceMinor":1250,"currency":"EUR"}""")
+                        }
+                        assertEquals(HttpStatusCode.Conflict, withoutSyllabus.status)
+                        assertEquals("course_revision_required",
+                            mapper.readTree(withoutSyllabus.bodyAsText())["error"]["code"].asText())
+                        LearningService(transactions, PostgresLearningRepository()).publishRevision(
+                            trainer, fixture.companyA, courseId,
+                            SyllabusDraft(listOf(ModuleDraft("Basics", listOf(LessonDraft("intro", "Introduction", LessonKind.TEXT))))),
+                        )
                         assertEquals(HttpStatusCode.OK, client.post("$coursePath/publish") {
                             bearerAuth("trainer")
                             contentType(ContentType.Application.Json)
@@ -533,6 +546,9 @@ class MultitenantRlsIntegrationTest {
                     val statements = listOf(
                         "UPDATE nexora.courses SET status = 'archived', primary_trainer_id = NULL WHERE id = ?",
                         "DELETE FROM nexora.course_trainers WHERE course_id = ?",
+                        "DELETE FROM nexora.revision_lessons WHERE revision_id IN (SELECT id FROM nexora.course_revisions WHERE course_id = ?)",
+                        "DELETE FROM nexora.revision_modules WHERE revision_id IN (SELECT id FROM nexora.course_revisions WHERE course_id = ?)",
+                        "DELETE FROM nexora.course_revisions WHERE course_id = ?",
                         "DELETE FROM nexora.courses WHERE id = ?",
                     )
                     for (sql in statements) {
@@ -758,6 +774,122 @@ class MultitenantRlsIntegrationTest {
     }
 
     @Test
+    fun `company admin creates, edits, reloads the syllabus and publishes with app_runtime policies`() {
+        Assume.assumeTrue(
+            "Enable -Dnexora.test.localCourses=true to run course authoring tests",
+            java.lang.Boolean.getBoolean("nexora.test.localCourses"),
+        )
+        requireEnabled()
+        runFlyway()
+        withFixture { fixture ->
+            lateinit var courseId: UUID
+            try {
+                runtimePool().use { pool ->
+                    val transactions = JdbcTransactionManager(pool)
+                    val learning = LearningService(transactions, PostgresLearningRepository())
+                    val publication = ChangeCoursePublication(PostgresCourseManagementRepository(transactions))
+                    val editor = EditDraftCourse(PostgresDraftCourseEditor(transactions))
+                    val syllabus = SyllabusDraft(listOf(ModuleDraft("Fundamentos", listOf(
+                        LessonDraft("intro", "Introducción", LessonKind.TEXT, "Texto"),
+                        LessonDraft("principios", "Principios", LessonKind.TEXT, "Texto", prerequisiteKey = "intro"),
+                    ))))
+                    runBlocking {
+                        // 1. Draft created by the organizer: no trainer assignment, so no tutor role.
+                        courseId = CreateDraftCourse(PostgresDraftCourseRepository(transactions))
+                            .execute(fixture.adminA, fixture.companyA, "Curso del organizador").id
+                        openMigratorConnection().use { conn ->
+                            conn.prepareStatement("SELECT count(*) FROM nexora.course_trainers WHERE course_id = ?").use { st ->
+                                st.setObject(1, courseId)
+                                st.executeQuery().use { rows -> assertTrue(rows.next()); assertEquals(0, rows.getInt(1)) }
+                            }
+                        }
+                        assertFailsWith<ForbiddenOperationException> {
+                            CreateDraftCourse(PostgresDraftCourseRepository(transactions))
+                                .execute(fixture.adminB, fixture.companyA, "Intruso")
+                        }
+
+                        // 2. Title: organizer of A yes, organizer of B and a client no.
+                        assertEquals("Fundamentos del organizador",
+                            editor.execute(fixture.adminA, fixture.companyA, courseId, "Fundamentos del organizador").title)
+                        assertFailsWith<ForbiddenOperationException> {
+                            editor.execute(fixture.adminB, fixture.companyA, courseId, "Intruso")
+                        }
+                        assertFailsWith<ForbiddenOperationException> {
+                            editor.execute(fixture.memberA, fixture.companyA, courseId, "Intruso")
+                        }
+
+                        // 3. Save and reload the syllabus as the organizer (RLS read and write).
+                        val saved = learning.publishRevision(fixture.adminA, fixture.companyA, courseId, syllabus)
+                        val reloaded = learning.latestAuthorRevision(fixture.adminA, fixture.companyA, courseId)
+                        assertEquals(saved.id, reloaded.id)
+                        assertEquals(2, reloaded.modules.single().lessons.size)
+                        assertFailsWith<ResourceNotFoundException> {
+                            learning.latestAuthorRevision(fixture.adminB, fixture.companyA, courseId)
+                        }
+                        assertFailsWith<ResourceNotFoundException> {
+                            learning.publishRevision(fixture.adminB, fixture.companyA, courseId, syllabus)
+                        }
+                    }
+
+                    // 4. An empty latest revision blocks publication even if an older one has lessons.
+                    openMigratorConnection().use { conn ->
+                        conn.prepareStatement(
+                            "INSERT INTO nexora.course_revisions (id, course_id, number, published_by) VALUES (?, ?, 2, ?)",
+                        ).use { st ->
+                            st.setObject(1, UUID.randomUUID())
+                            st.setObject(2, courseId)
+                            st.setObject(3, fixture.adminA.userId)
+                            assertEquals(1, st.executeUpdate())
+                        }
+                    }
+                    runBlocking {
+                        val publish = CoursePublicationChange.Publish(CourseVisibility.PUBLIC)
+                        val empty = assertFailsWith<DomainConflictException> {
+                            publication.execute(fixture.adminA, fixture.companyA, courseId, publish)
+                        }
+                        assertEquals("course_revision_required", empty.code)
+
+                        // 5. A usable latest revision: the organizer of A publishes without a primary trainer.
+                        learning.publishRevision(fixture.adminA, fixture.companyA, courseId, syllabus)
+                        assertFailsWith<ForbiddenOperationException> {
+                            publication.execute(fixture.adminB, fixture.companyA, courseId, publish)
+                        }
+                        assertFailsWith<ForbiddenOperationException> {
+                            publication.execute(fixture.memberA, fixture.companyA, courseId, publish)
+                        }
+                        val published = publication.execute(fixture.adminA, fixture.companyA, courseId, publish)
+                        assertEquals(CourseStatus.PUBLISHED, published.course.status)
+                        assertEquals(null, published.primaryTrainerId)
+                        assertTrue(PostgresPublicCourseCatalog(transactions)
+                            .list(CatalogFilters(companyId = fixture.companyA), PageRequest()).items.any { it.id == courseId })
+
+                        // 6. The client enrolls and reads the latest revision; the organizer archives.
+                        EnrollmentService(transactions, PostgresEnrollmentRepository()).enrollInFreeCourse(fixture.memberA, courseId)
+                        assertEquals(3, learning.openCourse(fixture.memberA, courseId).revision.number)
+                        val archived = publication.execute(fixture.adminA, fixture.companyA, courseId, CoursePublicationChange.Archive)
+                        assertEquals(CourseStatus.ARCHIVED, archived.course.status)
+                    }
+                }
+            } finally {
+                openMigratorConnection().use { conn ->
+                    for (sql in listOf(
+                        "DELETE FROM nexora.enrollment_revisions WHERE course_id = ?",
+                        "DELETE FROM nexora.enrollments WHERE course_id = ?",
+                        "DELETE FROM nexora.revision_lessons WHERE revision_id IN (SELECT id FROM nexora.course_revisions WHERE course_id = ?)",
+                        "DELETE FROM nexora.revision_modules WHERE revision_id IN (SELECT id FROM nexora.course_revisions WHERE course_id = ?)",
+                        "DELETE FROM nexora.course_revisions WHERE course_id = ?",
+                        "DELETE FROM nexora.course_trainers WHERE course_id = ?",
+                        "DELETE FROM nexora.courses WHERE id = ?",
+                    )) conn.prepareStatement(sql).use { st ->
+                        st.setObject(1, courseId)
+                        st.executeUpdate()
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun `course administration scopes staff and audits global lifecycle changes`() =
         withPublishedCourse(publish = false) { fixture, courseId, transactions ->
             val otherCourse = UUID.randomUUID()
@@ -790,8 +922,10 @@ class MultitenantRlsIntegrationTest {
         val admin = staff.list(fixture.adminA, filter, page).items.single()
         assertEquals(courseId, admin.id)
         assertTrue(admin.actions.assignTrainers)
-        assertFalse(admin.actions.editTitle)
-        assertFalse(admin.actions.publish)
+        // V30: the company admin edits and publishes the company's drafts directly.
+        assertTrue(admin.actions.editTitle)
+        assertTrue(admin.actions.publish)
+        assertTrue(admin.actions.publishRevision)
         val trainer = staff.list(fixture.trainerA, filter, page).items.single()
         assertTrue(trainer.actions.editTitle)
         assertTrue(trainer.actions.publish)
@@ -850,6 +984,12 @@ class MultitenantRlsIntegrationTest {
                     2, 60, listOf(QuestionDraft("Choose one", listOf("First", "Second"), 1)),
                 )),
             )))))
+            // V30: the global publication follows the same syllabus rule and keeps the reason.
+            val withoutSyllabus = assertFailsWith<DomainConflictException> {
+                platform.changeGlobal(platformActor, fixture.companyA, courseId,
+                    PlatformCourseChange.Publish(CoursePublicationChange.Publish(CourseVisibility.PUBLIC)), null)
+            }
+            assertEquals("course_revision_required", withoutSyllabus.code)
             platform.changeGlobal(platformActor, fixture.companyA, courseId, PlatformCourseChange.Revise(revision), "req-course-revise")
             val storedRevision = platform.readRevision(platformActor, fixture.companyA, courseId, 1)
             assertEquals(revision, storedRevision.modules)
@@ -936,10 +1076,17 @@ class MultitenantRlsIntegrationTest {
                             fixture.adminA, fixture.companyA, courseId,
                             DraftCourseChange.SetPrimaryTrainer(fixture.trainerA.userId),
                         )
-                        if (publish) ChangeCoursePublication(repository).execute(
-                            fixture.trainerA, fixture.companyA, courseId,
-                            CoursePublicationChange.Publish(CourseVisibility.PUBLIC, priceMinor = priceMinor),
-                        )
+                        if (publish) {
+                            // V30: publication requires a usable latest revision.
+                            LearningService(transactions, PostgresLearningRepository()).publishRevision(
+                                fixture.trainerA, fixture.companyA, courseId,
+                                SyllabusDraft(listOf(ModuleDraft("Inicio", listOf(LessonDraft("setup", "Preparación", LessonKind.TEXT, "Texto"))))),
+                            )
+                            ChangeCoursePublication(repository).execute(
+                                fixture.trainerA, fixture.companyA, courseId,
+                                CoursePublicationChange.Publish(CourseVisibility.PUBLIC, priceMinor = priceMinor),
+                            )
+                        }
                         block(fixture, courseId, transactions)
                     }
                 }

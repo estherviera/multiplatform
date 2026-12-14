@@ -13,8 +13,8 @@ import java.util.UUID
 interface DraftCourseRepository {
     /**
      * In one transaction, resolve the company and the actor's membership in it.
-     * If both exist and authorize accepts their state, insert the draft and
-     * assign the trainer to it. On denial or failure, leave both records untouched.
+     * If both exist and authorize accepts their state, insert the draft and, when the
+     * creator is a trainer, assign them to it. A company admin is not assigned as trainer. On denial or failure, leave both records untouched.
      */
     suspend fun saveIfAuthorized(
         draft: Course,
@@ -36,13 +36,13 @@ class CreateDraftCourse(private val repository: DraftCourseRepository) {
         val draft = Course(UUID.randomUUID(), companyId, normalizedTitle)
         val saved = repository.saveIfAuthorized(draft, principal) { companyStatus, role, membershipStatus ->
             companyStatus == CompanyStatus.ACTIVE &&
-                role == CompanyRole.TRAINER &&
+                (role == CompanyRole.TRAINER || role == CompanyRole.COMPANY_ADMIN) &&
                 membershipStatus == MembershipStatus.ACTIVE
         }
         if (!saved) {
             throw ForbiddenOperationException(
                 code = "course_creation_forbidden",
-                message = "An active trainer membership is required to create a course",
+                message = "An active trainer or company admin membership is required to create a course",
             )
         }
         return draft

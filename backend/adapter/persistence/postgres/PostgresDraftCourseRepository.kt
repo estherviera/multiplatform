@@ -18,18 +18,21 @@ class PostgresDraftCourseRepository(
         authorize: (CompanyStatus, CompanyRole, MembershipStatus) -> Boolean,
     ): Boolean = transactionManager.inAuthenticatedTransaction(principal) { session ->
         val connection = session.connection
-        val allowed = connection.prepareStatement(SELECT_MEMBERSHIP).use { statement ->
+        val role = connection.prepareStatement(SELECT_MEMBERSHIP).use { statement ->
             statement.setObject(1, draft.companyId)
             statement.setObject(2, principal.userId)
             statement.executeQuery().use { result ->
-                result.next() && authorize(
-                    CompanyStatus.fromDb(result.getString("company_status")),
-                    CompanyRole.fromDb(result.getString("role")),
-                    MembershipStatus.fromDb(result.getString("membership_status")),
-                )
+                if (!result.next()) return@use null
+                val role = CompanyRole.fromDb(result.getString("role"))
+                role.takeIf {
+                    authorize(
+                        CompanyStatus.fromDb(result.getString("company_status")),
+                        it,
+                        MembershipStatus.fromDb(result.getString("membership_status")),
+                    )
+                }
             }
-        }
-        if (!allowed) return@inAuthenticatedTransaction false
+        } ?: return@inAuthenticatedTransaction false
 
         connection.prepareStatement(INSERT_DRAFT).use { statement ->
             statement.setObject(1, draft.id)
@@ -37,7 +40,8 @@ class PostgresDraftCourseRepository(
             statement.setString(3, draft.title)
             check(statement.executeUpdate() == 1) { "Expected to insert one draft course" }
         }
-        connection.prepareStatement(INSERT_TRAINER).use { statement ->
+        // Only a trainer creator becomes the course's first trainer; an organizer is not a tutor.
+        if (role == CompanyRole.TRAINER) connection.prepareStatement(INSERT_TRAINER).use { statement ->
             statement.setObject(1, draft.id)
             statement.setObject(2, draft.companyId)
             statement.setObject(3, principal.userId)

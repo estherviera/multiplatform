@@ -29,6 +29,8 @@ data class CoursePublicationContext(
     val details: DraftCourseDetails,
     val access: DraftCourseEditAccess,
     val primaryTrainerActive: Boolean,
+    /** The latest revision (the one enrollments pin) has at least one lesson. */
+    val latestRevisionUsable: Boolean,
 )
 
 interface CoursePublicationRepository {
@@ -41,6 +43,12 @@ interface CoursePublicationRepository {
     ): DraftCourseDetails?
 }
 
+/**
+ * Publication and archiving inside a company. Two explicit roles may do it:
+ * - the company admin (organizer), for any course of the company, without a primary trainer;
+ * - the active primary trainer assigned to the course, as before.
+ * Publishing always requires a usable latest revision so enrollment never meets an empty syllabus.
+ */
 class ChangeCoursePublication(private val repository: CoursePublicationRepository) {
     suspend fun execute(
         principal: AuthenticatedPrincipal,
@@ -48,23 +56,31 @@ class ChangeCoursePublication(private val repository: CoursePublicationRepositor
         courseId: UUID,
         change: CoursePublicationChange,
     ): DraftCourseDetails = repository.transition(principal, companyId, courseId) { context ->
-        val (details, access, primaryTrainerActive) = context
+        val (details, access, primaryTrainerActive, latestRevisionUsable) = context
         val course = details.course
         if (course.id != courseId || course.companyId != companyId ||
-            access.companyStatus != CompanyStatus.ACTIVE || access.role != CompanyRole.TRAINER ||
-            access.membershipStatus != MembershipStatus.ACTIVE || !access.assignedToCourse ||
-            principal.userId !in details.trainerIds
+            access.companyStatus != CompanyStatus.ACTIVE || access.membershipStatus != MembershipStatus.ACTIVE
         ) return@transition null
+        val organizer = access.role == CompanyRole.COMPANY_ADMIN
+        val trainer = access.role == CompanyRole.TRAINER && access.assignedToCourse && principal.userId in details.trainerIds
+        if (!organizer && !trainer) return@transition null
 
         when (change) {
             is CoursePublicationChange.Publish -> {
                 if (course.status != CourseStatus.DRAFT) {
                     throw DomainConflictException("course_not_draft", "Only draft courses can be published")
                 }
-                if (details.primaryTrainerId == null || !primaryTrainerActive) {
-                    throw DomainConflictException("active_primary_trainer_required", "Publication requires an active primary trainer")
+                if (!organizer) {
+                    if (details.primaryTrainerId == null || !primaryTrainerActive) {
+                        throw DomainConflictException("active_primary_trainer_required", "Publication requires an active primary trainer")
+                    }
+                    if (details.primaryTrainerId != principal.userId) return@transition null
                 }
-                if (details.primaryTrainerId != principal.userId) return@transition null
+                if (!latestRevisionUsable) {
+                    throw DomainConflictException(
+                        "course_revision_required", "Save a syllabus with at least one lesson before publishing",
+                    )
+                }
                 details.copy(course = course.copy(
                     status = CourseStatus.PUBLISHED,
                     visibility = change.visibility,
@@ -73,7 +89,7 @@ class ChangeCoursePublication(private val repository: CoursePublicationRepositor
                 ))
             }
             CoursePublicationChange.Archive -> {
-                if (details.primaryTrainerId != principal.userId) return@transition null
+                if (!organizer && details.primaryTrainerId != principal.userId) return@transition null
                 if (course.status != CourseStatus.PUBLISHED) {
                     throw DomainConflictException("course_not_published", "Only published courses can be archived")
                 }

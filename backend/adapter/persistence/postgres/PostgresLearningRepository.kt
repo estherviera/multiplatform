@@ -40,7 +40,7 @@ class PostgresLearningRepository : LearningRepository {
                 courseId = courseId,
                 companyId = companyId,
                 status = CourseStatus.valueOf(rows.getString("course_status").uppercase(Locale.ROOT)),
-                actorIsAssignedActiveTrainer = rows.getBoolean("assigned_active_trainer"),
+                actorCanAuthor = rows.getBoolean("assigned_active_trainer"),
                 latestRevisionNumber = rows.getInt("latest_revision").takeUnless { rows.wasNull() },
             )
         }.firstOrNull()

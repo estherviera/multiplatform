@@ -74,7 +74,7 @@ class LearningService(
     ): CourseRevision = transactionManager.inAuthenticatedTransaction(principal) { session ->
         val context = repository.lockAuthoringContext(session, companyId, courseId)
             ?: throw ResourceNotFoundException("course_not_found", "Course not found")
-        if (!context.actorIsAssignedActiveTrainer) {
+        if (!context.actorCanAuthor) {
             throw ResourceNotFoundException("course_not_found", "Course not found")
         }
         val revision = if (number == null) repository.findLatestRevision(session, courseId)
@@ -93,9 +93,9 @@ class LearningService(
         return transactionManager.inAuthenticatedTransaction(principal) { session ->
             val context = repository.lockAuthoringContext(session, companyId, courseId)
                 ?: throw ResourceNotFoundException("course_not_found", "Course not found")
-            if (!context.actorIsAssignedActiveTrainer) {
+            if (!context.actorCanAuthor) {
                 throw ForbiddenOperationException(
-                    "syllabus_authoring_forbidden", "Only an active trainer assigned to the course can publish its syllabus",
+                    "syllabus_authoring_forbidden", "Only an assigned active trainer or a company admin can publish the syllabus",
                 )
             }
             if (context.status == CourseStatus.ARCHIVED) {

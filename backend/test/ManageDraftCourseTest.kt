@@ -42,6 +42,19 @@ class ManageDraftCourseTest {
     }
 
     @Test
+    fun `company admin classifies a draft without an assignment but a member cannot`() = runBlocking {
+        val admin = InMemoryRepository(CompanyRole.COMPANY_ADMIN)
+        val result = manage(admin, DraftCourseChange.Classify(category, setOf(topic)), candidate)
+        assertEquals(draft.copy(categoryId = category, topicIds = setOf(topic)), result)
+
+        val member = InMemoryRepository(CompanyRole.MEMBER)
+        assertFailsWith<ForbiddenOperationException> {
+            manage(member, DraftCourseChange.Classify(category, setOf(topic)), candidate)
+        }
+        assertEquals(draft, member.saved)
+    }
+
+    @Test
     fun `classification rejects an unassigned trainer and unavailable references`() = runBlocking {
         val repository = InMemoryRepository(CompanyRole.TRAINER)
         assertFailsWith<ForbiddenOperationException> {

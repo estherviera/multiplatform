@@ -115,7 +115,8 @@ private fun ContenidoCursosAdmin(
             }
             BloqueOperacion(modelo, cuenta)
         }
-        val creables = estado.empresas.filter { it.rol == "trainer" }
+        // Formadores y organizadores crean borradores; el organizador no queda asignado como tutor.
+        val creables = estado.empresas.filter { it.rol == "trainer" || it.rol == "company_admin" }
         if (estado.ambito == AmbitoNube.Empresa && creables.isNotEmpty()) item {
             var titulo by rememberSaveable { mutableStateOf("") }
             var empresa by rememberSaveable { mutableStateOf(creables.first().id) }
@@ -175,7 +176,7 @@ private fun LazyListScope.editorCurso(
             HorizontalDivider()
             Text("Publicación del curso", style = MaterialTheme.typography.titleMedium)
             if (acciones.publicar) {
-                Text("Selecciona Público para que el curso aparezca en el catálogo.")
+                Text("Guarda antes el temario con al menos una lección. Selecciona Público para que el curso aparezca en el catálogo.")
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     etiquetaVisibilidad.forEach { (valor, etiqueta) ->
                         FilterChip(visibilidad == valor, { visibilidad = valor }, { Text(etiqueta) }, enabled = disponible)
@@ -253,7 +254,7 @@ private fun EditorTemario(
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Temario" + (revision?.numero?.let { " · revisión $it" } ?: " · sin publicar"), style = MaterialTheme.typography.titleMedium)
-        if (!editable) Text("Tu cuenta no puede publicar revisiones de este curso. Solo el formador activo asignado puede hacerlo.")
+        if (!editable) Text("Tu cuenta no puede guardar el temario de este curso. Pueden hacerlo el organizador de la empresa y el formador asignado.")
         modulos.forEachIndexed { m, modulo ->
             OutlinedTextField(modulo.titulo, { valor -> cambiarModulo(m) { it.copy(titulo = valor.take(200)) } }, Modifier.fillMaxWidth(),
                 label = { Text("Módulo ${m + 1}") }, singleLine = true, enabled = editable)

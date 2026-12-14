@@ -43,6 +43,15 @@ class EditDraftCourseTest {
     }
 
     @Test
+    fun `active company admin edits the draft title without an assignment`() = runBlocking {
+        val editor = InMemoryEditor(activeTrainer.copy(role = CompanyRole.COMPANY_ADMIN, assignedToCourse = false))
+
+        val updated = EditDraftCourse(editor).execute(trainer, draft.companyId, draft.id, "Fundamentos UX/UI")
+
+        assertEquals(draft.copy(title = "Fundamentos UX/UI"), updated)
+    }
+
+    @Test
     fun `active trainer in the same company without an assignment cannot edit`() = runBlocking {
         val editor = InMemoryEditor(activeTrainer.copy(assignedToCourse = false))
 
@@ -57,7 +66,8 @@ class EditDraftCourseTest {
     @Test
     fun `assignment alone does not permit editing when the role or status changes`() = runBlocking {
         val denied = listOf(
-            activeTrainer.copy(role = CompanyRole.COMPANY_ADMIN),
+            activeTrainer.copy(role = CompanyRole.MEMBER),
+            activeTrainer.copy(role = CompanyRole.COMPANY_ADMIN, membershipStatus = MembershipStatus.SUSPENDED),
             activeTrainer.copy(membershipStatus = MembershipStatus.SUSPENDED),
             activeTrainer.copy(companyStatus = CompanyStatus.SUSPENDED),
         )

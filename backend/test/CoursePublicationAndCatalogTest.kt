@@ -80,6 +80,52 @@ class CoursePublicationAndCatalogTest {
     }
 
     @Test
+    fun `the company admin publishes and archives without a primary trainer`() = runBlocking {
+        val organizer = UUID(0, 105)
+        val withoutTutor = draft.copy(trainerIds = emptySet(), primaryTrainerId = null)
+        val repository = InMemoryPublicationRepository(
+            withoutTutor, primaryActive = false, roles = mapOf(organizer to CompanyRole.COMPANY_ADMIN),
+        )
+        val published = change(repository, CoursePublicationChange.Publish(CourseVisibility.PUBLIC), actor = organizer)
+        assertEquals(CourseStatus.PUBLISHED, published.course.status)
+        assertEquals(null, published.primaryTrainerId)
+        assertTrue(published.trainerIds.isEmpty())
+        val archived = change(repository, CoursePublicationChange.Archive, actor = organizer)
+        assertEquals(CourseStatus.ARCHIVED, archived.course.status)
+    }
+
+    @Test
+    fun `members and organizers of another company cannot publish`() = runBlocking {
+        val organizer = UUID(0, 105)
+        val client = UUID(0, 106)
+        val repository = InMemoryPublicationRepository(
+            draft, roles = mapOf(organizer to CompanyRole.COMPANY_ADMIN, client to CompanyRole.MEMBER),
+        )
+        assertFailsWith<ForbiddenOperationException> {
+            change(repository, CoursePublicationChange.Publish(CourseVisibility.PUBLIC), actor = client)
+        }
+        assertFailsWith<ForbiddenOperationException> {
+            change(repository, CoursePublicationChange.Publish(CourseVisibility.PUBLIC), actor = organizer, companyId = UUID(0, 999))
+        }
+        assertEquals(draft, repository.saved)
+    }
+
+    @Test
+    fun `publishing requires a usable latest revision for organizers and trainers`() = runBlocking {
+        val organizer = UUID(0, 105)
+        val repository = InMemoryPublicationRepository(
+            draft, revisionUsable = false, roles = mapOf(organizer to CompanyRole.COMPANY_ADMIN),
+        )
+        for (actor in listOf(organizer, trainer)) {
+            val error = assertFailsWith<DomainConflictException> {
+                change(repository, CoursePublicationChange.Publish(CourseVisibility.PUBLIC), actor = actor)
+            }
+            assertEquals("course_revision_required", error.code)
+        }
+        assertEquals(draft, repository.saved)
+    }
+
+    @Test
     fun `collaborators and another company's requests cannot publish`() = runBlocking {
         val repository = InMemoryPublicationRepository(draft)
         assertFailsWith<ForbiddenOperationException> {
@@ -171,6 +217,8 @@ class CoursePublicationAndCatalogTest {
     private class InMemoryPublicationRepository(
         initial: DraftCourseDetails,
         private val primaryActive: Boolean = true,
+        private val revisionUsable: Boolean = true,
+        private val roles: Map<UUID, CompanyRole> = emptyMap(),
     ) : CoursePublicationRepository {
         var saved = initial
             private set
@@ -183,10 +231,10 @@ class CoursePublicationAndCatalogTest {
         ): DraftCourseDetails? {
             if (saved.course.companyId != companyId || saved.course.id != courseId) return null
             val access = DraftCourseEditAccess(
-                CompanyStatus.ACTIVE, CompanyRole.TRAINER, MembershipStatus.ACTIVE,
+                CompanyStatus.ACTIVE, roles[principal.userId] ?: CompanyRole.TRAINER, MembershipStatus.ACTIVE,
                 principal.userId in saved.trainerIds,
             )
-            val updated = update(CoursePublicationContext(saved, access, primaryActive)) ?: return null
+            val updated = update(CoursePublicationContext(saved, access, primaryActive, revisionUsable)) ?: return null
             saved = updated
             return updated
         }

@@ -246,7 +246,6 @@ class CertificateIntegrationTest {
                 runBlocking {
                     assertTrue(drafts.saveIfAuthorized(Course(courseAId, companyA, "Seguridad Aplicada"), pTrainerA) { _, _, _ -> true })
                     manage.execute(pAdminA, companyA, courseAId, DraftCourseChange.SetPrimaryTrainer(trainerA.userId))
-                    publish.execute(pTrainerA, companyA, courseAId, CoursePublicationChange.Publish(CourseVisibility.PUBLIC, 0L, Currency.getInstance("EUR")))
 
                     val rev1 = learning.publishRevision(
                         pTrainerA,
@@ -277,6 +276,8 @@ class CertificateIntegrationTest {
                             ),
                         ),
                     )
+                    // Publishing requires a usable latest revision (V30).
+                    publish.execute(pTrainerA, companyA, courseAId, CoursePublicationChange.Publish(CourseVisibility.PUBLIC, 0L, Currency.getInstance("EUR")))
                     textLessonId = rev1.modules[0].lessons[0].id
                     quizLessonId = rev1.modules[0].lessons[1].id
 

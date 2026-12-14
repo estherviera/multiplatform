@@ -292,13 +292,21 @@ El editor carga el contenido completo mediante `GET .../revisions/editor`. Se pu
 | Rol efectivo | Cursos visibles | Acciones |
 | --- | --- | --- |
 | Administración global | Todas las empresas, incluidas las suspendidas | Editar título y clasificación de borradores, publicar temarios y publicar o archivar cursos de empresas activas. |
-| `company_admin` activo | Todos los cursos de su empresa activa | Gestionar el equipo docente y designar al formador principal según el estado del curso. |
-| `trainer` activo asignado | Cursos en los que está asignado | Editar el borrador y publicar revisiones del temario. El formador principal activo puede publicar o archivar el curso. Un `trainer` activo puede crear borradores en su empresa. |
+| `company_admin` activo | Todos los cursos de su empresa activa | Crear borradores, editar título, clasificación y temario, adjuntar PDF y publicar o archivar los cursos de su empresa sin validación previa (V30). También gestiona el equipo docente y designa al formador principal. No queda asignado como formador ni como tutor. |
+| `trainer` activo asignado | Cursos en los que está asignado | Editar el borrador y publicar revisiones del temario. El formador principal activo puede publicar o archivar el curso. Un `trainer` activo puede crear borradores en su empresa y queda asignado al crearlo. |
 | `member` u otra cuenta sin permiso | Inventario de administración vacío | Acceso al catálogo y a sus matrículas según las reglas habituales. |
 
 El ámbito global se habilita con `NEXORA_GLOBAL_ADMIN_SUB` y la conexión dedicada `NEXORA_PLATFORM_JDBC_URL`, `NEXORA_PLATFORM_USER` y `NEXORA_PLATFORM_PASSWORD`. Ktor verifica la sesión viva y un TOTP reciente en cada solicitud global. Las funciones de V22 conceden a `app_platform` solo las operaciones globales de curso definidas y registran cada escritura en `nexora.audit_events` en la misma transacción. Mantén la contraseña del rol en el servidor, con la misma custodia y límites de red indicados para la creación de empresas.
 
-El dueño de la plataforma necesita un perfil de Nexora para publicar temarios. La cuenta titular puede crearlo mediante `PUT /api/v1/me/profile` con `displayName`. Las revisiones son inmutables y las matrículas que ya tienen una revisión fijada la conservan. Publicar o archivar conserva el requisito de formador principal activo. [Contrato OpenAPI](../docs/openapi/nexora-saas-v1.yaml)
+El dueño de la plataforma necesita un perfil de Nexora para publicar temarios. La cuenta titular puede crearlo mediante `PUT /api/v1/me/profile` con `displayName`. Las revisiones son inmutables y las matrículas que ya tienen una revisión fijada la conservan. [Contrato OpenAPI](../docs/openapi/nexora-saas-v1.yaml)
+
+### Publicación desde V30
+
+- Publicar exige que la **revisión vigente** (la de mayor número, la que fijan las matrículas nuevas) tenga al menos una lección. Si no, la ruta de empresa y la global responden `409 course_revision_required`. Una revisión anterior con contenido no basta. La comprobación se hace bajo el mismo bloqueo del curso que la publicación.
+- El organizador publica y archiva sin formador principal; la restricción `published_courses_require_primary` desaparece. El formador sigue necesitando ser principal activo (`409 active_primary_trainer_required`). La publicación global mantiene, por ahora, el requisito de formador principal activo.
+- Un curso publicado sin formador principal no tiene tutor por defecto: `POST .../tutor/conversations` sin `tutorId` responde `409 tutor_not_available`. Si hay otros formadores asignados, el alumno puede indicar uno en `tutorId`; la app Android todavía no ofrece ese selector.
+- La comunidad y la tutoría siguen limitadas a los formadores asignados: el organizador no las modera por publicar un curso.
+- Compatibilidad: un cliente que publicaba antes de guardar el temario recibe ahora `409`; debe guardar primero una revisión.
 
 ## Administración de usuarios y cuentas
 

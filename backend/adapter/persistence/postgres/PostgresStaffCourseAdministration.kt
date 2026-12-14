@@ -91,7 +91,9 @@ private fun ResultSet.adminCourse(actorId: UUID?): CourseAdminItem {
     val trainer = active && role == "trainer" // SQL only returns courses assigned to this trainer.
     val companyAdmin = active && role == "company_admin"
     val platformAdmin = active && actorId == null
-    val controlsPublication = primaryActive && (platformAdmin || (trainer && primary == actorId))
+    // The company admin publishes and archives without a primary trainer; a trainer only as active primary.
+    val controlsPublication = companyAdmin || (primaryActive && (platformAdmin || (trainer && primary == actorId)))
+    val authors = trainer || companyAdmin || platformAdmin
     return CourseAdminItem(
         id = getObject("id", UUID::class.java),
         companyId = getObject("company_id", UUID::class.java),
@@ -108,13 +110,13 @@ private fun ResultSet.adminCourse(actorId: UUID?): CourseAdminItem {
         priceMinor = getLong("price_minor"),
         currency = getString("currency"),
         actions = CourseAdminActions(
-            editTitle = draft && (trainer || platformAdmin),
-            classify = draft && (trainer || platformAdmin),
+            editTitle = draft && authors,
+            classify = draft && authors,
             assignTrainers = companyAdmin && (draft || published),
             removeTrainers = companyAdmin && draft,
             publish = draft && controlsPublication,
             archive = published && controlsPublication,
-            publishRevision = (trainer || platformAdmin) && (draft || published),
+            publishRevision = authors && (draft || published),
         ),
     )
 }

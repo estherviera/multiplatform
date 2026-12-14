@@ -56,7 +56,7 @@ class PostgresCourseManagementRepository(
         val connection = session.connection
         val current = load(connection, companyId, courseId, Operation("publish")) ?: return@inAuthenticatedTransaction null
         val updated = update(
-            CoursePublicationContext(current.details, current.access, current.primaryActive),
+            CoursePublicationContext(current.details, current.access, current.primaryActive, current.latestRevisionUsable),
         ) ?: return@inAuthenticatedTransaction null
         val operation = when (updated.course.status) {
             CourseStatus.PUBLISHED -> Operation("publish")
@@ -97,6 +97,7 @@ class PostgresCourseManagementRepository(
                         referencesAvailable = rows.getBoolean("references_available"),
                         targetActive = rows.getBoolean("target_active"),
                         primaryActive = rows.getBoolean("primary_active"),
+                        latestRevisionUsable = rows.getBoolean("latest_revision_usable"),
                     )
                 }
             } finally {
@@ -147,6 +148,7 @@ class PostgresCourseManagementRepository(
         val referencesAvailable: Boolean,
         val targetActive: Boolean,
         val primaryActive: Boolean,
+        val latestRevisionUsable: Boolean,
     )
 
     private companion object {

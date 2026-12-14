@@ -42,6 +42,26 @@ class CreateDraftCourseTest {
     }
 
     @Test
+    fun `active company admin creates a draft in their company`() = runBlocking {
+        val repository = repository(role = CompanyRole.COMPANY_ADMIN)
+
+        val draft = CreateDraftCourse(repository).execute(actor, companyA, "Fundamentos")
+
+        assertEquals(CourseStatus.DRAFT, draft.status)
+        assertEquals(listOf(draft to actor.userId), repository.saved)
+    }
+
+    @Test
+    fun `company admin cannot create a draft in another company`() = runBlocking {
+        val repository = repository(role = CompanyRole.COMPANY_ADMIN)
+
+        assertFailsWith<ForbiddenOperationException> {
+            CreateDraftCourse(repository).execute(actor, companyB, "Kotlin")
+        }
+        assertTrue(repository.saved.isEmpty())
+    }
+
+    @Test
     fun `trainer cannot create a draft in another company`() = runBlocking {
         val repository = repository()
 
@@ -54,8 +74,9 @@ class CreateDraftCourseTest {
     @Test
     fun `other roles and inactive memberships or companies cannot create a draft`() = runBlocking {
         val denied = listOf(
-            repository(role = CompanyRole.COMPANY_ADMIN),
             repository(role = CompanyRole.MEMBER),
+            repository(role = CompanyRole.COMPANY_ADMIN, membershipStatus = MembershipStatus.SUSPENDED),
+            repository(role = CompanyRole.COMPANY_ADMIN, companyStatus = CompanyStatus.SUSPENDED),
             repository(membershipStatus = MembershipStatus.SUSPENDED),
             repository(membershipStatus = MembershipStatus.INVITED),
             repository(companyStatus = CompanyStatus.SUSPENDED),
