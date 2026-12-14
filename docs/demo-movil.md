@@ -131,7 +131,7 @@ Abre dos terminales de PowerShell en la raíz del repositorio y sigue este orden
 | --- | --- | --- | --- | --- |
 | 0 | Android Studio | Device Manager → ▶ del emulador | `emulator-5554` | Pantalla de inicio de Android |
 | 1 | Ktor | `.\infra\hosted\Start-DemoKtor.ps1 -SkipBuild` | 8080 | `Ktor listo en http://127.0.0.1:8080 → Supabase ujiypafbrieenwdvonsn` y `"status": "ready"` |
-| 2 | App | `.\infra\hosted\Start-DemoAndroid.ps1 -AdbReverse` | 8080 | Nexora con la cabecera `Desarrollo · API 127.0.0.1:8080 · Supabase …` |
+| 2 | App | `.\infra\hosted\Start-DemoAndroid.ps1` | 8080 | Nexora abierta en el emulador |
 
 1. En la terminal 1, Ktor comprueba el certificado, el pooler y Supabase Auth, y después pide las credenciales. Pega cada una desde el gestor de secretos. No se ven al escribir.
 2. Comprueba Ktor y el proyecto:
@@ -141,13 +141,19 @@ Abre dos terminales de PowerShell en la raíz del repositorio y sigue este orden
    ```
 
 3. `Start-DemoAndroid.ps1` comprueba Auth y que Ktor usa el mismo proyecto que el perfil (`checks.authProject` de `/health/ready`). Después aplica `adb reverse` al puerto 8080, cierra la app con `am force-stop`, compila e instala la variante de depuración y la abre. Usa `-SkipBuild` si ya está instalada. No pide secretos.
-4. En la app, la cabecera muestra `Desarrollo · API 127.0.0.1:8080 · Supabase ujiypafbrieenwdvonsn`. Es la forma de comprobar a qué proyecto está conectada.
+4. Comprueba el proyecto en el resultado de `/health/ready` o en la salida de `Start-DemoAndroid.ps1`.
+
+### Volver a abrir Nexora
+
+Si solo cerraste Nexora, toca su icono en el emulador. Si cerraste el emulador, arranca el Pixel 4 desde **Device Manager** y ejecuta `.\infra\hosted\Start-DemoAndroid.ps1 -SkipBuild` para volver a enlazar el puerto y abrir la app instalada.
+
+Si Ktor se detuvo, ejecuta primero `.\infra\hosted\Start-DemoKtor.ps1 -SkipBuild -WithoutPlatform`. Introduce la contraseña habitual del rol `app_runtime` en la terminal y déjala abierta. Este arranque permite usar el catálogo y las cuentas. La credencial de migración se utiliza al actualizar el esquema.
 
 ### Qué hay en la app
 
 La barra inferior tiene cinco pestañas:
 
-- **Inicio**: el catálogo con búsqueda (sobre lo ya cargado), filtros de categoría y tema, colores de cada empresa y **Cargar más**. Desde aquí también se continúan los cursos matriculados.
+- **Inicio**: el catálogo con búsqueda (sobre lo ya cargado), filtros de categoría y tema, colores de cada empresa y **Cargar más**. Desde aquí también se continúan los cursos matriculados. Si el catálogo está vacío, las cuentas con permiso pueden abrir **Ver cursos en gestión** y consultar los borradores. El menú superior también ofrece **Gestión de cursos** a esas cuentas.
 - **Empresas**: el directorio de empresas con su icono, categoría, miembros y cursos. Para los miembros activos, la ficha de cada empresa tiene:
   - **Muro**: publicaciones con enlace HTTPS opcional, comentarios, reacciones y denuncias. El organizador ve las denuncias pendientes y puede retirar el contenido o descartar la denuncia.
   - **Vídeos**: el organizador o formador elige un MP4 de hasta 20 MB con el selector del sistema. Si la subida se corta, «Reintentar subida» repite la misma clave y no duplica el vídeo. Se reproducen con Media3 desde una URL temporal que firma Ktor.
@@ -168,7 +174,7 @@ En el detalle de un curso:
 
 En **Perfil → Administración** aparecen las entradas que Ktor permite a la cuenta:
 
-- **Gestión de cursos**: borradores, clasificación, temario con editor de ejercicios, PDF por lección (hasta 5 MiB, en streaming), publicación, archivo, formadores y códigos de invitación al curso (gratis o con compra simulada, con usos y validez; el código solo se muestra al crearlo y se puede revocar). La administración global tiene además un modo plataforma.
+- **Gestión de cursos**: borradores, clasificación, temario con editor de ejercicios, PDF por lección (hasta 5 MiB, en streaming), publicación, archivo, formadores y códigos de invitación al curso (gratis o con compra simulada, con usos y validez; el código solo se muestra al crearlo y se puede revocar). **Guardar revisión del temario** guarda el contenido. El formador principal puede usar **Publicar curso** y elegir **Público** para que aparezca en el catálogo. Cada persona abre el curso y se matricula para que se muestre en **Mis cursos**. La administración global tiene además un modo plataforma.
 - **Usuarios y empresas**:
   - el organizador busca una cuenta existente por su correo exacto y la invita por su UUID. Repetir la invitación no la duplica y solo esa cuenta puede aceptarla en Perfil;
   - las invitaciones pendientes se pueden revocar;
@@ -187,13 +193,13 @@ Para cambiar de proyecto:
 
 1. En la app, **Perfil → Cerrar sesión**, mientras sigue conectada al Supabase anterior. Así el token se revoca en el proyecto que lo emitió.
 2. Detén Ktor (`Ctrl+C`) y arráncalo con el perfil nuevo: `.\infra\hosted\Start-DemoKtor.ps1 -Perfil demo-aislado`. Vuelve a pedir los secretos de ese proyecto.
-3. Recompila e instala Android con el mismo perfil, sin `-SkipBuild`: `.\infra\hosted\Start-DemoAndroid.ps1 -Perfil demo-aislado -AdbReverse`.
+3. Recompila e instala Android con el mismo perfil mediante `.\infra\hosted\Start-DemoAndroid.ps1 -Perfil demo-aislado`.
 
 Si se olvidó el paso 1, la app compara el proyecto guardado con el de la compilación. Si no coinciden, borra el token cifrado solo en el dispositivo y pide iniciar sesión. Ese token nunca se envía al Supabase nuevo. Los datos locales de Room no se borran.
 
-### Por qué `-AdbReverse`
+### Conexión del emulador
 
-Con `-AdbReverse`, el script redirige el puerto 8080 del emulador al ordenador, y la app usa `http://127.0.0.1:8080`. En el equipo de verificación, el emulador respondía al ping de `10.0.2.2`, pero no abría conexiones TCP con el puerto 8080. Sin `-AdbReverse`, la app usa `http://10.0.2.2:8080`. Si el catálogo muestra «No se pudo cargar el catálogo» mientras `/health/ready` responde en Windows, vuelve a `-AdbReverse`. Si ADB muestra `offline`, usa **Cold Boot Now** en el menú del emulador.
+El script aplica `adb reverse` para redirigir el puerto 8080 del emulador al ordenador. La app usa `http://127.0.0.1:8080`. Si el catálogo muestra un error de conexión mientras `/health/ready` responde en Windows, vuelve a ejecutar el lanzador con `-SkipBuild`. Si ADB muestra `offline`, usa **Cold Boot Now** en el menú del emulador.
 
 ### Mostrar el error y el reintento
 
@@ -203,7 +209,7 @@ Pulsa `Ctrl+C` en la terminal 1. En la app, recarga el catálogo: aparece el err
 
 Las contraseñas de las cuentas están en el gestor de secretos del equipo, en la entrada «Nexora demo». El código TOTP lo genera el autenticador de quien presenta.
 
-1. **Conexión (1 min).** Muestra la terminal de Ktor con `ready` y la cabecera de proyecto en la app. Explica que todo viene de Supabase y que Ktor aplica los permisos.
+1. **Conexión (1 min).** Muestra el catálogo en la app. La terminal de Ktor y `/health/ready` permiten comprobar el estado de la conexión y el proyecto.
 2. **Organizador (4 min).** Inicia sesión como organizador. En **Perfil → Administración → Usuarios y empresas**, busca la cuenta del cliente por su correo exacto y invítala como cliente. Repite la invitación: no se duplica. En **Empresas → Nexora Demo → Vídeos**, sube un clip y reprodúcelo.
 3. **Cliente (4 min).** Cierra sesión y entra como cliente. En **Perfil → Invitaciones**, acepta la invitación y abre **Empresas → Nexora Demo**: ya ve el muro, los vídeos y los cursos. Abre **[DEMO] Recorrido Nexora**, completa una lección y escribe al tutor. Cambia la contraseña con la sesión abierta.
 4. **Formador (3 min).** Entra como formador. En **Gestión de cursos**, edita y publica una revisión del curso asignado. El cliente matriculado antes sigue viendo su revisión fijada.

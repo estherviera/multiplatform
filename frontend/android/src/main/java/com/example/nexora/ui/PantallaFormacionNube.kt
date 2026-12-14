@@ -37,6 +37,8 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -80,7 +82,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.example.nexora.BuildConfig
 import com.example.nexora.data.Adjunto
 import com.example.nexora.data.CursoNube
 import com.example.nexora.data.FiltroCatalogo
@@ -121,7 +122,7 @@ internal fun PantallaFormacionNube(
 ) {
     if (!cuenta.config.completa) {
         Text(
-            "Configura nexora.apiUrl, nexora.authUrl y nexora.publishableKey. Fuera de depuración, las URL deben usar HTTPS.",
+            "Nexora no está disponible en este momento. Contacta con soporte.",
             Modifier.safeDrawingPadding().padding(16.dp),
         )
         return
@@ -132,6 +133,8 @@ internal fun PantallaFormacionNube(
     val navegacion = rememberNavController()
     val entrada by navegacion.currentBackStackEntryAsState()
     val ruta = entrada?.destination?.route
+    val admin = if (usuario != null) estadoPerfil.admin else AccesoAdmin()
+    var menuAbierto by remember { mutableStateOf(false) }
     val ir: (String) -> Unit = { destino ->
         formacion.volver()
         navegacion.navigate(destino) {
@@ -140,16 +143,30 @@ internal fun PantallaFormacionNube(
             restoreState = true
         }
     }
+    val abrirCursosAdmin: () -> Unit = {
+        navegacion.navigate(RUTA_ADMIN_CURSOS) { launchSingleTop = true }
+    }
     Scaffold(
         topBar = {
             Column {
                 TopAppBar(
                     title = {
-                        Column {
-                            MarcaNexora()
-                            if (BuildConfig.DEBUG) {
-                                Text("Desarrollo · API ${hostDe(cuenta.config.api)} · Supabase ${cuenta.config.proyecto}",
-                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Box {
+                            MarcaNexora { menuAbierto = true }
+                            DropdownMenu(expanded = menuAbierto, onDismissRequest = { menuAbierto = false }) {
+                                destinosNube.forEach { destino ->
+                                    DropdownMenuItem(text = { Text(destino.titulo) }, onClick = {
+                                        menuAbierto = false
+                                        ir(destino.ruta)
+                                    })
+                                }
+                                if (admin.cursos) {
+                                    HorizontalDivider()
+                                    DropdownMenuItem(text = { Text("Gestión de cursos") }, onClick = {
+                                        menuAbierto = false
+                                        abrirCursosAdmin()
+                                    })
+                                }
                             }
                         }
                     },
@@ -190,7 +207,12 @@ internal fun PantallaFormacionNube(
                     comunidad.abrirCurso(curso.id, curso.titulo)
                     navegacion.navigate(RUTA_COMUNIDAD)
                 }
-                composable(DestinoNube.Inicio.ruta) { PantallaCatalogoNube(VistaCatalogo.Inicio, formacion, cuenta, usuario != null, abrirComunidad) }
+                composable(DestinoNube.Inicio.ruta) {
+                    PantallaCatalogoNube(
+                        VistaCatalogo.Inicio, formacion, cuenta, usuario != null, abrirComunidad,
+                        abrirGestionCursos = abrirCursosAdmin.takeIf { admin.cursos },
+                    )
+                }
                 composable(DestinoNube.Empresas.ruta) {
                     PantallaEmpresasNube(empresas, formacion, cuenta, usuario?.usuarioId) {
                         // Abre el detalle en Inicio sin limpiar el curso elegido.
@@ -209,7 +231,7 @@ internal fun PantallaFormacionNube(
                 }
                 composable(DestinoNube.Perfil.ruta) {
                     PantallaCuentaNube(cuenta, perfil, formacion,
-                        abrirCursos = { navegacion.navigate(RUTA_ADMIN_CURSOS) },
+                        abrirCursos = abrirCursosAdmin,
                         abrirUsuarios = { navegacion.navigate(RUTA_ADMIN_USUARIOS) },
                         abrirTutor = { navegacion.navigate(RUTA_TUTOR) },
                         abrirInformes = { navegacion.navigate(RUTA_INFORMES) })
@@ -231,7 +253,8 @@ internal fun PantallaFormacionNube(
                 }
                 composable(RUTA_ADMIN_CURSOS) {
                     ConVolver("Gestión de cursos", navegacion::popBackStack) {
-                        usuario?.let { PantallaCursosAdmin(cuenta, it.usuarioId) } ?: PantallaAcceso(cuenta)
+                        usuario?.let { PantallaCursosAdmin(cuenta, it.usuarioId, alPublicar = formacion::cargar) }
+                            ?: PantallaAcceso(cuenta)
                     }
                 }
                 composable(RUTA_ADMIN_USUARIOS) {
@@ -254,8 +277,6 @@ private fun ConVolver(titulo: String, volver: () -> Unit, contenido: @Composable
         contenido()
     }
 }
-
-private fun hostDe(url: String) = runCatching { URI(url).authority }.getOrNull() ?: url
 
 /** Error, aviso, Reintentar y la petición de código TOTP cuando Ktor exige aal2. */
 @Composable
@@ -293,6 +314,7 @@ internal enum class VistaCatalogo { Inicio, MisCursos }
 private fun PantallaCatalogoNube(
     vista: VistaCatalogo, modelo: FormacionNubeViewModel, cuenta: CuentaNubeViewModel, autenticado: Boolean,
     abrirComunidad: (CursoNube) -> Unit,
+    abrirGestionCursos: (() -> Unit)? = null,
 ) {
     val estado by modelo.estado.collectAsStateWithLifecycle()
     val operacion by modelo.operacion.collectAsStateWithLifecycle()
@@ -318,7 +340,9 @@ private fun PantallaCatalogoNube(
             VistaCatalogo.MisCursos -> {
                 item { TituloEditorial("Mis cursos", "Tus matrículas y certificados.") }
                 item { CanjearCodigo(disponible, modelo) }
-                if (estado.matriculas.isEmpty() && vacio) item { EstadoEditorial("Todavía no tienes matrículas.", "Explora el catálogo en Inicio.") }
+                if (estado.matriculas.isEmpty() && vacio) item {
+                    EstadoEditorial("Todavía no tienes matrículas.", "Abre un curso en el catálogo y matricúlate para verlo aquí.")
+                }
                 matriculas(estado, disponible, modelo)
                 if (estado.certificados.isNotEmpty()) {
                     item { Text("Certificados", style = MaterialTheme.typography.titleLarge) }
@@ -339,8 +363,15 @@ private fun PantallaCatalogoNube(
                 }
                 item { FiltrosCatalogo(estado, disponible, modelo) }
                 if (estado.visibles.isEmpty() && vacio) {
-                    item { EstadoEditorial(if (estado.busqueda.isBlank() && estado.filtro == FiltroCatalogo()) "Aún no hay cursos publicados."
-                        else "Ningún curso coincide con la búsqueda.") }
+                    val sinFiltros = estado.busqueda.isBlank() && estado.filtro == FiltroCatalogo()
+                    item {
+                        EstadoEditorial(
+                            if (sinFiltros) "Aún no hay cursos publicados." else "Ningún curso coincide con la búsqueda.",
+                        )
+                        if (sinFiltros && abrirGestionCursos != null) {
+                            TextButton(onClick = abrirGestionCursos) { Text("Ver cursos en gestión") }
+                        }
+                    }
                 }
                 items(estado.visibles, key = { "catalogo-${it.id}" }) { TarjetaCurso(it, estado, disponible, modelo::abrir) }
                 masCursos(estado, disponible, modelo)

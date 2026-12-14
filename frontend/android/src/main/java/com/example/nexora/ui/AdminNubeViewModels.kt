@@ -173,13 +173,14 @@ internal class CursosAdminViewModel(app: Application) : ViewModelNube(app) {
 
     fun publicarTemario(temario: RevisionEditable) {
         validarTemario(temario)?.let { mensaje -> ejecutar { throw IllegalStateException(mensaje) }; return }
-        accion("Temario publicado como una revisión nueva.") { curso, acceso ->
+        accion("Revisión del temario guardada.") { curso, acceso ->
             api.publicarRevision(mutable.value.ambito, curso, temario, acceso)
         }
     }
 
-    fun publicar(visibilidad: String, precio: Long, moneda: String) = accion("Curso publicado.") { curso, acceso ->
+    fun publicar(visibilidad: String, precio: Long, moneda: String, alPublicar: () -> Unit) = accion("Curso publicado.") { curso, acceso ->
         api.publicar(mutable.value.ambito, curso, visibilidad, precio, moneda, acceso)
+        alPublicar()
     }
 
     fun archivar() = accion("Curso archivado.") { curso, acceso -> api.archivar(mutable.value.ambito, curso, acceso) }
@@ -188,14 +189,20 @@ internal class CursosAdminViewModel(app: Application) : ViewModelNube(app) {
     fun principal(formador: String) = accion("Formador principal actualizado.") { curso, acceso -> api.principal(curso, formador, acceso) }
 
     /** Ejecuta la acción y relee el curso: el servidor decide el nuevo estado y las acciones posibles. */
-    private fun accion(exito: String, bloque: suspend (CursoAdmin, String) -> Unit) = ejecutar {
-        val curso = mutable.value.seleccionado ?: return@ejecutar
-        val acceso = token()
-        bloque(curso, acceso)
-        val inventario = api.inventario(mutable.value.ambito, acceso, 0, busqueda)
-        mutable.update { it.copy(cursos = inventario.pagina.items, hayMas = inventario.pagina.hayMas) }
-        abrirCon(inventario.pagina.items.find { it.id == curso.id } ?: curso, acceso)
-        avisar(exito)
+    private fun accion(exito: String, bloque: suspend (CursoAdmin, String) -> Unit) {
+        val curso = mutable.value.seleccionado ?: return
+        var aplicado = false
+        ejecutar {
+            val acceso = token()
+            if (!aplicado) {
+                bloque(curso, acceso)
+                aplicado = true
+            }
+            avisar(exito)
+            val inventario = api.inventario(mutable.value.ambito, acceso, 0, busqueda)
+            mutable.update { it.copy(cursos = inventario.pagina.items, hayMas = inventario.pagina.hayMas) }
+            abrirCon(inventario.pagina.items.find { it.id == curso.id } ?: curso, acceso)
+        }
     }
 }
 

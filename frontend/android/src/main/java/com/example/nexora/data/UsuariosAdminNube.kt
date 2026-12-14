@@ -137,7 +137,7 @@ private val mensajesUsuarios = mapOf(
     "platform_profile_required" to "Crea primero un perfil de Nexora para publicar el temario.",
     "syllabus_not_found" to "El curso todavía no tiene temario.",
     "persistence_unavailable" to "El servidor no pudo consultar la base de datos. Inténtalo de nuevo.",
-    "auth_verifier_unavailable" to "El servidor no pudo verificar la sesión con Supabase. Inténtalo de nuevo.",
+    "auth_verifier_unavailable" to "No se pudo verificar tu sesión. Inténtalo de nuevo.",
     "invalid_credentials" to "El correo o la contraseña no son correctos.",
     "email_not_confirmed" to "Confirma primero tu correo con el enlace que te enviamos.",
     "user_already_exists" to "Ya existe una cuenta con ese correo.",

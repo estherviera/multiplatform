@@ -31,8 +31,7 @@ internal class CuentaNubeViewModel(app: Application) : ViewModelNube(app) {
             is Registro.Activa -> sesion.iniciar(registro.sesion)
             // Nexora no usa correos de confirmación: el proyecto Supabase debe tener «Confirm email» desactivado.
             Registro.PendienteConfirmacion -> throw IllegalStateException(
-                "La cuenta quedó pendiente de confirmar por correo y Nexora no usa esos correos. " +
-                    "Pide a la administración del proyecto Supabase que desactive «Confirm email» y confirme tu cuenta.")
+                "Tu cuenta está pendiente de confirmación. Contacta con soporte para activarla.")
         }
     }
 

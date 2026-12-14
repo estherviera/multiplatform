@@ -78,5 +78,4 @@ $previous = $ErrorActionPreference
 $ErrorActionPreference = 'Continue'
 try { & $adb -s $serial shell am start -n com.example.nexora/.MainActivity 2>&1 | Out-Null }
 finally { $ErrorActionPreference = $previous }
-Write-Host 'Nexora abierta en el emulador. La cabecera muestra «Desarrollo · API 127.0.0.1:' -NoNewline
-Write-Host "$apiPort · Supabase $($config.ProjectRef)»." -ForegroundColor Green
+Write-Host 'Nexora abierta en el emulador.' -ForegroundColor Green

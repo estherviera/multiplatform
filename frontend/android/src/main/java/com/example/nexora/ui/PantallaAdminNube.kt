@@ -74,21 +74,28 @@ private fun precio(minor: Long, moneda: String) =
 // ── Cursos ──
 
 @Composable
-internal fun PantallaCursosAdmin(cuenta: CuentaNubeViewModel, usuarioId: String, modelo: CursosAdminViewModel = viewModel()) {
+internal fun PantallaCursosAdmin(
+    cuenta: CuentaNubeViewModel, usuarioId: String, alPublicar: () -> Unit,
+    modelo: CursosAdminViewModel = viewModel(),
+) {
     val estado by modelo.estado.collectAsStateWithLifecycle()
     val operacion by modelo.operacion.collectAsStateWithLifecycle()
     LaunchedEffect(usuarioId) { modelo.cargar() }
     val curso = estado.seleccionado
     BackHandler(curso != null && !operacion.ocupado, onBack = modelo::volver)
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (curso != null) {
-            item {
-                TextButton(enabled = !operacion.ocupado, onClick = modelo::volver) { Text("Volver al inventario") }
-                BloqueOperacion(modelo, cuenta)
+    if (curso != null) {
+        Column(Modifier.fillMaxSize()) {
+            BloqueOperacion(modelo, cuenta)
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    TextButton(enabled = !operacion.ocupado, onClick = modelo::volver) { Text("Volver al inventario") }
+                }
+                editorCurso(curso, estado, !operacion.ocupado, modelo, alPublicar)
             }
-            editorCurso(curso, estado, !operacion.ocupado, modelo)
-            return@LazyColumn
         }
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             var busqueda by rememberSaveable { mutableStateOf("") }
             if (estado.plataforma) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -134,7 +141,9 @@ internal fun PantallaCursosAdmin(cuenta: CuentaNubeViewModel, usuarioId: String,
     }
 }
 
-private fun LazyListScope.editorCurso(curso: CursoAdmin, estado: EstadoCursosAdmin, disponible: Boolean, modelo: CursosAdminViewModel) {
+private fun LazyListScope.editorCurso(
+    curso: CursoAdmin, estado: EstadoCursosAdmin, disponible: Boolean, modelo: CursosAdminViewModel, alPublicar: () -> Unit,
+) {
     val acciones = curso.acciones
     item(key = "cabecera-${curso.id}") {
         var titulo by rememberSaveable(curso.id, curso.titulo) { mutableStateOf(curso.titulo) }
@@ -151,41 +160,38 @@ private fun LazyListScope.editorCurso(curso: CursoAdmin, estado: EstadoCursosAdm
             }
         }
     }
-    if (acciones.clasificar && (estado.taxonomia.categorias.isNotEmpty() || estado.taxonomia.temas.isNotEmpty())) {
-        item(key = "clasificar-${curso.id}") { Clasificacion(curso, estado, disponible, modelo::clasificar) }
-    }
-    item(key = "temario-${curso.id}") {
-        HorizontalDivider()
-        EditorTemario(curso, estado.revision, acciones.publicarRevision, disponible, modelo::publicarTemario)
-    }
-    estado.revisionAutor?.let { autor ->
-        item(key = "pdf-${curso.id}") { PdfsLecciones(autor, estado.pdfs, disponible, modelo::subirPdf) }
-    }
-    if (acciones.publicar) item(key = "publicar-${curso.id}") {
+    if (curso.estado == "draft") item(key = "publicar-${curso.id}") {
         var visibilidad by rememberSaveable(curso.id) { mutableStateOf(curso.visibilidad) }
         var importe by rememberSaveable(curso.id) { mutableStateOf(curso.precio.toString()) }
         var moneda by rememberSaveable(curso.id) { mutableStateOf(curso.moneda) }
-        Column {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             HorizontalDivider()
-            Text("Publicación", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                etiquetaVisibilidad.forEach { (valor, etiqueta) -> FilterChip(visibilidad == valor, { visibilidad = valor }, { Text(etiqueta) }) }
+            Text("Publicación del curso", style = MaterialTheme.typography.titleMedium)
+            if (acciones.publicar) {
+                Text("Selecciona Público para que el curso aparezca en el catálogo.")
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    etiquetaVisibilidad.forEach { (valor, etiqueta) ->
+                        FilterChip(visibilidad == valor, { visibilidad = valor }, { Text(etiqueta) }, enabled = disponible)
+                    }
+                }
+                OutlinedTextField(importe, { importe = it.filter(Char::isDigit).take(9) }, Modifier.fillMaxWidth(),
+                    label = { Text("Precio en céntimos (0 = gratis)") }, singleLine = true, enabled = disponible,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                OutlinedTextField(moneda, { moneda = it.uppercase().take(3) }, Modifier.fillMaxWidth(),
+                    label = { Text("Moneda") }, singleLine = true, enabled = disponible)
+            } else {
+                Text(when {
+                    !curso.empresaActiva -> "La empresa debe estar activa para publicar el curso."
+                    curso.principalActivo -> "El formador principal puede publicar este curso desde su cuenta."
+                    acciones.asignarFormadores -> "En Formadores, pulsa Hacer principal junto al formador que publicará el curso."
+                    else -> "Un organizador debe designar a un formador principal activo para publicar el curso."
+                })
             }
-            OutlinedTextField(importe, { importe = it.filter(Char::isDigit).take(9) }, Modifier.fillMaxWidth(),
-                label = { Text("Precio en céntimos (0 = gratis)") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            OutlinedTextField(moneda, { moneda = it.uppercase().take(3) }, Modifier.fillMaxWidth(), label = { Text("Moneda") }, singleLine = true)
             Button(
-                enabled = disponible && importe.isNotEmpty() && Regex("[A-Z]{3}").matches(moneda),
-                onClick = { modelo.publicar(visibilidad, importe.toLong(), moneda) },
+                enabled = acciones.publicar && disponible && importe.isNotEmpty() && Regex("[A-Z]{3}").matches(moneda),
+                onClick = { modelo.publicar(visibilidad, importe.toLong(), moneda, alPublicar) },
             ) { Text("Publicar curso") }
         }
-    }
-    if (estado.ambito == AmbitoNube.Empresa && curso.estado == "published") item(key = "invitar-${curso.id}") {
-        InvitacionesCurso(estado, disponible, modelo)
-    }
-    if (acciones.archivar) item(key = "archivar-${curso.id}") {
-        OutlinedButton(enabled = disponible, onClick = modelo::archivar) { Text("Archivar curso") }
     }
     if (acciones.asignarFormadores || acciones.quitarFormadores) {
         item { HorizontalDivider(); Text("Formadores", style = MaterialTheme.typography.titleMedium) }
@@ -204,6 +210,22 @@ private fun LazyListScope.editorCurso(curso: CursoAdmin, estado: EstadoCursosAdm
                 }
             }
         }
+    }
+    if (acciones.clasificar && (estado.taxonomia.categorias.isNotEmpty() || estado.taxonomia.temas.isNotEmpty())) {
+        item(key = "clasificar-${curso.id}") { Clasificacion(curso, estado, disponible, modelo::clasificar) }
+    }
+    item(key = "temario-${curso.id}") {
+        HorizontalDivider()
+        EditorTemario(curso, estado.revision, acciones.publicarRevision, disponible, modelo::publicarTemario)
+    }
+    estado.revisionAutor?.let { autor ->
+        item(key = "pdf-${curso.id}") { PdfsLecciones(autor, estado.pdfs, disponible, modelo::subirPdf) }
+    }
+    if (estado.ambito == AmbitoNube.Empresa && curso.estado == "published") item(key = "invitar-${curso.id}") {
+        InvitacionesCurso(estado, disponible, modelo)
+    }
+    if (acciones.archivar) item(key = "archivar-${curso.id}") {
+        OutlinedButton(enabled = disponible, onClick = modelo::archivar) { Text("Archivar curso") }
     }
 }
 
@@ -274,7 +296,7 @@ private fun EditorTemario(
                     })
                 }
                 publicar(RevisionEditable(revision?.numero, limpio))
-            }) { Text("Publicar revisión del temario") }
+            }) { Text("Guardar revisión del temario") }
         }
     }
 }

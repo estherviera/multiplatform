@@ -194,8 +194,8 @@ private fun SeccionMigracion(modelo: MigracionViewModel, cuenta: CuentaNubeViewM
     var empresa by remember { mutableStateOf<EmpresaPropia?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Datos de este dispositivo", style = MaterialTheme.typography.titleMedium)
-        Text("Sube a Supabase los cursos, publicaciones, vídeos y enlaces creados en la versión local, e invita a las cuentas locales. " +
-            "Las contraseñas locales no se migran: cada persona crea su cuenta en la app y acepta la invitación en Perfil.")
+        Text("Sube a Nexora los cursos, publicaciones, vídeos y enlaces creados en este dispositivo. " +
+            "Para invitar a otra persona, pídele que cree su cuenta en la app y acepte la invitación en Perfil.")
         val actual = estado
         if (actual == null) {
             Button(enabled = !operacion.ocupado, onClick = modelo::cargar) { Text("Revisar datos locales") }
@@ -215,7 +215,7 @@ private fun SeccionMigracion(modelo: MigracionViewModel, cuenta: CuentaNubeViewM
             }
         }
         val destino = empresa
-        if (actual.cursos.isEmpty()) Text("No hay cursos locales propios. Los seis cursos de ejemplo ya están en Supabase.")
+        if (actual.cursos.isEmpty()) Text("No hay cursos creados en este dispositivo para subir.")
         actual.cursos.forEach { curso ->
             val migrado = actual.migrados[curso.id]
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

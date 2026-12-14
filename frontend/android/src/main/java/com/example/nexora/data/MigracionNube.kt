@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.first
 import java.io.File
 import java.util.UUID
 
-/** Último id de la semilla de Room. Esos seis cursos ya se importaron con importAndroidCatalog. */
+/** Último id de la semilla de Room. Los cursos de ejemplo se importan con importAndroidCatalog. */
 internal const val ULTIMO_CURSO_SEMILLA = 6
 
 internal data class CursoLocal(val id: Int, val titulo: String, val descripcion: String, val modulos: List<ModuloFormacion>)
@@ -120,7 +120,7 @@ internal class MigracionNube(context: Context, private val sesion: SesionNube) {
      */
     suspend fun invitarUsuario(email: String, empresa: String, token: String) {
         val candidato = usuarios.candidato(empresa, email, token)
-            ?: throw IllegalStateException("$email todavía no tiene cuenta en Supabase. Pídele que la cree en la app y vuelve a intentarlo.")
+            ?: throw IllegalStateException("$email todavía no tiene cuenta en Nexora. Pídele que la cree y vuelve a intentarlo.")
         if (!candidato.miembro) usuarios.invitarCuenta(empresa, candidato.id, "member", token)
         registro.edit { putBoolean("usuario_${proyecto}_$email", true) }
     }

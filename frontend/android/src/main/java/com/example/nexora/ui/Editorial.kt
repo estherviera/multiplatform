@@ -4,7 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,11 +21,13 @@ import com.example.nexora.ui.theme.*
 internal fun Modifier.anchoEditorial() = widthIn(max = 920.dp).fillMaxWidth()
 
 @Composable
-internal fun MarcaNexora() {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Surface(color = Pino, contentColor = Ambar, shape = MaterialTheme.shapes.extraSmall) {
-            Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Filled.List, contentDescription = null, modifier = Modifier.size(20.dp))
+internal fun MarcaNexora(abrirMenu: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = abrirMenu) {
+            Surface(color = Pino, contentColor = Ambar, shape = MaterialTheme.shapes.extraSmall) {
+                Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Menu, contentDescription = "Abrir menú", modifier = Modifier.size(20.dp))
+                }
             }
         }
         Text("Nexora", style = MaterialTheme.typography.titleLarge)
