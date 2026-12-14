@@ -1,8 +1,10 @@
 # Arrancar y probar Nexora
 
-El catálogo, las cuentas y el progreso se guardan en Supabase. Ktor puede ejecutarse en tu ordenador y Expo se conecta a él desde el navegador o el emulador. Usa PowerShell 7, Node.js 24 y el JDK del proyecto.
+El catálogo, las cuentas y el progreso se guardan en Supabase. Ktor puede ejecutarse en tu ordenador y la app Android se conecta a él desde el emulador. Usa PowerShell y el JDK de Android Studio.
 
-Para probar una instancia compartida, pide al equipo la URL del cliente web o de la API de desarrollo y una cuenta con el rol que quieras probar. En Expo local configura `EXPO_PUBLIC_API_URL` con esa API. Para las pruebas de administración global, la cuenta debe estar configurada en Ktor y completar el TOTP.
+Para preparar o presentar la demo con el Supabase compartido, usa la [guía de la demo móvil](demo-movil.md) y sus scripts de `infra/hosted` (`Start-DemoKtor.ps1` y `Start-DemoAndroid.ps1`), que automatizan lo que describe esta guía.
+
+Para las pruebas de administración global, la cuenta debe estar configurada en Ktor y completar el TOTP.
 
 ## Arrancar Ktor con Supabase alojado
 
@@ -22,7 +24,6 @@ $env:NEXORA_AUTH_ISSUER = 'https://ujiypafbrieenwdvonsn.supabase.co/auth/v1'
 $env:NEXORA_AUTH_JWKS_URL = "$env:NEXORA_AUTH_ISSUER/.well-known/jwks.json"
 $env:NEXORA_AUTH_ALLOWED_ALGS = 'ES256'
 $env:NEXORA_AUTH_API_KEY = 'sb_publishable_...'
-$env:NEXORA_CORS_ALLOWED_ORIGINS = 'http://localhost:8083,http://127.0.0.1:8083'
 $env:NEXORA_RUNTIME_PASSWORD = Read-Host 'Contraseña de app_runtime' -MaskInput
 try {
     .\gradlew.bat -p backend runSaas
@@ -35,20 +36,17 @@ Comprueba que [el estado de Ktor](http://127.0.0.1:8080/health/ready) indica que
 
 Para editar revisiones en el ámbito global, el operador de la base debe haber aplicado Flyway hasta V24. Configura `NEXORA_GLOBAL_ADMIN_SUB` con el UUID de Supabase Auth de la cuenta global y usa la misma URL JDBC con el rol `app_platform.ujiypafbrieenwdvonsn` en la conexión de plataforma. Pide las credenciales de los roles de servidor por el gestor de secretos del equipo. Si vas a subir PDF, configura también el [bucket privado y ClamAV](../backend/README.md#archivos-privados-y-eventos-de-chat).
 
-## Abrir Expo
+## Abrir la app Android
 
-Desde otra terminal, define la URL y la clave publicable del mismo proyecto de Supabase. Sustituye el valor de ejemplo por la clave publicable.
+Con el emulador arrancado, compila e instala la app apuntando al Ktor local y al mismo proyecto de Supabase. Sustituye el valor de ejemplo por la clave publicable.
 
 ```powershell
-$env:EXPO_PUBLIC_AUTH_URL = 'https://ujiypafbrieenwdvonsn.supabase.co/auth/v1'
-$env:EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_...'
-cd frontend\mobile
-npm.cmd ci
-npm.cmd run web
+adb reverse tcp:8080 tcp:8080
+.\gradlew.bat :app:installDebug "-Pnexora.apiUrl=http://127.0.0.1:8080" "-Pnexora.authUrl=https://ujiypafbrieenwdvonsn.supabase.co/auth/v1" "-Pnexora.publishableKey=sb_publishable_..."
 ```
 
-Abre [Administración de cursos](http://localhost:8083/admin) para ver los cursos que puedes gestionar. Los borradores aparecen en administración y los cursos públicos publicados aparecen en el catálogo. Para abrir Nexora en el emulador, sigue la [guía de Expo para Android](../frontend/mobile/README.md#probar-en-android-studio).
+Las entradas de administración aparecen en **Perfil → Administración** según los permisos que devuelve Ktor.
 
 ## Demo local con cuentas persistentes
 
-Para pruebas aisladas de PostgreSQL, Auth y el catálogo, inicia Docker Desktop y ejecuta `.\infra\local\Start-CatalogDemo.ps1`. Desde la terminal de Expo, configura `EXPO_PUBLIC_AUTH_URL` con `http://127.0.0.1:55421` en web o con la dirección de Auth que alcance el emulador. La demo conserva los datos en el volumen Docker `nexora-catalog-data`. La [guía local de PostgreSQL](postgres-local.md) explica cómo preparar un entorno de integración.
+Para pruebas aisladas de PostgreSQL y Auth, la [guía local de PostgreSQL](postgres-local.md) explica cómo preparar un entorno de integración. La antigua demo local de catálogo (`infra/local/Start-CatalogDemo.ps1`) se retiró: la app Android usa el Supabase alojado o un proyecto aislado con `-Perfil` (consulta [demo-movil.md](demo-movil.md)).

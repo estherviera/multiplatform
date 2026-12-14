@@ -5,43 +5,22 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import java.io.File
 import java.io.InputStream
-import java.security.MessageDigest
 
 /**
- * Repositorio: punto de acceso único a todos los datos.
- * Patrón Facade: oculta Room, DataStore y archivos a los ViewModels.
+ * Acceso a los datos de Room de la versión local anterior. La app ya no lo usa para mostrar
+ * contenido: solo lo leen la migración a Supabase y las pruebas de las migraciones de Room.
  */
 class NexoraRepository internal constructor(context: Context, private val db: NexoraDatabase) {
 
     constructor(context: Context) : this(context, NexoraDatabase.getInstance(context))
 
-    private val usuarioDao = db.usuarioDao()
     private val videoDao = db.videoDao()
     private val empresaDao = db.empresaDao()
     private val cursoDao = db.cursoDao()
     private val leccionDao = db.leccionDao()
     private val recursoDao = db.recursoDao()
     private val publicacionDao = db.publicacionDao()
-    val sesion = SesionManager(context)
     private val carpetaVideos = File(context.filesDir, "videos").also { it.mkdirs() }
-
-    // ── Usuarios ──
-    suspend fun registrar(nombre: String, email: String, password: String): Boolean {
-        if (usuarioDao.buscarPorEmail(email) != null) return false
-        val hash = sha256(password)
-        usuarioDao.insertar(Usuario(nombre = nombre, email = email, passwordHash = hash))
-        sesion.guardarSesion(email)
-        return true
-    }
-
-    suspend fun login(email: String, password: String): Boolean {
-        val user = usuarioDao.buscarPorEmail(email) ?: return false
-        if (user.passwordHash != sha256(password)) return false
-        sesion.guardarSesion(email)
-        return true
-    }
-
-    suspend fun obtenerUsuario(email: String): Usuario? = usuarioDao.buscarPorEmail(email)
 
     // ── Vídeos ──
     fun todosLosVideos(): Flow<List<Video>> = videoDao.obtenerTodos()
@@ -147,8 +126,4 @@ class NexoraRepository internal constructor(context: Context, private val db: Ne
         )
     }
 
-    private fun sha256(input: String): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest(input.toByteArray())
-            .joinToString("") { "%02x".format(it) }
 }

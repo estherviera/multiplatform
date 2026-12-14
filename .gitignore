@@ -32,3 +32,6 @@ AGENTS.md
 # Variables de entorno locales
 .env
 .env.*
+
+# Ajustes locales de la demo alojada (pueden incluir rutas de un solo equipo)
+infra/hosted/*.local.psd1

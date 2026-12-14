@@ -16,4 +16,7 @@ interface PublicacionDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertarUna(publicacion: Publicacion)
+
+    @Query("SELECT * FROM publicaciones ORDER BY id")
+    suspend fun todas(): List<Publicacion>
 }

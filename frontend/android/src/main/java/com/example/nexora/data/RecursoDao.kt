@@ -16,4 +16,7 @@ interface RecursoDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertarUno(recurso: Recurso)
+
+    @Query("SELECT * FROM recursos ORDER BY id")
+    suspend fun todos(): List<Recurso>
 }

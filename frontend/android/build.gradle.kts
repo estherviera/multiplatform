@@ -17,8 +17,7 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        buildConfigField("boolean", "NEXORA_LOCAL_DEMO", "false")
-        listOf("apiUrl", "authUrl", "publishableKey", "adminUrl").forEach { key ->
+        listOf("apiUrl", "authUrl", "publishableKey").forEach { key ->
             val value = providers.gradleProperty("nexora.$key").orElse("").get()
             require(value.none { it in charArrayOf('"', '\\', '\r', '\n') }) { "Invalid nexora.$key" }
             if (key == "publishableKey" && value.isNotEmpty()) {
@@ -33,10 +32,6 @@ android {
     }
 
     buildTypes {
-        debug {
-            val localDemo = providers.gradleProperty("nexora.localDemo").orElse("false").get().toBooleanStrict()
-            buildConfigField("boolean", "NEXORA_LOCAL_DEMO", localDemo.toString())
-        }
         release {
             optimization {
                 enable = true
@@ -86,6 +81,7 @@ dependencies {
     implementation(libs.media3.ui)
 
     testImplementation(libs.junit)
+    testImplementation(libs.org.json)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

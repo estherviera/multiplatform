@@ -44,39 +44,15 @@ tags:
     description: Fase 8B. Informes académicos de solo lectura por empresa/curso con auditoría obligatoria y consulta RLS de auditoría.
   - name: Certificates
     description: Fase 8C. Certificados internos inmutables asociados a matrícula y revisión fijada del temario.
+  - name: CompanyFeed
+    description: Muro interno de empresa (publicaciones, comentarios, reacciones, reportes y moderación por company_admin).
+  - name: CompanyMedia
+    description: Vídeos MP4 y recursos (PDF, imagen, enlace) privados de la empresa en Supabase Storage con ClamAV.
+  - name: Favorites
+    description: Cursos favoritos del usuario autenticado.
   - name: Notifications
     description: Fase 8D. Bandeja duradera de notificaciones in-app y preferencias por usuario.
 paths:
-  /api/v1/auth/recovery:
-    post:
-      tags: [Identity]
-      operationId: requestPublicAccountRecovery
-      summary: Solicita un enlace de recuperación con respuesta independiente de la existencia del correo
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email]
-              properties:
-                email: {type: string, format: email, maxLength: 254}
-      responses:
-        '202':
-          description: Solicitud recibida
-          headers:
-            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [accepted]
-                properties:
-                  accepted: {type: boolean, enum: [true]}
-        '400': { $ref: '#/components/responses/AccountBadRequest' }
-        '429': { $ref: '#/components/responses/AccountRateLimited' }
-        '503': { $ref: '#/components/responses/AccountUnavailable' }
   /api/v1/me/user-administration:
     get:
       tags: [Identity]
@@ -231,27 +207,6 @@ paths:
         '409': { $ref: '#/components/responses/AccountConflict' }
         '429': { $ref: '#/components/responses/AccountRateLimited' }
         '503': { $ref: '#/components/responses/AccountUnavailable' }
-  /api/v1/platform/users/{userId}/recovery:
-    post:
-      tags: [PlatformAdmin]
-      operationId: recoveryPlatformUser
-      summary: Solicita a Auth un correo de recuperación para el titular con MFA reciente
-      security: [{BearerAuth: []}]
-      parameters:
-        - {name: userId, in: path, required: true, schema: {type: string, format: uuid}}
-      responses:
-        '204':
-          description: Operación completada
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStoreCacheControl'
-        '400': { $ref: '#/components/responses/AccountBadRequest' }
-        '401': { $ref: '#/components/responses/AccountUnauthorized' }
-        '403': { $ref: '#/components/responses/AccountForbidden' }
-        '404': { $ref: '#/components/responses/AccountNotFound' }
-        '409': { $ref: '#/components/responses/AccountConflict' }
-        '429': { $ref: '#/components/responses/AccountRateLimited' }
-        '503': { $ref: '#/components/responses/AccountUnavailable' }
   /api/v1/companies/{companyId}/user-administration/members:
     get:
       tags: [MembershipAdmin]
@@ -299,62 +254,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PagedCompanyUserAdministration'
-        '400': { $ref: '#/components/responses/AccountBadRequest' }
-        '401': { $ref: '#/components/responses/AccountUnauthorized' }
-        '403': { $ref: '#/components/responses/AccountForbidden' }
-        '404': { $ref: '#/components/responses/AccountNotFound' }
-        '409': { $ref: '#/components/responses/AccountConflict' }
-        '429': { $ref: '#/components/responses/AccountRateLimited' }
-        '503': { $ref: '#/components/responses/AccountUnavailable' }
-    post:
-      tags: [MembershipAdmin]
-      operationId: createCompanyEmailInvitation
-      summary: Crea o recupera una invitación empresarial por correo como administrador activo de la empresa
-      security: [{BearerAuth: []}]
-      parameters:
-        - {name: companyId, in: path, required: true, schema: {type: string, format: uuid}}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AccountEmailInvite'
-      responses:
-        '200':
-          description: Operación completada
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStoreCacheControl'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AccountInvitationDelivery'
-        '400': { $ref: '#/components/responses/AccountBadRequest' }
-        '401': { $ref: '#/components/responses/AccountUnauthorized' }
-        '403': { $ref: '#/components/responses/AccountForbidden' }
-        '404': { $ref: '#/components/responses/AccountNotFound' }
-        '409': { $ref: '#/components/responses/AccountConflict' }
-        '429': { $ref: '#/components/responses/AccountRateLimited' }
-        '503': { $ref: '#/components/responses/AccountUnavailable' }
-  /api/v1/companies/{companyId}/user-administration/invitations/{invitationId}/resend:
-    post:
-      tags: [MembershipAdmin]
-      operationId: resendCompanyEmailInvitation
-      summary: Reenvía una invitación pendiente como administrador activo de la empresa
-      security: [{BearerAuth: []}]
-      parameters:
-        - {name: companyId, in: path, required: true, schema: {type: string, format: uuid}}
-        - {name: invitationId, in: path, required: true, schema: {type: string, format: uuid}}
-      responses:
-        '200':
-          description: Operación completada
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStoreCacheControl'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AccountInvitationDelivery'
         '400': { $ref: '#/components/responses/AccountBadRequest' }
         '401': { $ref: '#/components/responses/AccountUnauthorized' }
         '403': { $ref: '#/components/responses/AccountForbidden' }
@@ -435,62 +334,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PagedCompanyUserAdministration'
-        '400': { $ref: '#/components/responses/AccountBadRequest' }
-        '401': { $ref: '#/components/responses/AccountUnauthorized' }
-        '403': { $ref: '#/components/responses/AccountForbidden' }
-        '404': { $ref: '#/components/responses/AccountNotFound' }
-        '409': { $ref: '#/components/responses/AccountConflict' }
-        '429': { $ref: '#/components/responses/AccountRateLimited' }
-        '503': { $ref: '#/components/responses/AccountUnavailable' }
-    post:
-      tags: [PlatformAdmin]
-      operationId: createPlatformEmailInvitation
-      summary: Crea o recupera una invitación empresarial por correo con MFA reciente
-      security: [{BearerAuth: []}]
-      parameters:
-        - {name: companyId, in: path, required: true, schema: {type: string, format: uuid}}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AccountEmailInvite'
-      responses:
-        '200':
-          description: Operación completada
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStoreCacheControl'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AccountInvitationDelivery'
-        '400': { $ref: '#/components/responses/AccountBadRequest' }
-        '401': { $ref: '#/components/responses/AccountUnauthorized' }
-        '403': { $ref: '#/components/responses/AccountForbidden' }
-        '404': { $ref: '#/components/responses/AccountNotFound' }
-        '409': { $ref: '#/components/responses/AccountConflict' }
-        '429': { $ref: '#/components/responses/AccountRateLimited' }
-        '503': { $ref: '#/components/responses/AccountUnavailable' }
-  /api/v1/platform/companies/{companyId}/user-administration/invitations/{invitationId}/resend:
-    post:
-      tags: [PlatformAdmin]
-      operationId: resendPlatformEmailInvitation
-      summary: Reenvía una invitación pendiente con MFA reciente
-      security: [{BearerAuth: []}]
-      parameters:
-        - {name: companyId, in: path, required: true, schema: {type: string, format: uuid}}
-        - {name: invitationId, in: path, required: true, schema: {type: string, format: uuid}}
-      responses:
-        '200':
-          description: Operación completada
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStoreCacheControl'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AccountInvitationDelivery'
         '400': { $ref: '#/components/responses/AccountBadRequest' }
         '401': { $ref: '#/components/responses/AccountUnauthorized' }
         '403': { $ref: '#/components/responses/AccountForbidden' }
@@ -3562,6 +3405,710 @@ paths:
         '404': { $ref: '#/components/responses/NotFoundError' }
         '503': { $ref: '#/components/responses/ServiceUnavailableError' }
 
+  /api/v1/catalog/companies:
+    get:
+      tags: [Companies]
+      summary: Directorio público de empresas activas con cursos públicos publicados
+      description: >
+        Misma regla de visibilidad que `/api/v1/catalog/companies/{companyId}/branding`. Incluye miembros activos y cursos publicados (públicos) contados por la base de datos.
+      operationId: listPublicCompanyDirectory
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PageLimit'
+        - $ref: '#/components/parameters/PageOffset'
+      responses:
+        '200':
+          description: Página del directorio ordenada por nombre visible
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicCompanyDirectoryPage' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/companies/{companyId}/feed/posts:
+    get:
+      tags: [CompanyFeed]
+      summary: Muro interno de la empresa, del más reciente al más antiguo (miembros activos)
+      description: >
+        Quien no es miembro activo recibe 404 `company_not_found`.
+      operationId: listCompanyFeedPosts
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          schema: { type: string, maxLength: 80 }
+      responses:
+        '200':
+          description: Página del muro
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyFeedPage' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+    post:
+      tags: [CompanyFeed]
+      summary: Publica en el muro (miembros activos de una empresa activa)
+      operationId: createCompanyFeedPost
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompanyFeedPostRequest' }
+      responses:
+        '201':
+          description: Publicación creada
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyFeedItem' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '413': { $ref: '#/components/responses/PayloadTooLargeError' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaTypeError' }
+        '429': { $ref: '#/components/responses/TooManyRequestsError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/companies/{companyId}/feed/reports:
+    get:
+      tags: [CompanyFeed]
+      summary: Reportes abiertos del muro (company_admin)
+      operationId: listCompanyFeedReports
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+      responses:
+        '200':
+          description: Reportes
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyFeedReportList' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/feed/items/{itemId}:
+    get:
+      tags: [CompanyFeed]
+      summary: Hilo de una publicación con sus comentarios
+      operationId: getCompanyFeedThread
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          description: Publicación del muro
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Hilo
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyFeedThread' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+    delete:
+      tags: [CompanyFeed]
+      summary: Retira una publicación o comentario (autor o company_admin; auditado si lo hace un administrador)
+      operationId: removeCompanyFeedItem
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          description: Elemento del muro
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Retirado
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/feed/items/{itemId}/comments:
+    post:
+      tags: [CompanyFeed]
+      summary: Comenta una publicación. Notifica al autor (`company_feed_comment`)
+      operationId: createCompanyFeedComment
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          description: Publicación del muro
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CommunityCommentRequest' }
+      responses:
+        '201':
+          description: Comentario creado
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyFeedItem' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+        '413': { $ref: '#/components/responses/PayloadTooLargeError' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaTypeError' }
+        '429': { $ref: '#/components/responses/TooManyRequestsError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/feed/items/{itemId}/reactions/{kind}:
+    put:
+      tags: [CompanyFeed]
+      summary: Añade una reacción propia (idempotente)
+      operationId: addCompanyFeedReaction
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          description: Elemento del muro
+          schema: { type: string, format: uuid }
+        - name: kind
+          in: path
+          required: true
+          schema: {type: string, enum: [like, useful, insightful]}
+      responses:
+        '200':
+          description: Resumen de reacciones
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReactionSummary' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+    delete:
+      tags: [CompanyFeed]
+      summary: Quita una reacción propia (idempotente)
+      operationId: removeCompanyFeedReaction
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          description: Elemento del muro
+          schema: { type: string, format: uuid }
+        - name: kind
+          in: path
+          required: true
+          schema: {type: string, enum: [like, useful, insightful]}
+      responses:
+        '200':
+          description: Resumen de reacciones
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReactionSummary' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/feed/items/{itemId}/reports:
+    post:
+      tags: [CompanyFeed]
+      summary: Reporta un elemento del muro (una vez por usuario)
+      operationId: reportCompanyFeedItem
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          description: Elemento del muro
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReportRequest' }
+      responses:
+        '201':
+          description: Reporte creado
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyFeedReport' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+        '429': { $ref: '#/components/responses/TooManyRequestsError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/feed/reports/{reportId}/resolve:
+    post:
+      tags: [CompanyFeed]
+      summary: Resuelve un reporte del muro (company_admin; auditado)
+      operationId: resolveCompanyFeedReport
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: reportId
+          in: path
+          required: true
+          description: Reporte del muro
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResolveReportRequest' }
+      responses:
+        '200':
+          description: Reporte resuelto
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyFeedReport' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/companies/{companyId}/videos:
+    get:
+      tags: [CompanyMedia]
+      summary: Vídeos de la empresa. Los miembros ven los publicados; admin y formadores también pendientes y fallidos
+      operationId: listCompanyVideos
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - $ref: '#/components/parameters/PageLimit'
+        - $ref: '#/components/parameters/PageOffset'
+      responses:
+        '200':
+          description: Página de vídeos
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyVideoPage' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+    post:
+      tags: [CompanyMedia]
+      summary: Sube un vídeo MP4 (company_admin o trainer)
+      description: >
+        Cuerpo binario de hasta `NEXORA_MEDIA_VIDEO_MAX_BYTES` (20 MB por defecto) con `Content-Length` exacto. Se guarda en un temporal acotado, se comprueba la firma MP4 y ClamAV antes de subirlo a Storage privado. Estados: uploading → scanning → published | failed. Misma `uploadKey` tras un fallo o corte reinicia el mismo registro; otra subida viva con esa clave da 409 `video_upload_in_progress`; otra cuenta con la misma clave da 409. Sin reanudación por rangos de bytes. Cuota del proyecto: 409 `storage_quota_exceeded`.
+      operationId: uploadCompanyVideo
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - name: uploadKey
+          in: query
+          required: true
+          description: UUID elegido por el cliente. Repetirlo reanuda o devuelve la misma subida; nunca crea duplicados.
+          schema: { type: string, format: uuid }
+        - name: title
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 200 }
+        - name: description
+          in: query
+          schema: { type: string, maxLength: 2000 }
+        - name: Content-Length
+          in: header
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 104857600 }
+      requestBody:
+        required: true
+        content:
+          video/mp4:
+            schema: { type: string, format: binary }
+      responses:
+        '201':
+          description: Vídeo nuevo (o reintento de la misma clave) publicado tras pasar el antivirus
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyVideo' }
+        '200':
+          description: La clave ya estaba publicada; no se lee el cuerpo
+          headers:
+            X-Idempotency-Replayed: { $ref: '#/components/headers/XIdempotencyReplayed' }
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyVideo' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+        '411': { $ref: '#/components/responses/LengthRequiredError' }
+        '413': { $ref: '#/components/responses/PayloadTooLargeError' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaTypeError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/companies/{companyId}/videos/{videoId}/playback:
+    get:
+      tags: [CompanyMedia]
+      summary: URL firmada temporal de reproducción (solo miembros activos)
+      operationId: getCompanyVideoPlayback
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - name: videoId
+          in: path
+          required: true
+          description: Vídeo
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: URL firmada
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignedMediaUrl' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/companies/{companyId}/videos/{videoId}:
+    delete:
+      tags: [CompanyMedia]
+      summary: Borra un vídeo (company_admin, o su autor si sigue gestionando medios; auditado)
+      operationId: deleteCompanyVideo
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - name: videoId
+          in: path
+          required: true
+          description: Vídeo
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Borrado
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/companies/{companyId}/storage-usage:
+    get:
+      tags: [CompanyMedia]
+      summary: Uso de almacenamiento de la empresa y del proyecto (company_admin o trainer)
+      operationId: getCompanyStorageUsage
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+      responses:
+        '200':
+          description: Uso y límites
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorageUsage' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/companies/{companyId}/resources:
+    get:
+      tags: [CompanyMedia]
+      summary: Recursos de la empresa (miembros activos)
+      operationId: listCompanyResources
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - $ref: '#/components/parameters/PageLimit'
+        - $ref: '#/components/parameters/PageOffset'
+      responses:
+        '200':
+          description: Página de recursos
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyResourcePage' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+    post:
+      tags: [CompanyMedia]
+      summary: Crea un recurso de enlace https (company_admin o trainer)
+      operationId: createCompanyLinkResource
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompanyResourceLinkRequest' }
+      responses:
+        '201':
+          description: Recurso creado
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyResource' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+        '413': { $ref: '#/components/responses/PayloadTooLargeError' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaTypeError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/companies/{companyId}/resources/files:
+    post:
+      tags: [CompanyMedia]
+      summary: Sube un recurso PDF, PNG o JPEG de hasta 5 MiB (company_admin o trainer; ClamAV)
+      operationId: uploadCompanyFileResource
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - name: title
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      requestBody:
+        required: true
+        content:
+          application/pdf:
+            schema: { type: string, format: binary }
+          image/png:
+            schema: { type: string, format: binary }
+          image/jpeg:
+            schema: { type: string, format: binary }
+      responses:
+        '201':
+          description: Recurso creado
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyResource' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '409': { $ref: '#/components/responses/ConflictError' }
+        '413': { $ref: '#/components/responses/PayloadTooLargeError' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaTypeError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/companies/{companyId}/resources/{resourceId}:
+    patch:
+      tags: [CompanyMedia]
+      summary: Cambia título o URL de un recurso (company_admin o trainer; auditado)
+      operationId: updateCompanyResource
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - name: resourceId
+          in: path
+          required: true
+          description: Recurso
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompanyResourceUpdateRequest' }
+      responses:
+        '200':
+          description: Recurso actualizado
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyResource' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+    delete:
+      tags: [CompanyMedia]
+      summary: Borra un recurso (company_admin o trainer; auditado)
+      operationId: deleteCompanyResource
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - name: resourceId
+          in: path
+          required: true
+          description: Recurso
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Borrado
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '403': { $ref: '#/components/responses/ForbiddenError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/companies/{companyId}/resources/{resourceId}/open:
+    post:
+      tags: [CompanyMedia]
+      summary: 'Abre un recurso: URL firmada de 60 s para archivos o el enlace tal cual'
+      operationId: openCompanyResource
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - name: resourceId
+          in: path
+          required: true
+          description: Recurso
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: URL del recurso
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignedMediaUrl' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/me/favorites:
+    get:
+      tags: [Favorites]
+      summary: Cursos favoritos propios, del más reciente al más antiguo
+      operationId: listMyFavoriteCourses
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageLimit'
+        - $ref: '#/components/parameters/PageOffset'
+      responses:
+        '200':
+          description: Página de favoritos
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseFavoritePage' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/me/favorites/{courseId}:
+    put:
+      tags: [Favorites]
+      summary: Marca un curso como favorito (idempotente). Requiere curso publicado público o matrícula activa
+      operationId: addFavoriteCourse
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CourseIdPath'
+      responses:
+        '200':
+          description: Favorito guardado
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseFavoriteMark' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+    delete:
+      tags: [Favorites]
+      summary: Quita un favorito (idempotente)
+      operationId: removeFavoriteCourse
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CourseIdPath'
+      responses:
+        '204':
+          description: Quitado
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
+  /api/v1/companies/{companyId}/user-administration/candidates:
+    get:
+      tags: [MembershipAdmin]
+      summary: Busca una cuenta por correo exacto para invitarla dentro de la app (company_admin; auditado)
+      description: >
+        Solo coincidencia exacta, sin búsqueda parcial. Quien no es company_admin activo recibe 404 `company_not_found`; un correo sin cuenta devuelve `items` vacío. La auditoría `account.candidate_lookup` no guarda el correo. Límite 30 consultas por minuto y administrador.
+      operationId: findCompanyInvitationCandidate
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyIdPath'
+        - name: email
+          in: query
+          required: true
+          schema: { type: string, format: email, maxLength: 320 }
+      responses:
+        '200':
+          description: Cero o un resultado. Invita al encontrado con `POST /api/v1/companies/{companyId}/invitations` y `inviteeUserId`
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStoreCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvitationCandidateList' }
+        '400': { $ref: '#/components/responses/BadRequestError' }
+        '401': { $ref: '#/components/responses/UnauthorizedError' }
+        '404': { $ref: '#/components/responses/NotFoundError' }
+        '429': { $ref: '#/components/responses/TooManyRequestsError' }
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
 components:
   securitySchemes:
     BearerAuth:
@@ -3830,6 +4377,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    LengthRequiredError:
+      description: Falta `Content-Length` en una subida binaria (`length_required`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     PayloadTooLargeError:
       description: Cuerpo de solicitud excede el tamaño máximo permitido
       headers:
@@ -3855,19 +4408,13 @@ components:
       properties:
         companyAvailable: {type: boolean}
         platformAvailable: {type: boolean}
-    AccountEmailInvite:
-      type: object
-      required: [email, role]
-      properties:
-        email: {type: string, format: email}
-        role: {type: string, enum: [company_admin, trainer, member]}
     AccountInvitationDelivery:
       type: object
       required: [id, status, delivery]
       properties:
         id: {type: string, format: uuid}
         status: {type: string}
-        delivery: {type: string, enum: [sent, failed, unchanged]}
+        delivery: {type: string, enum: [unchanged], description: "Nexora ya no envía correos; se conserva por compatibilidad."}
     AccountDirectoryMembership:
       type: object
       required: [companyId, companyName, role, status]
@@ -4083,11 +4630,15 @@ components:
             - production
         checks:
           type: object
+          description: >
+            Estado por dependencia (`ok`/`not_ready`) más `authProject`, informativo y sin efecto en la
+            readiness: referencia del proyecto de Supabase Auth derivada del emisor configurado
+            (los 20 caracteres de `<ref>` en `https://<ref>.supabase.co/auth/v1`; se omite con otros emisores).
+          properties:
+            authProject:
+              type: string
           additionalProperties:
             type: string
-            enum:
-              - ok
-              - not_ready
     IdentityResponse:
       type: object
       additionalProperties: false
@@ -4602,6 +5153,17 @@ components:
           maxLength: 512
           pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]{0,511}$'
           nullable: true
+        category:
+          type: string
+          minLength: 1
+          maxLength: 60
+          nullable: true
+          description: Categoría en texto plano (sin HTML ni caracteres de control)
+        icon:
+          type: string
+          maxLength: 16
+          nullable: true
+          description: Un único emoji (secuencias ZWJ, tonos de piel, banderas y keycaps admitidos; sin letras ni espacios)
     CompanyBrandingResponse:
       type: object
       additionalProperties: false
@@ -4639,6 +5201,12 @@ components:
           type: string
           format: date-time
           nullable: true
+        category:
+          type: string
+          nullable: true
+        icon:
+          type: string
+          nullable: true
     PublicCompanyBrandingResponse:
       type: object
       additionalProperties: false
@@ -4673,6 +5241,12 @@ components:
           type: string
           nullable: true
         bannerPath:
+          type: string
+          nullable: true
+        category:
+          type: string
+          nullable: true
+        icon:
           type: string
           nullable: true
     PublicCourseCatalogPage:
@@ -5674,14 +6248,14 @@ components:
           nullable: true
         kind:
           type: string
-          enum: [company_invitation, certificate_issued, community_comment]
+          enum: [company_invitation, certificate_issued, community_comment, company_feed_comment]
         title:
           type: string
         body:
           type: string
         targetType:
           type: string
-          enum: [company_invitation, course_certificate, community_comment]
+          enum: [company_invitation, course_certificate, community_comment, company_feed_comment]
         targetId:
           type: string
         readAt:
@@ -5755,3 +6329,209 @@ components:
           type: string
           format: date-time
           nullable: true
+    PublicCompanyDirectoryEntry:
+      type: object
+      additionalProperties: false
+      required: [companyId, companyName, branding, activeMemberCount, publishedCourseCount]
+      properties:
+        companyId: {type: string, format: uuid}
+        companyName: {type: string}
+        branding: { $ref: '#/components/schemas/PublicCompanyBrandingResponse' }
+        activeMemberCount: {type: integer, minimum: 0}
+        publishedCourseCount: {type: integer, minimum: 0}
+    PublicCompanyDirectoryPage:
+      type: object
+      required: [items, limit, offset, hasMore]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/PublicCompanyDirectoryEntry' }
+        limit: {type: integer}
+        offset: {type: integer}
+        hasMore: {type: boolean}
+    CompanyFeedPostRequest:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        title: {type: string, maxLength: 200}
+        body: {type: string, minLength: 1, maxLength: 10000}
+        links:
+          type: array
+          maxItems: 5
+          items: {type: string, format: uri, maxLength: 2048, description: Solo https}
+    CompanyFeedItem:
+      type: object
+      description: Publicación o comentario del muro. Si `status` es `removed` no se envían texto ni autor.
+      properties:
+        id: {type: string, format: uuid}
+        companyId: {type: string, format: uuid}
+        kind: {type: string, enum: [post, comment]}
+        parentId: {type: string, format: uuid, nullable: true}
+        status: {type: string, enum: [visible, removed]}
+        createdAt: {type: string, format: date-time}
+        removedAt: {type: string, format: date-time}
+        authorId: {type: string, format: uuid}
+        title: {type: string, nullable: true}
+        body: {type: string}
+        links:
+          type: array
+          items: {type: string}
+        reactions: { $ref: '#/components/schemas/ReactionSummary' }
+        commentCount: {type: integer, nullable: true, description: Solo en publicaciones}
+    CompanyFeedPage:
+      type: object
+      required: [posts, isModerator]
+      properties:
+        posts:
+          type: array
+          items: { $ref: '#/components/schemas/CompanyFeedItem' }
+        isModerator: {type: boolean}
+        nextCursor: {type: string, maxLength: 80, description: Presente si hay otra página; envíalo como `cursor`.}
+    CompanyFeedThread:
+      type: object
+      properties:
+        post: { $ref: '#/components/schemas/CompanyFeedItem' }
+        comments:
+          type: array
+          items: { $ref: '#/components/schemas/CompanyFeedItem' }
+        isModerator: {type: boolean}
+    CompanyFeedReport:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        itemId: {type: string, format: uuid}
+        companyId: {type: string, format: uuid}
+        reporterId: {type: string, format: uuid}
+        reason: {type: string, enum: [spam, abuse, off_topic, other]}
+        details: {type: string, nullable: true}
+        status: {type: string, enum: [open, dismissed, actioned]}
+        createdAt: {type: string, format: date-time}
+        resolvedAt: {type: string, format: date-time, nullable: true}
+    CompanyFeedReportList:
+      type: object
+      properties:
+        reports:
+          type: array
+          items: { $ref: '#/components/schemas/CompanyFeedReport' }
+    CompanyVideo:
+      type: object
+      required: [id, companyId, authorId, uploadKey, title, contentType, sizeBytes, status, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        companyId: {type: string, format: uuid}
+        authorId: {type: string, format: uuid}
+        uploadKey: {type: string, format: uuid}
+        title: {type: string}
+        description: {type: string, nullable: true}
+        contentType: {type: string, enum: [video/mp4]}
+        sizeBytes: {type: integer, format: int64}
+        status: {type: string, enum: [uploading, scanning, published, failed]}
+        failureReason: {type: string, nullable: true, enum: [too_large, invalid_file, storage_unavailable, interrupted, null], description: invalid_file incluye firma MP4 incorrecta y rechazo de ClamAV}
+        createdAt: {type: string, format: date-time}
+        publishedAt: {type: string, format: date-time, nullable: true}
+    CompanyVideoPage:
+      type: object
+      required: [items, limit, offset, hasMore]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CompanyVideo' }
+        limit: {type: integer}
+        offset: {type: integer}
+        hasMore: {type: boolean}
+    SignedMediaUrl:
+      type: object
+      required: [url]
+      properties:
+        url: {type: string, format: uri}
+        expiresIn: {type: integer, description: Segundos de validez; ausente para enlaces externos}
+    StorageUsage:
+      type: object
+      required: [companyBytes, projectBytes, quotaBytes, remainingBytes, videoMaxBytes, fileMaxBytes]
+      properties:
+        companyBytes: {type: integer, format: int64}
+        projectBytes: {type: integer, format: int64, description: Uso de todo el proyecto (vídeos no fallidos, recursos y adjuntos privados)}
+        quotaBytes: {type: integer, format: int64, description: NEXORA_STORAGE_QUOTA_BYTES (1 GB por defecto)}
+        remainingBytes: {type: integer, format: int64}
+        videoMaxBytes: {type: integer, format: int64}
+        fileMaxBytes: {type: integer, format: int64}
+    CompanyResourceLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [title, url]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 200}
+        url: {type: string, format: uri, maxLength: 2048, description: Solo https}
+    CompanyResourceUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title: {type: string, minLength: 1, maxLength: 200}
+        url: {type: string, format: uri, maxLength: 2048, description: Solo en recursos de enlace}
+    CompanyResource:
+      type: object
+      required: [id, companyId, authorId, title, kind, createdAt, updatedAt]
+      properties:
+        id: {type: string, format: uuid}
+        companyId: {type: string, format: uuid}
+        authorId: {type: string, format: uuid}
+        title: {type: string}
+        kind: {type: string, enum: [pdf, image, link]}
+        url: {type: string, nullable: true, description: Solo en enlaces; los archivos se abren con `/open`}
+        contentType: {type: string, nullable: true}
+        sizeBytes: {type: integer, nullable: true}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    CompanyResourcePage:
+      type: object
+      required: [items, limit, offset, hasMore]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CompanyResource' }
+        limit: {type: integer}
+        offset: {type: integer}
+        hasMore: {type: boolean}
+    CourseFavorite:
+      type: object
+      required: [courseId, createdAt, companyId, companyName, title, available]
+      properties:
+        courseId: {type: string, format: uuid}
+        createdAt: {type: string, format: date-time}
+        companyId: {type: string, format: uuid}
+        companyName: {type: string}
+        title: {type: string}
+        available: {type: boolean, description: false si el curso dejó de estar publicado o la empresa no está activa}
+    CourseFavoritePage:
+      type: object
+      required: [items, limit, offset, hasMore]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CourseFavorite' }
+        limit: {type: integer}
+        offset: {type: integer}
+        hasMore: {type: boolean}
+    CourseFavoriteMark:
+      type: object
+      required: [courseId, createdAt]
+      properties:
+        courseId: {type: string, format: uuid}
+        createdAt: {type: string, format: date-time}
+    InvitationCandidate:
+      type: object
+      required: [id, email, displayName, member]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string, description: Correo normalizado (minúsculas) que coincide exactamente}
+        displayName: {type: string, nullable: true}
+        member: {type: boolean, description: Ya tiene membresía activa o suspendida en la empresa}
+    InvitationCandidateList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 1
+          items: { $ref: '#/components/schemas/InvitationCandidate' }

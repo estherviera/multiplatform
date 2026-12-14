@@ -29,10 +29,26 @@ data class ReadinessEvaluation(
     val report: ReadinessReport,
 )
 
+/**
+ * Supabase Auth project reference derived from the configured issuer, without secrets:
+ * `https://<ref>.supabase.co/auth/v1` gives `<ref>`, a loopback issuer gives `local`, anything else its host.
+ */
+fun authProjectReference(issuer: String?): String? {
+    val host = issuer?.let { runCatching { java.net.URI(it).host }.getOrNull() }?.lowercase() ?: return null
+    // Only the 20-character Supabase project ref is published; other issuers (local GoTrue, custom
+    // domains) omit the field so demo scripts never match a profile by accident.
+    return host.removeSuffix(".supabase.co").takeIf { host.endsWith(".supabase.co") && it.matches(Regex("[a-z0-9]{20}")) }
+}
+
+/**
+ * [info] entries are static, non-secret facts published next to the readiness checks
+ * (for example `authProject`); they never affect readiness.
+ */
 class HealthService(
     private val serviceName: String,
     private val environment: String,
     private val readinessChecks: Map<String, ReadinessCheck> = emptyMap(),
+    private val info: Map<String, String> = emptyMap(),
 ) {
     fun liveness(): LivenessReport = LivenessReport(status = HealthStatus.OK.wireValue)
 
@@ -51,6 +67,7 @@ class HealthService(
             }
         }
 
+        info.forEach { (name, value) -> evaluated.putIfAbsent(name, value) }
         val overallStatus = if (allReady) "ready" else HealthStatus.NOT_READY.wireValue
         return ReadinessEvaluation(
             ready = allReady,

@@ -27,6 +27,17 @@ data class InviteChange(
     val id: UUID?, val target: UUID, val email: String, val role: String, val status: String,
     val expiresAt: Instant?, val confirmed: Boolean, val notify: Boolean,
 )
+/** Existing account found by exact email for an in-app invitation; [alreadyMember] covers active and suspended. */
+data class InvitationCandidate(
+    val userId: UUID,
+    val displayName: String,
+    val confirmed: Boolean,
+    val membershipRole: String?,
+    val membershipStatus: String?,
+    val pendingInvitationId: UUID?,
+) {
+    val alreadyMember: Boolean get() = membershipStatus == "active" || membershipStatus == "suspended"
+}
 data class InvitationDelivery(val id: UUID, val status: String, val delivery: String)
 
 interface AccountAdministrationRepository {
@@ -35,6 +46,8 @@ interface AccountAdministrationRepository {
     suspend fun canAdminister(principal: AuthenticatedPrincipal): Boolean
     suspend fun companyAvailable(scope: AccountAdminScope, company: UUID): Boolean
     suspend fun lookup(scope: AccountAdminScope, company: UUID, email: String): Invitee?
+    /** Audited exact-email lookup for a company administrator; ensures the account has a profile to invite by UUID. */
+    suspend fun candidate(principal: AuthenticatedPrincipal, company: UUID, email: String, requestId: String?): InvitationCandidate?
     suspend fun invitation(scope: AccountAdminScope, command: InviteCommand): InviteChange?
     suspend fun mailAudit(scope: AccountAdminScope, company: UUID?, target: UUID, action: String, ok: Boolean)
     suspend fun companyRows(scope: AccountAdminScope, company: UUID, invitations: Boolean, page: PageRequest): PagedResult<CompanyAccountRow>
@@ -43,71 +56,24 @@ interface AccountAdministrationRepository {
     suspend fun setDisabled(actor: UUID, target: UUID, disabled: Boolean, requestId: String?): String
 }
 
-interface AccountEmail {
-    suspend fun invite(email: String): Boolean
-    suspend fun notifyExisting(email: String): Boolean
-    suspend fun recover(email: String): Boolean
-}
-
-class AccountAdministration(val repository: AccountAdministrationRepository, private val emailer: AccountEmail?) {
-    val emailAvailable get() = emailer != null
-
-    suspend fun requestPublicRecovery(email: String) {
-        requireNotNull(emailer).recover(email)
-    }
-
-    suspend fun createInvitation(scope: AccountAdminScope, company: UUID, email: String, role: String, requestId: String?): InvitationDelivery {
+/**
+ * Administración de cuentas sin correo: Nexora no envía confirmaciones, recuperaciones ni
+ * invitaciones por correo. Las invitaciones a empresas se crean por UUID dentro de la app
+ * (POST /companies/{id}/invitations) y se aceptan desde «Mi cuenta → Invitaciones».
+ */
+class AccountAdministration(val repository: AccountAdministrationRepository) {
+    suspend fun revokeInvitation(scope: AccountAdminScope, company: UUID, invitation: UUID, requestId: String?): InvitationDelivery {
         requireCompany(scope, company)
-        val provider = requireNotNull(emailer)
-        val existing = repository.lookup(scope, company, email)
-        // Supabase enforces unique email identities. Re-resolve even when it reports an error:
-        // another request or a failure delivering email can have already created the identity.
-        val firstDelivery = if (existing == null) provider.invite(email) else null
-        val target = existing ?: repository.lookup(scope, company, email) ?: throw AccountEmailUnavailable()
-        val change = repository.invitation(scope, InviteCommand(company, target.id, role, null, "create", requestId)).requireInvitation()
-        val delivery = when {
-            firstDelivery != null -> auditDelivery(scope, company, target.id, firstDelivery)
-            change.notify -> deliver(scope, company, change, provider)
-            else -> "unchanged"
-        }
-        return InvitationDelivery(requireNotNull(change.id), change.status, delivery)
-    }
-
-    suspend fun changeInvitation(scope: AccountAdminScope, company: UUID, invitation: UUID, resend: Boolean, requestId: String?): InvitationDelivery {
-        requireCompany(scope, company)
-        val change = repository.invitation(scope, InviteCommand(company, null, null, invitation, if (resend) "resend" else "revoke", requestId))
-            .requireInvitation()
-        if (resend && change.status != "pending") throw DomainConflictException("invitation_not_pending", "Invitation is no longer pending")
-        if (!resend && change.status != "revoked") throw DomainConflictException("invitation_not_pending", "Invitation is no longer pending")
-        val delivery = if (resend && change.notify) deliver(scope, company, change, requireNotNull(emailer)) else "unchanged"
-        return InvitationDelivery(requireNotNull(change.id), change.status, delivery)
-    }
-
-    suspend fun recover(scope: AccountAdminScope.Platform, target: UUID): Boolean {
-        val account = repository.accounts(target, AccountFilter(null, null, null, null), PageRequest(1)).items.singleOrNull()
-            ?: throw ResourceNotFoundException("user_not_found", "Account not found")
-        if (account.status != "active") throw DomainConflictException("account_unavailable", "Account must be active and confirmed")
-        val ok = requireNotNull(emailer).recover(account.email)
-        repository.mailAudit(scope, null, target, "account.recovery_email", ok)
-        return ok
+        val change = repository.invitation(scope, InviteCommand(company, null, null, invitation, "revoke", requestId)).requireInvitation()
+        if (change.status != "revoked") throw DomainConflictException("invitation_not_pending", "Invitation is no longer pending")
+        return InvitationDelivery(requireNotNull(change.id), change.status, "unchanged")
     }
 
     suspend fun requireCompany(scope: AccountAdminScope, company: UUID) {
         if (!repository.companyAvailable(scope, company)) throw ResourceNotFoundException("company_not_found", "Company not found")
     }
-
-    private suspend fun deliver(scope: AccountAdminScope, company: UUID, change: InviteChange, provider: AccountEmail): String {
-        val ok = if (change.confirmed) provider.notifyExisting(change.email) else provider.invite(change.email)
-        return auditDelivery(scope, company, change.target, ok)
-    }
-
-    private suspend fun auditDelivery(scope: AccountAdminScope, company: UUID, target: UUID, ok: Boolean): String {
-        repository.mailAudit(scope, company, target, "account.invitation_email", ok)
-        return if (ok) "sent" else "failed"
-    }
 }
 
-class AccountEmailUnavailable : RuntimeException()
 class AccountDirectoryUnavailable : RuntimeException()
 
 private fun InviteChange?.requireInvitation(): InviteChange {

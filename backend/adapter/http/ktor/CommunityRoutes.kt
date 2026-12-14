@@ -256,7 +256,7 @@ internal fun Route.registerCommunityRoutes(community: CommunityService?, chat: T
     }
 }
 
-private suspend fun ApplicationCall.allowCommunityWrite(limiter: PlatformRateLimiter): Boolean {
+internal suspend fun ApplicationCall.allowCommunityWrite(limiter: PlatformRateLimiter): Boolean {
     val decision = limiter.tryAcquire(requireVerifiedPrincipal().userId.toString())
     if (decision.allowed) return true
     response.header(HttpHeaders.RetryAfter, decision.retryAfterSeconds.toString())
@@ -267,23 +267,23 @@ private suspend fun ApplicationCall.allowCommunityWrite(limiter: PlatformRateLim
     return false
 }
 
-private fun ApplicationCall.communityNoStore() = response.header(HttpHeaders.CacheControl, "no-store")
+internal fun ApplicationCall.communityNoStore() = response.header(HttpHeaders.CacheControl, "no-store")
 
-private fun invalidCommunity(field: String) = BadRequestApiException("invalid_$field", "Invalid $field")
+internal fun invalidCommunity(field: String) = BadRequestApiException("invalid_$field", "Invalid $field")
 
 private fun ApplicationCall.communityCourseId(): UUID =
     parseCanonicalUuidParam("courseId", "invalid_course_id", "Invalid course identifier")
 
-private fun ApplicationCall.communityId(name: String, code: String): UUID = parseCanonicalUuidParam(name, code, "Invalid identifier")
+internal fun ApplicationCall.communityId(name: String, code: String): UUID = parseCanonicalUuidParam(name, code, "Invalid identifier")
 
 private fun ApplicationCall.itemId(): UUID = communityId("itemId", "invalid_item_id")
 
 private fun ApplicationCall.conversationId(): UUID = communityId("conversationId", "invalid_conversation_id")
 
-private fun ApplicationCall.reactionKind(): ReactionKind =
+internal fun ApplicationCall.reactionKind(): ReactionKind =
     ReactionKind.entries.firstOrNull { it.name.lowercase(Locale.ROOT) == parameters["kind"] } ?: throw invalidCommunity("reaction")
 
-private fun ApplicationCall.communityPostCursor(): CommunityPostCursor? {
+internal fun ApplicationCall.communityPostCursor(): CommunityPostCursor? {
     val cursor = request.queryParameters.getAll("cursor").orEmpty()
     val before = request.queryParameters.getAll("before").orEmpty()
     if (cursor.size > 1 || (cursor.isNotEmpty() && before.isNotEmpty())) throw invalidCommunity("cursor")
@@ -308,7 +308,7 @@ private fun parseFeedInstant(raw: String, field: String): Instant {
     return instant
 }
 
-private fun ApplicationCall.queryInt(name: String, default: Int): Int {
+internal fun ApplicationCall.queryInt(name: String, default: Int): Int {
     val raw = request.queryParameters[name] ?: return default
     return raw.toIntOrNull() ?: throw invalidCommunity(name)
 }
@@ -334,7 +334,7 @@ private fun itemBody(view: ItemView): Map<String, Any?> {
     )
 }
 
-private fun reactionBody(summary: ReactionSummary): Map<String, Any?> = mapOf(
+internal fun reactionBody(summary: ReactionSummary): Map<String, Any?> = mapOf(
     "counts" to ReactionKind.entries.associate { it.name.lowercase(Locale.ROOT) to (summary.counts[it] ?: 0) },
     "mine" to summary.mine.map { it.name.lowercase(Locale.ROOT) }.sorted(),
 )

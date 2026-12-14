@@ -11,6 +11,7 @@ import com.nexora.backend.domain.multitenant.PageRequest
 import com.nexora.backend.domain.multitenant.PagedResult
 import com.nexora.backend.domain.multitenant.Profile
 import com.nexora.backend.domain.multitenant.PublicCompanyBranding
+import com.nexora.backend.domain.multitenant.PublicCompanyDirectoryEntry
 import com.nexora.backend.domain.multitenant.ReplaceAdminResult
 import com.nexora.backend.domain.multitenant.UserCompanySummary
 import java.time.Instant
@@ -119,4 +120,5 @@ interface CompanyBrandingRepository {
     fun upsert(session: TransactionalSession, branding: CompanyBranding): CompanyBranding
     fun setTransactionCorrelationId(session: TransactionalSession, correlationId: String?)
     fun findPublicBrandingByCompanyId(session: TransactionalSession, companyId: UUID): PublicCompanyBranding?
+    fun listPublicDirectory(session: TransactionalSession, page: PageRequest): PagedResult<PublicCompanyDirectoryEntry>
 }

@@ -191,6 +191,7 @@ class CompanyBrandingRoutesUnitTest {
                 override fun upsert(session: TransactionalSession, branding: CompanyBranding): CompanyBranding = error("unused")
                 override fun setTransactionCorrelationId(session: TransactionalSession, correlationId: String?) = error("unused")
                 override fun findPublicBrandingByCompanyId(session: TransactionalSession, companyId: UUID): PublicCompanyBranding? = error("unused")
+                override fun listPublicDirectory(session: TransactionalSession, page: PageRequest) = error("unused")
             }
 
             application {
@@ -212,6 +213,10 @@ class CompanyBrandingRoutesUnitTest {
                 """{"logoPath":"https://evil.example/logo.png"}""",
                 """{"bannerPath":"javascript:alert(1)"}""",
                 """{"bannerPath":"data:image/svg+xml,<svg/>"}""",
+                """{"icon":"abc"}""",
+                """{"icon":"🎨 x"}""",
+                """{"icon":"<b>"}""",
+                """{"category":"<script>"}""",
                 """{"displayName":"Acme","companyId":"$companyId"}""",
             )
             for (payload in invalidPayloads) {
@@ -313,8 +318,17 @@ class CompanyBrandingRoutesUnitTest {
                         accentColor = b?.accentColor,
                         logoPath = b?.logoPath,
                         bannerPath = b?.bannerPath,
+                        category = b?.category,
+                        icon = b?.icon,
                     )
                 }
+                override fun listPublicDirectory(session: TransactionalSession, page: PageRequest) =
+                    PagedResult(
+                        listOfNotNull(findPublicBrandingByCompanyId(session, company.id)?.let {
+                            com.nexora.backend.domain.multitenant.PublicCompanyDirectoryEntry(it, 2, 1)
+                        }),
+                        page.limit, page.offset, false,
+                    )
             }
 
             val courseId = UUID.randomUUID()
@@ -358,7 +372,7 @@ class CompanyBrandingRoutesUnitTest {
             val putResp = client.put("/api/v1/companies/$companyId/branding") {
                 header(HttpHeaders.Authorization, "Bearer ${signToken(key, adminId)}")
                 contentType(ContentType.Application.Json)
-                setBody("""{"displayName":"Acme Brand","tagline":"Learn safely","primaryColor":"#1a2b3c","accentColor":"#ff5500","logoPath":"companies/acme/logo.png"}""")
+                setBody("""{"displayName":"Acme Brand","tagline":"Learn safely","primaryColor":"#1a2b3c","accentColor":"#ff5500","logoPath":"companies/acme/logo.png","category":"Diseño","icon":"🎨"}""")
             }
             assertEquals(HttpStatusCode.OK, putResp.status)
             assertEquals("no-store", putResp.headers[HttpHeaders.CacheControl])
@@ -366,6 +380,8 @@ class CompanyBrandingRoutesUnitTest {
             assertEquals("#1A2B3C", putTree["primaryColor"].asText())
             assertEquals("#FF5500", putTree["accentColor"].asText())
             assertEquals("companies/acme/logo.png", putTree["logoPath"].asText())
+            assertEquals("Diseño", putTree["category"].asText())
+            assertEquals("🎨", putTree["icon"].asText())
 
             // Active member can read internal branding, cannot write (403)
             val memberGet = client.get("/api/v1/companies/$companyId/branding") {
@@ -406,6 +422,16 @@ class CompanyBrandingRoutesUnitTest {
             val publicBrand = client.get("/api/v1/catalog/companies/$companyId/branding")
             assertEquals(HttpStatusCode.OK, publicBrand.status)
             assertEquals("#1A2B3C", json.readTree(publicBrand.bodyAsText())["primaryColor"].asText())
+            assertEquals("🎨", json.readTree(publicBrand.bodyAsText())["icon"].asText())
+
+            val directory = client.get("/api/v1/catalog/companies?limit=10")
+            assertEquals(HttpStatusCode.OK, directory.status)
+            val entry = json.readTree(directory.bodyAsText())["items"].single()
+            assertEquals(companyId.toString(), entry["companyId"].asText())
+            assertEquals("Diseño", entry["branding"]["category"].asText())
+            assertEquals(2, entry["activeMemberCount"].asInt())
+            assertEquals(1, entry["publishedCourseCount"].asInt())
+            assertEquals(HttpStatusCode.BadRequest, client.get("/api/v1/catalog/companies?limit=0").status)
 
             // When no public course exists, public company branding hides company (404)
             hasPublicCourse = false

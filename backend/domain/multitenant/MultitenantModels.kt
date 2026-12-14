@@ -113,6 +113,8 @@ data class CompanyBranding(
     val logoPath: String? = null,
     val bannerPath: String? = null,
     val updatedAt: Instant? = null,
+    val category: String? = null,
+    val icon: String? = null,
 )
 
 data class PublicCompanyBranding(
@@ -125,9 +127,13 @@ data class PublicCompanyBranding(
     val accentColor: String? = null,
     val logoPath: String? = null,
     val bannerPath: String? = null,
+    val category: String? = null,
+    val icon: String? = null,
 ) {
     fun hasConfiguredAttributes(): Boolean =
-        displayName != null ||
+        category != null ||
+            icon != null ||
+            displayName != null ||
             tagline != null ||
             primaryColor != null ||
             secondaryColor != null ||
@@ -135,6 +141,13 @@ data class PublicCompanyBranding(
             logoPath != null ||
             bannerPath != null
 }
+
+/** Public directory entry: an active company with published public courses and its aggregate counts. */
+data class PublicCompanyDirectoryEntry(
+    val branding: PublicCompanyBranding,
+    val activeMemberCount: Int,
+    val publishedCourseCount: Int,
+)
 
 data class PageRequest(
     val limit: Int = DEFAULT_LIMIT,

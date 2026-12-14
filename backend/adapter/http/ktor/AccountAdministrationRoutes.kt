@@ -4,7 +4,6 @@ import com.nexora.backend.application.auth.AccountAdminScope
 import com.nexora.backend.application.auth.AccountAdministration
 import com.nexora.backend.application.auth.AccountAdministrationRepository
 import com.nexora.backend.application.auth.AccountDirectoryUnavailable
-import com.nexora.backend.application.auth.AccountEmailUnavailable
 import com.nexora.backend.application.auth.AccountFilter
 import com.nexora.backend.application.auth.GlobalAdminAuthorizer
 import com.nexora.backend.application.platform.PlatformRateLimiter
@@ -22,8 +21,6 @@ import io.ktor.server.routing.*
 import java.time.Duration
 import java.util.UUID
 
-data class InviteByEmailRequest(val email: String? = null, val role: String? = null)
-data class AccountRecoveryRequest(val email: String? = null)
 data class AccountAdminAccess(val companyAvailable: Boolean, val platformAvailable: Boolean)
 
 fun Route.registerAccountAdministrationRoutes(
@@ -34,15 +31,7 @@ fun Route.registerAccountAdministrationRoutes(
     ipResolver: ClientIpResolver,
 ) {
     val globalRate = PlatformRateLimiter(maxRequestsPerCaller = 60, maxGlobalRequests = 240, window = Duration.ofMinutes(1))
-    val emailRate = PlatformRateLimiter(maxRequestsPerCaller = 12, maxGlobalRequests = 120, window = Duration.ofMinutes(1))
-    val publicRate = PlatformRateLimiter(maxRequestsPerCaller = 6, maxGlobalRequests = 120, window = Duration.ofMinutes(1))
-    post("/api/v1/auth/recovery") {
-        call.privateResponse()
-        if (!call.allow(publicRate, call.accountCaller(ipResolver))) return@post
-        val email = call.receiveBoundedJson(AccountRecoveryRequest::class.java).email.validatedEmail()
-        accounts.required().withEmail().requestPublicRecovery(email)
-        call.respond(HttpStatusCode.Accepted, mapOf("accepted" to true))
-    }
+    val candidateRate = PlatformRateLimiter(maxRequestsPerCaller = 30, maxGlobalRequests = 300, window = Duration.ofMinutes(1))
     val platformScope: suspend (ApplicationCall) -> AccountAdminScope? = scope@{ call ->
         call.privateResponse()
         if (!call.allow(globalRate, call.accountCaller(ipResolver))) return@scope null
@@ -68,12 +57,34 @@ fun Route.registerAccountAdministrationRoutes(
             (repository ?: throw persistenceUnavailable()).initializeProfile(call.requireVerifiedPrincipal())
             call.respond(HttpStatusCode.NoContent)
         }
+        get("/api/v1/companies/{companyId}/user-administration/candidates") {
+            call.privateResponse()
+            val principal = call.requireVerifiedPrincipal()
+            if (!call.allow(candidateRate, principal.userId.toString())) return@get
+            val company = call.parseCanonicalUuidParam("companyId")
+            val email = call.request.queryParameters["email"].validatedEmail()
+            call.directory {
+                val service = accounts.required()
+                service.requireCompany(AccountAdminScope.Company(principal), company)
+                val candidate = service.repository.candidate(principal, company, email, call.callId)
+                // Exact match only: zero or one item, never a directory listing. The email echoed back is the
+                // normalized address the administrator typed, which is the one the account uses.
+                call.respond(mapOf("items" to listOfNotNull(candidate?.let {
+                    mapOf(
+                        "id" to it.userId,
+                        "email" to email.trim().lowercase(java.util.Locale.ROOT),
+                        "displayName" to it.displayName,
+                        "member" to it.alreadyMember,
+                    )
+                })))
+            }
+        }
         route("/api/v1/companies/{companyId}/user-administration") {
-            companyAccountRoutes(accounts, emailRate) { AccountAdminScope.Company(it.requireVerifiedPrincipal()) }
+            companyAccountRoutes(accounts) { AccountAdminScope.Company(it.requireVerifiedPrincipal()) }
         }
     }
     route("/api/v1/platform/companies/{companyId}/user-administration") {
-        companyAccountRoutes(accounts, emailRate, platformScope)
+        companyAccountRoutes(accounts, platformScope)
     }
     route("/api/v1/platform/users") {
         get {
@@ -104,17 +115,6 @@ fun Route.registerAccountAdministrationRoutes(
                 call.respond(row)
             }
         }
-        post("/{userId}/recovery") {
-            call.privateResponse()
-            val scope = platformScope(call) as? AccountAdminScope.Platform ?: return@post
-            if (!call.allow(emailRate, scope.principal.userId.toString())) return@post
-            val target = call.parseCanonicalUuidParam("userId", "invalid_user_id", "Invalid user identifier")
-            call.directory {
-                val service = accounts.required().withEmail()
-                if (!service.recover(scope, target)) throw mailUnavailable()
-                call.respond(HttpStatusCode.NoContent)
-            }
-        }
         post("/{userId}/{action}") {
             call.privateResponse()
             val scope = platformScope(call) as? AccountAdminScope.Platform ?: return@post
@@ -138,7 +138,6 @@ fun Route.registerAccountAdministrationRoutes(
 
 private fun Route.companyAccountRoutes(
     accounts: AccountAdministration?,
-    emailRate: PlatformRateLimiter,
     getScope: suspend (ApplicationCall) -> AccountAdminScope?,
 ) {
     get("/{collection}") {
@@ -156,36 +155,13 @@ private fun Route.companyAccountRoutes(
             call.respondPage(service.repository.companyRows(scope, company, invitations, call.parsePageRequest()))
         }
     }
-    post("/invitations") {
+    post("/invitations/{invitationId}/revoke") {
         call.privateResponse()
         val scope = getScope(call) ?: return@post
-        if (!call.allow(emailRate, scope.actorId())) return@post
-        val company = call.parseCanonicalUuidParam("companyId")
-        val body = call.receiveBoundedJson(InviteByEmailRequest::class.java)
-        val email = body.email.validatedEmail()
-        val role = body.role.validatedRole()
-        call.directory {
-            val service = accounts.required()
-            service.requireCompany(scope, company)
-            call.respond(service.withEmail().createInvitation(scope, company, email, role, call.callId))
-        }
-    }
-    post("/invitations/{invitationId}/{action}") {
-        call.privateResponse()
-        val scope = getScope(call) ?: return@post
-        val resend = when (call.parameters["action"]) {
-            "resend" -> true
-            "revoke" -> false
-            else -> throw NotFoundApiException("action_not_found", "Invitation action not found")
-        }
-        if (resend && !call.allow(emailRate, scope.actorId())) return@post
         val company = call.parseCanonicalUuidParam("companyId")
         val invitation = call.parseCanonicalUuidParam("invitationId", "invalid_invitation_id", "Invalid invitation identifier")
         call.directory {
-            val service = accounts.required()
-            service.requireCompany(scope, company)
-            if (resend) service.withEmail()
-            call.respond(service.changeInvitation(scope, company, invitation, resend, call.callId))
+            call.respond(accounts.required().revokeInvitation(scope, company, invitation, call.callId))
         }
     }
 }
@@ -210,19 +186,11 @@ private suspend fun ApplicationCall.allow(limiter: PlatformRateLimiter, caller: 
     return false
 }
 private suspend fun <T> ApplicationCall.respondPage(page: PagedResult<T>) = respond(PagedResponse(page.items, page.limit, page.offset, page.hasMore))
-private fun AccountAdminScope.actorId(): String = when (this) {
-    is AccountAdminScope.Company -> principal.userId.toString()
-    is AccountAdminScope.Platform -> principal.userId.toString()
-}
 private fun AccountAdministration?.required() = this ?: throw persistenceUnavailable()
-private fun AccountAdministration.withEmail() = apply { if (!emailAvailable) throw mailUnavailable() }
-private fun mailUnavailable() = ServiceUnavailableApiException("account_email_unavailable", "Account email delivery unavailable")
 private suspend fun ApplicationCall.directory(action: suspend () -> Unit) {
     try {
         action()
     } catch (_: AccountDirectoryUnavailable) {
         throw ServiceUnavailableApiException("account_directory_unavailable", "Account directory unavailable")
-    } catch (_: AccountEmailUnavailable) {
-        throw mailUnavailable()
     }
 }

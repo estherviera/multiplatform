@@ -3,14 +3,13 @@ import { spawn, spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { verifyAccountEmail, verifyGlobalAccountActions } from './account-email-smoke.mjs';
+import { verifyAccounts } from './account-smoke.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const namespace = 'nexora-ci-' + randomUUID();
 const database = namespace + '-db';
 const auth = namespace + '-auth';
-const emailSmoke = process.argv.includes('--account-email');
-const callback = 'http://127.0.0.1:8083/auth/confirm';
+const accountSmoke = process.argv.includes('--account-smoke');
 const owned = [];
 const cleanEnv = Object.fromEntries(Object.entries(process.env)
   .filter(([name]) => !/^(?:GOTRUE_|NEXORA_|SUPABASE_|FLYWAY_|PG[A-Z_])/.test(name)));
@@ -48,21 +47,7 @@ function start(name, port, image, settings, alias, args = []) {
   owned.push(name);
 }
 
-function startMail() {
-  const name = namespace + '-mail';
-  start(name, '127.0.0.1::8025', 'axllent/mailpit:v1.27.10', {}, 'mail');
-  const server = `const http = require('node:http');
-    const kinds = { '/confirmation':'email', '/invite':'invite', '/recovery':'recovery', '/magic':'magiclink' };
-    http.createServer((request, response) => {
-      const kind = kinds[request.url]; if (!kind) { response.writeHead(404).end(); return; }
-      response.setHeader('content-type','text/html');
-      response.end('<a href="${callback}#token_hash={{ .TokenHash }}&amp;type=' + kind + '">Open Nexora</a>');
-    }).listen(8080, '0.0.0.0');`;
-  start(namespace + '-templates', null, 'node:24-alpine', {}, 'templates', ['node', '-e', server]);
-  return 'http://' + docker(['port', name, '8025/tcp']).stdout.trim();
-}
-
-async function runAccountEmailSmoke(env, issuer, inbox, authSecret) {
+async function runAccountSmoke(env, issuer, authSecret) {
   const jwt = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url') + '.' +
     Buffer.from(JSON.stringify({ role: 'service_role', iss: issuer, exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
   const serviceKey = jwt + '.' + createHmac('sha256', authSecret).update(jwt).digest('base64url');
@@ -80,8 +65,7 @@ async function runAccountEmailSmoke(env, issuer, inbox, authSecret) {
     NEXORA_RUNTIME_SSL_MODE: 'disable', NEXORA_PLATFORM_JDBC_URL: env.NEXORA_RUNTIME_JDBC_URL,
     NEXORA_PLATFORM_USER: 'app_platform', NEXORA_PLATFORM_SSL_MODE: 'disable', NEXORA_AUTH_ISSUER: issuer,
     NEXORA_AUTH_JWKS_URL: issuer + '/.well-known/jwks.json', NEXORA_AUTH_ALLOWED_ALGS: 'ES256',
-    NEXORA_GLOBAL_ADMIN_SUB: globalId, NEXORA_AUTH_ADMIN_KEY: serviceKey, NEXORA_ACCOUNT_CALLBACK_URL: callback,
-    NEXORA_CORS_ALLOWED_ORIGINS: 'http://localhost:8083,http://127.0.0.1:8083',
+    NEXORA_GLOBAL_ADMIN_SUB: globalId,
   };
   gradle(['installDist'], ktorEnv);
   const ktor = spawn(process.env.JAVA_HOME ? process.env.JAVA_HOME + '/bin/java' : 'java', [
@@ -92,14 +76,8 @@ async function runAccountEmailSmoke(env, issuer, inbox, authSecret) {
       try { return (await fetch(api + '/health/ready', { signal: AbortSignal.timeout(1000) })).ok; }
       catch { return false; }
     }, 25);
-    const flow = await verifyAccountEmail({ issuer, api, inbox, callback, serviceKey, query, waitFor, globalEmail, globalPass });
-    const factor = await verifyGlobalAccountActions(flow);
-    console.log('Account email, verified identity, MFA and session smoke checks passed.');
-    const directoryOnly = process.argv.includes('--expo-android-directory');
-    if (process.argv.includes('--expo-android') || directoryOnly) {
-      const { verifyExpoAccounts } = await import('./account-expo-smoke.mjs');
-      await verifyExpoAccounts(flow, factor, directoryOnly);
-    }
+    await verifyAccounts({ issuer, api, serviceKey, query, globalEmail, globalPass });
+    console.log('Account, in-app invitation, MFA and session smoke checks passed (no email).');
   } finally {
     ktor.kill();
   }
@@ -259,8 +237,7 @@ try {
     .map(role => [role, secret()]));
   query(Object.entries(passwords).map(([role, password]) => "ALTER ROLE " + role + " PASSWORD '" + password + "';").join('\n'));
   // The issuer must be known before GoTrue starts. GitHub provides a fresh runner for the job.
-  const issuer = 'http://127.0.0.1:' + (emailSmoke ? 55722 : 55721);
-  const inbox = emailSmoke ? startMail() : null;
+  const issuer = 'http://127.0.0.1:55721';
   const authSecret = secret();
   const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const jwtKey = { ...privateKey.export({ format: 'jwk' }), kid: randomUUID(), alg: 'ES256',
@@ -273,14 +250,7 @@ try {
     GOTRUE_JWT_SECRET: authSecret, GOTRUE_JWT_KEYS: JSON.stringify([jwtKey]), GOTRUE_JWT_VALID_METHODS: 'ES256,HS256',
     GOTRUE_EXTERNAL_EMAIL_ENABLED: 'true', GOTRUE_MAILER_AUTOCONFIRM: 'true', GOTRUE_DISABLE_SIGNUP: 'false',
     GOTRUE_MFA_TOTP_ENROLL_ENABLED: 'true', GOTRUE_MFA_TOTP_VERIFY_ENABLED: 'true',
-    ...(emailSmoke ? {
-      GOTRUE_SITE_URL: 'http://127.0.0.1:8083', GOTRUE_URI_ALLOW_LIST: callback,
-      GOTRUE_MAILER_AUTOCONFIRM: 'false', GOTRUE_SMTP_HOST: 'mail', GOTRUE_SMTP_PORT: '1025',
-      GOTRUE_SMTP_ADMIN_EMAIL: 'auth@qa.example', GOTRUE_SMTP_MAX_FREQUENCY: '1s', GOTRUE_RATE_LIMIT_EMAIL_SENT: '100',
-      GOTRUE_JWT_ADMIN_ROLES: 'service_role', GOTRUE_MAILER_TEMPLATES_CONFIRMATION: 'http://templates:8080/confirmation',
-      GOTRUE_MAILER_TEMPLATES_INVITE: 'http://templates:8080/invite', GOTRUE_MAILER_TEMPLATES_RECOVERY: 'http://templates:8080/recovery',
-      GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: 'http://templates:8080/magic',
-    } : {}),
+    ...(accountSmoke ? { GOTRUE_JWT_ADMIN_ROLES: 'service_role' } : {}),
   }, 'auth');
   await waitFor('GoTrue', async () => {
     try {
@@ -295,8 +265,8 @@ try {
   gradle(['migrate'], env);
   query(readFileSync(new URL('../hosted/prepare-account-auth.sql', import.meta.url), 'utf8'));
   verifyAccountAdministration();
-  if (emailSmoke) {
-    await runAccountEmailSmoke(env, issuer, inbox, authSecret);
+  if (accountSmoke) {
+    await runAccountSmoke(env, issuer, authSecret);
   } else {
     gradle(['-Dnexora.test.localPostgres=true', '-Dnexora.test.localAuth=true', '-Dnexora.test.localCourses=true',
       '-Dnexora.test.localAuthUrl=' + issuer, '-Dnexora.test.localPostgresUrl=' + jdbc, 'clean', 'test'], env);

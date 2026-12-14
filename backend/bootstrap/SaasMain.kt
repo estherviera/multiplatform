@@ -1,6 +1,5 @@
 package com.nexora.backend.bootstrap
 
-import com.nexora.backend.adapter.auth.SupabaseAccountEmail
 import com.nexora.backend.adapter.persistence.postgres.PostgresAccountAdministration
 import com.nexora.backend.application.auth.AccountAdministration
 
@@ -26,6 +25,14 @@ import com.nexora.backend.application.certificates.CertificateService
 import com.nexora.backend.application.notifications.NotificationService
 import com.nexora.backend.application.chat.TutorChatService
 import com.nexora.backend.application.community.CommunityService
+import com.nexora.backend.application.companyfeed.CompanyFeedService
+import com.nexora.backend.application.companymedia.CompanyResourceService
+import com.nexora.backend.application.companymedia.CompanyVideoConfig
+import com.nexora.backend.application.companymedia.CompanyVideoService
+import com.nexora.backend.application.favorites.CourseFavoriteService
+import com.nexora.backend.adapter.persistence.postgres.PostgresCompanyFeedRepository
+import com.nexora.backend.adapter.persistence.postgres.PostgresCompanyMediaRepository
+import com.nexora.backend.adapter.persistence.postgres.PostgresCourseFavoriteRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresCommunityRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresCompanyBrandingRepository
 import com.nexora.backend.adapter.persistence.postgres.PostgresReportingRepository
@@ -43,6 +50,7 @@ import com.nexora.backend.application.courses.CreateDraftCourse
 import com.nexora.backend.application.courses.EditDraftCourse
 import com.nexora.backend.application.courses.StaffCourseAdministration
 import com.nexora.backend.application.health.HealthService
+import com.nexora.backend.application.health.authProjectReference
 import com.nexora.backend.application.health.ReadinessCheck
 import com.nexora.backend.application.multitenant.CompanyBrandingService
 import com.nexora.backend.application.multitenant.CompanyQueryService
@@ -56,6 +64,17 @@ import io.ktor.server.netty.Netty
 import org.slf4j.LoggerFactory
 
 private val logger = LoggerFactory.getLogger("com.nexora.backend.bootstrap.SaasMain")
+
+/** `NEXORA_MEDIA_VIDEO_MAX_BYTES` (20 MB by default) and `NEXORA_STORAGE_QUOTA_BYTES` (1 GB, Supabase Free). */
+internal fun companyVideoConfig(env: Map<String, String> = System.getenv()): CompanyVideoConfig {
+    fun bytes(name: String, default: Long): Long = env[name]?.trim()?.takeIf { it.isNotEmpty() }?.let {
+        requireNotNull(it.toLongOrNull()) { "$name must be a whole number of bytes" }
+    } ?: default
+    return CompanyVideoConfig(
+        maxBytes = bytes("NEXORA_MEDIA_VIDEO_MAX_BYTES", CompanyVideoConfig.DEFAULT_VIDEO_MAX_BYTES),
+        quotaBytes = bytes("NEXORA_STORAGE_QUOTA_BYTES", CompanyVideoConfig.DEFAULT_STORAGE_QUOTA_BYTES),
+    )
+}
 
 fun main() {
     val config = AppConfig.fromEnv()
@@ -89,6 +108,10 @@ fun main() {
     var communityService: CommunityService? = null
     var tutorChatService: TutorChatService? = null
     var privateMediaService: PrivateMediaService? = null
+    var companyFeedService: CompanyFeedService? = null
+    var companyVideoService: CompanyVideoService? = null
+    var companyResourceService: CompanyResourceService? = null
+    var courseFavoriteService: CourseFavoriteService? = null
     if (runtimePool != null) {
         val transactionManager = JdbcTransactionManager(runtimePool)
         accountRepository = PostgresAccountAdministration(transactionManager, platformPool)
@@ -104,11 +127,20 @@ fun main() {
         readCourseTaxonomy = catalogRepository::taxonomy
         enrollmentService = EnrollmentService(transactionManager, PostgresEnrollmentRepository())
         learningService = LearningService(transactionManager, PostgresLearningRepository())
-        privateMediaService = SupabasePrivateObjectStore.fromEnv()?.let {
+        privateMediaService = SupabasePrivateObjectStore.fromEnv()?.let { privateStore ->
             val scannerPort = System.getenv("NEXORA_MEDIA_SCANNER_PORT")?.toIntOrNull()
                 ?: error("NEXORA_MEDIA_SCANNER_PORT is required when private storage is enabled")
-            PrivateMediaService(transactionManager, PostgresPrivateMediaRepository(), it, ClamAvMediaScanner(scannerPort))
+            val scanner = ClamAvMediaScanner(scannerPort)
+            val mediaRepository = PostgresCompanyMediaRepository()
+            val videoConfig = companyVideoConfig()
+            companyVideoService = CompanyVideoService(
+                transactionManager, mediaRepository, requireNotNull(SupabasePrivateObjectStore.videosFromEnv()), scanner, videoConfig,
+            )
+            companyResourceService = CompanyResourceService(transactionManager, mediaRepository, privateStore, scanner, videoConfig.quotaBytes)
+            PrivateMediaService(transactionManager, PostgresPrivateMediaRepository(), privateStore, scanner)
         }
+        companyFeedService = CompanyFeedService(transactionManager, PostgresCompanyFeedRepository())
+        courseFavoriteService = CourseFavoriteService(transactionManager, PostgresCourseFavoriteRepository())
         communityService = CommunityService(transactionManager, PostgresCommunityRepository())
         tutorChatService = TutorChatService(transactionManager, PostgresTutorChatRepository())
         readinessChecks["database"] = runtimePool.readinessCheck(transactionManager)
@@ -146,6 +178,7 @@ fun main() {
         serviceName = config.serviceName,
         environment = config.environment.wireName,
         readinessChecks = readinessChecks,
+        info = listOfNotNull(authProjectReference(config.auth?.issuer)?.let { "authProject" to it }).toMap(),
     )
 
     val server = embeddedServer(
@@ -185,8 +218,12 @@ fun main() {
             staffCourseAdministration = staffCourseAdministration,
             platformCourseAdministration = platformRepository,
             accountRepository = accountRepository,
+            companyFeedService = companyFeedService,
+            companyVideoService = companyVideoService,
+            companyResourceService = companyResourceService,
+            courseFavoriteService = courseFavoriteService,
             accountAdministration = accountRepository?.let {
-                AccountAdministration(it, SupabaseAccountEmail.fromEnv(config.auth?.issuer))
+                AccountAdministration(it)
             },
         )
     }

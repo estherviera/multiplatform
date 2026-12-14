@@ -4,7 +4,10 @@ import com.nexora.backend.application.persistence.TransactionManager
 import com.nexora.backend.domain.auth.AuthenticatedPrincipal
 import com.nexora.backend.domain.multitenant.CompanyBranding
 import com.nexora.backend.domain.multitenant.CompanyRole
+import com.nexora.backend.domain.multitenant.PageRequest
+import com.nexora.backend.domain.multitenant.PagedResult
 import com.nexora.backend.domain.multitenant.PublicCompanyBranding
+import com.nexora.backend.domain.multitenant.PublicCompanyDirectoryEntry
 import java.util.Locale
 import java.util.UUID
 
@@ -37,6 +40,8 @@ class CompanyBrandingService(
         rawLogoPath: String?,
         rawBannerPath: String?,
         correlationId: String? = null,
+        rawCategory: String? = null,
+        rawIcon: String? = null,
     ): CompanyBranding {
         val violations = mutableListOf<ValidationViolation>()
 
@@ -47,6 +52,8 @@ class CompanyBrandingService(
         val accentColor = validateHexColor(rawAccentColor, "accentColor", violations)
         val logoPath = validateAssetPath(rawLogoPath, "logoPath", violations)
         val bannerPath = validateAssetPath(rawBannerPath, "bannerPath", violations)
+        val category = validatePlainText(rawCategory, "category", MAX_CATEGORY_LENGTH, violations)
+        val icon = validateEmojiIcon(rawIcon, violations)
 
         if (violations.isNotEmpty()) {
             throw DomainValidationException(violations)
@@ -61,6 +68,8 @@ class CompanyBrandingService(
             accentColor = accentColor,
             logoPath = logoPath,
             bannerPath = bannerPath,
+            category = category,
+            icon = icon,
         )
 
         return transactionManager.inAuthenticatedTransaction(principal, readOnly = false) { session ->
@@ -83,6 +92,11 @@ class CompanyBrandingService(
                     code = "company_not_found",
                     message = "Company not found",
                 )
+        }
+
+    suspend fun listPublicDirectory(page: PageRequest): PagedResult<PublicCompanyDirectoryEntry> =
+        transactionManager.inInfrastructureTransaction(readOnly = true) { session ->
+            brandingRepository.listPublicDirectory(session, page)
         }
 
     private fun requireActiveMembership(
@@ -161,7 +175,34 @@ class CompanyBrandingService(
         }
     }
 
+    /**
+     * A single short emoji: every code point is a pictographic symbol or one of the joiners and modifiers
+     * that build emoji sequences (ZWJ, variation selectors, skin tones, keycaps, tags). No letters or markup.
+     */
+    private fun validateEmojiIcon(raw: String?, violations: MutableList<ValidationViolation>): String? {
+        if (raw == null) return null
+        val icon = raw.trim()
+        val codePoints = icon.codePoints().toArray()
+        val valid = codePoints.size in 1..MAX_ICON_CODE_POINTS &&
+            (codePoints.any { Character.getType(it) == Character.OTHER_SYMBOL.toInt() } ||
+                (codePoints[0] in KEYCAP_BASES && 0x20E3 in codePoints)) &&
+            codePoints.all { cp ->
+                Character.getType(cp) == Character.OTHER_SYMBOL.toInt() ||
+                    cp == 0x200D || cp == 0xFE0F || cp == 0xFE0E || cp == 0x20E3 ||
+                    cp in 0x1F3FB..0x1F3FF || cp in 0xE0020..0xE007F ||
+                    (cp in KEYCAP_BASES && 0x20E3 in codePoints)
+            }
+        if (!valid) {
+            violations.add(ValidationViolation("icon", "must be a single emoji"))
+            return null
+        }
+        return icon
+    }
+
     companion object {
+        const val MAX_CATEGORY_LENGTH = 60
+        const val MAX_ICON_CODE_POINTS = 16
+        private val KEYCAP_BASES = ("0123456789#*").map { it.code }.toSet()
         const val MAX_DISPLAY_NAME_LENGTH = 120
         const val MAX_TAGLINE_LENGTH = 160
         const val MAX_ASSET_PATH_LENGTH = 512

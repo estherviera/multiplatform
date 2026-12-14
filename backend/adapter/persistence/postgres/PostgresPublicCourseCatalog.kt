@@ -44,6 +44,8 @@ class PostgresPublicCourseCatalog(
                             accentColor = rows.getString("branding_accent_color"),
                             logoPath = rows.getString("branding_logo_path"),
                             bannerPath = rows.getString("branding_banner_path"),
+                            category = rows.getString("branding_category"),
+                            icon = rows.getString("branding_icon"),
                         ).takeIf { it.hasConfiguredAttributes() }
                         add(PublicCatalogCourse(
                             id = rows.getObject("id", UUID::class.java),
@@ -88,7 +90,8 @@ class PostgresPublicCourseCatalog(
             )
             SELECT c.id, c.company_id, c.company_name, c.title, c.category_id, c.topic_ids, c.price_minor, c.currency, c.description,
                    c.branding_display_name, c.branding_tagline, c.branding_primary_color,
-                   c.branding_secondary_color, c.branding_accent_color, c.branding_logo_path, c.branding_banner_path
+                   c.branding_secondary_color, c.branding_accent_color, c.branding_logo_path, c.branding_banner_path,
+                   c.branding_category, c.branding_icon
             FROM nexora.public_course_catalog c CROSS JOIN filters f
             WHERE (f.company IS NULL OR c.company_id = f.company)
               AND (f.category IS NULL OR c.category_id = f.category)

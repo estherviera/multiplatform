@@ -1,5 +1,7 @@
 # Nexora · Auditoría del repositorio y plan de implementación
 
+> **Nota (2026-12-14):** el cliente Expo (`frontend/mobile`) se retiró y la app Android es el único cliente. Nexora ya no envía correos de confirmación, recuperación ni invitación. Las menciones a Expo y a esos correos en este documento son históricas. Estado actual: [demo-movil.md](demo-movil.md) y [demo-movil-verificacion.md](demo-movil-verificacion.md).
+
 **Fase 0 · 22 de noviembre de 2026 · revisión local de `54c057f` y del árbol de trabajo.** Recomiendo reconstruir los adaptadores y los casos de uso multiempresa en el mismo proyecto Kotlin. El servicio actual puede seguir funcionando en loopback con sus pruebas durante la transición. Convertir su tabla de comunidades en la raíz de empresas asignaría propiedad y permisos sin evidencia.
 
 Las reglas de producto confirmadas están en el [modelo de dominio](domain-model.md). El [ADR-001](decisions/ADR-001-kotlin-jdbc-identidad-rls.md) recoge las decisiones aceptadas tras esta auditoría. «Observado» indica evidencia en el repositorio, «requisito» una condición del encargo y «propuesta» una decisión pendiente de aprobación o prueba. La verificación ejecutada está en la [estrategia de pruebas](test-strategy.md). El [modelo de seguridad](security-model.md) define los permisos y el [modelo de amenazas](threat-model.md) prioriza los riesgos.

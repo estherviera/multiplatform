@@ -70,7 +70,7 @@ class CatalogoRoomTest {
                         }
                     }
                     if (desdeVersion1) {
-                        assertEquals(usuario, repo.obtenerUsuario(usuario.email))
+                        assertEquals(usuario, db.usuarioDao().buscarPorEmail(usuario.email))
                         assertEquals(listOf(video), repo.todosLosVideos().first())
                     }
 

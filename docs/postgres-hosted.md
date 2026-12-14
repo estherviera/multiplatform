@@ -85,9 +85,32 @@ Los cinco esquemas necesitan contenido editorial antes de publicarse. Las fichas
 
 ### Android conectado y verificación
 
-Compila desde la raíz con las propiedades Gradle `nexora.apiUrl`, `nexora.authUrl` (incluye `/auth/v1`), `nexora.publishableKey` y `nexora.adminUrl` (URL completa de `/admin`). Usa HTTPS en los tres destinos. Android abre la formación remota por defecto y muestra un aviso cuando falta la configuración. **Grupos** agrupa el catálogo publicado por empresa y **Gestión** muestra el inventario autorizado con acceso al editor de Expo. La sesión de formación nativa se mantiene en memoria.
+Compila desde la raíz con las propiedades Gradle `nexora.apiUrl`, `nexora.authUrl` (incluye `/auth/v1`) y `nexora.publishableKey`. Una compilación de distribución exige HTTPS. La variante de depuración admite además HTTP hacia `127.0.0.1`, `10.0.2.2` y `localhost`, para usar el Ktor local de la demo. El permiso de tráfico sin cifrar está solo en `src/debug`. Si falta la configuración, Android muestra un aviso.
 
-Para revisar datos del prototipo en un dispositivo o hacer pruebas de regresión, compila una versión de depuración desde la raíz con `.\gradlew.bat :app:assembleDebug "-Pnexora.localDemo=true"`.
+La app nativa ya no usa Room para cuentas, catálogo ni gestión: todo pasa por Ktor y Supabase Auth.
+
+- **Cuenta**:
+  - inicio de sesión, registro (entra como cliente sin empresa; el proyecto debe tener desactivado **Confirm email**) y cambio de contraseña, que cierra todas las sesiones. Nexora no envía correos: no hay confirmación ni recuperación por correo;
+  - invitaciones propias recibidas dentro de la app, que puedes aceptar o rechazar;
+  - cierre de sesión.
+- **Sesión**: el token de acceso vive solo en memoria. El de renovación se guarda en DataStore, cifrado con una clave AES-GCM de Android Keystore, para que la sesión sobreviva al cerrar la app. Ante un 401 de Ktor o un fallo de renovación, la sesión se descarta.
+- **Inicio**, **Grupos** y **Mis cursos**: muestran el catálogo publicado, las matrículas y el temario, y permiten completar lecciones y enviar intentos.
+- **Gestión de cursos**:
+  - inventario de `/me/course-administration` y, si la cuenta es de plataforma, de `/platform/courses`;
+  - crear un borrador (rol formador), cambiar el título y publicar una revisión del temario (lecciones de texto con enlace HTTPS opcional; los ejercicios existentes se conservan);
+  - publicar con visibilidad, precio y moneda, archivar, y asignar, retirar o hacer principal a un formador.
+- **Usuarios**:
+  - miembros e invitaciones de las empresas que administras: buscar una cuenta por su correo exacto e invitarla por su UUID, revocar, cambiar el rol, suspender y reactivar;
+  - con administración global, el directorio de cuentas: suspender, reactivar y dar de alta empresas.
+- **MFA**: cuando Ktor responde `mfa_required` o `mfa_reauthentication_required`, la pantalla pide el código TOTP, eleva la sesión a `aal2` y repite la operación.
+- **Datos de este dispositivo** (en Cuenta) sube a Supabase los cursos creados con la versión local:
+  - cada curso se sube como borrador en la empresa elegida, con su temario de módulos, lecciones y detalle;
+  - también sube publicaciones, vídeos MP4 de hasta 20 MB y enlaces HTTPS, e invita dentro de la app a las cuentas locales que ya tengan cuenta en Supabase;
+  - los seis cursos de la semilla se omiten porque ya se importaron;
+  - las contraseñas locales no se migran;
+  - nada se borra de Room y lo ya subido queda registrado para no duplicarlo.
+
+El permiso de cada acción lo decide Ktor. Los botones solo reflejan las `actions` que devuelve el servidor.
 
 Ejemplo desde la raíz con valores públicos del despliegue:
 
@@ -95,14 +118,13 @@ Ejemplo desde la raíz con valores públicos del despliegue:
 .\gradlew.bat :app:assembleRelease `
   "-Pnexora.apiUrl=https://api.ejemplo.invalid" `
   "-Pnexora.authUrl=https://referencia.supabase.co/auth/v1" `
-  "-Pnexora.publishableKey=sb_publishable_ejemplo" `
-  "-Pnexora.adminUrl=https://nexora.ejemplo.invalid/admin"
+  "-Pnexora.publishableKey=sb_publishable_ejemplo"
 ```
 
 En un entorno de prueba, publica primero UX/UI como gratuito y comprueba lo siguiente:
 
-- El formador y el administrador ven sus cursos en `/admin`. Un alumno sin permisos carece de inventario de gestión.
-- El curso publicado aparece en Android y Expo. Tras una edición permitida, comprueba el cambio con una recarga. Una revisión nueva solo afecta a matrículas que aún no tienen una revisión fijada.
+- El formador y el administrador ven sus cursos en **Perfil → Administración → Gestión de cursos**. Un alumno sin permisos carece de inventario de gestión.
+- El curso publicado aparece en Android. Tras una edición permitida, comprueba el cambio con una recarga. Una revisión nueva solo afecta a matrículas que aún no tienen una revisión fijada.
 - La misma cuenta matriculada conserva su avance al cambiar de cliente. Verifica el examen bloqueado antes de la última lección, un intento de 9 aciertos y uno aprobado con 10.
 - Los otros cinco cursos siguen como borradores hasta completar su contenido. Una instalación actualizada conserva los datos de Room. Los porcentajes de la semilla quedan fuera de las matrículas de Supabase.
 

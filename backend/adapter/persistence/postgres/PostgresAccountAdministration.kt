@@ -10,6 +10,7 @@ import com.nexora.backend.application.auth.AccountFilter
 import com.nexora.backend.application.auth.AccountMembership
 import com.nexora.backend.application.auth.AccountRow
 import com.nexora.backend.application.auth.CompanyAccountRow
+import com.nexora.backend.application.auth.InvitationCandidate
 import com.nexora.backend.application.auth.InviteChange
 import com.nexora.backend.application.auth.InviteCommand
 import com.nexora.backend.application.auth.Invitee
@@ -62,6 +63,19 @@ class PostgresAccountAdministration(
             connection.scopeRows(actor, "company_invitee", company, email) {
                 Invitee(getObject("id", UUID::class.java), getBoolean("confirmed"))
             }.singleOrNull()
+        }
+
+    override suspend fun candidate(principal: AuthenticatedPrincipal, company: UUID, email: String, requestId: String?): InvitationCandidate? =
+        checked {
+            runtime.inAuthenticatedTransaction(principal, readOnly = false) { session ->
+                session.setCorrelationId(requestId)
+                session.connection.rows("SELECT * FROM nexora.company_invitation_candidate(?, ?)", company, email) {
+                    InvitationCandidate(
+                        getObject("user_id", UUID::class.java), getString("display_name"), getBoolean("confirmed"),
+                        getString("membership_role"), getString("membership_status"), getObject("pending_invitation_id", UUID::class.java),
+                    )
+                }.singleOrNull()
+            }
         }
 
     override suspend fun invitation(scope: AccountAdminScope, command: InviteCommand): InviteChange? =

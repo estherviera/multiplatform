@@ -85,6 +85,11 @@ class PayloadTooLargeApiException(
     message: String = "Payload too large",
 ) : ApiException(HttpStatusCode.PayloadTooLarge, code, message)
 
+class ApiLengthRequiredException(
+    code: String = "length_required",
+    message: String = "Content-Length is required",
+) : ApiException(HttpStatusCode.LengthRequired, code, message)
+
 class UnsupportedMediaTypeApiException(
     code: String = "unsupported_media_type",
     message: String = "Unsupported media type",

@@ -33,7 +33,12 @@ import com.nexora.backend.application.learning.LearningService
 import com.nexora.backend.application.media.PrivateMediaService
 import com.nexora.backend.application.chat.TutorChatService
 import com.nexora.backend.application.community.CommunityService
+import com.nexora.backend.application.companyfeed.CompanyFeedService
+import com.nexora.backend.application.companymedia.CompanyResourceService
+import com.nexora.backend.application.companymedia.CompanyVideoService
+import com.nexora.backend.application.favorites.CourseFavoriteService
 import com.nexora.backend.application.health.HealthService
+import com.nexora.backend.application.health.authProjectReference
 import com.nexora.backend.application.multitenant.CompanyBrandingService
 import com.nexora.backend.application.multitenant.CompanyQueryService
 import com.nexora.backend.application.multitenant.MembershipManagementService
@@ -63,7 +68,11 @@ private val SAFE_REQUEST_ID_REGEX = Regex("^[A-Za-z0-9._-]{1,64}$")
 
 fun Application.nexoraSaasModule(
     config: AppConfig,
-    healthService: HealthService = HealthService(config.serviceName, config.environment.wireName),
+    healthService: HealthService = HealthService(
+        config.serviceName,
+        config.environment.wireName,
+        info = listOfNotNull(authProjectReference(config.auth?.issuer)?.let { "authProject" to it }).toMap(),
+    ),
     accessTokenVerifier: AccessTokenVerifier = defaultAccessTokenVerifier(config),
     profileService: ProfileService? = null,
     companyQueryService: CompanyQueryService? = null,
@@ -95,6 +104,10 @@ fun Application.nexoraSaasModule(
     platformCourseAdministration: PlatformCourseAdministration? = null,
     accountRepository: AccountAdministrationRepository? = null,
     accountAdministration: AccountAdministration? = null,
+    companyFeedService: CompanyFeedService? = null,
+    companyVideoService: CompanyVideoService? = null,
+    companyResourceService: CompanyResourceService? = null,
+    courseFavoriteService: CourseFavoriteService? = null,
     additionalRoutes: Route.() -> Unit = {},
 ) {
     install(CallId) {
@@ -179,6 +192,9 @@ fun Application.nexoraSaasModule(
         registerLearningRoutes(learningService)
         registerCommunityRoutes(communityService, tutorChatService)
         registerPrivateMediaRoutes(privateMediaService)
+        registerCompanyFeedRoutes(companyFeedService)
+        registerCompanyMediaRoutes(companyVideoService, companyResourceService)
+        registerFavoriteRoutes(courseFavoriteService)
         registerPlatformCompanyRoutes(protectedGlobalAuthorizer, platformCompanyService, platformRateLimiter, clientIpResolver)
         additionalRoutes()
     }

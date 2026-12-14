@@ -259,11 +259,11 @@ Mantén el bucket privado y sin políticas de acceso directo para el cliente. Cl
 
 La subida recibe bytes con el tipo de contenido correspondiente. El endpoint de descarga devuelve una URL temporal que se debe tratar como credencial. Para el chat, abre SSE con la cabecera de autorización y reanuda con el último ID de evento recibido. Los contratos están en [OpenAPI](../docs/openapi/nexora-saas-v1.yaml).
 
-Un formador activo asignado puede consultar `GET /api/v1/companies/{companyId}/courses/{courseId}/revisions/latest` para obtener los IDs de las lecciones de la revisión actual. La respuesta incluye títulos e identificadores, con `404 syllabus_not_found` si falta el temario. Expo utiliza la lección elegida en `POST /api/v1/media/lesson/{targetId}`, con bytes PDF en el cuerpo. El lector usa los IDs de la revisión fijada a la matrícula. Los límites de Nexora son 5 MiB por archivo, hasta cinco adjuntos por destino y 50 MiB por curso. Solo se listan archivos publicados tras completar el análisis y la subida.
+Un formador activo asignado puede consultar `GET /api/v1/companies/{companyId}/courses/{courseId}/revisions/latest` para obtener los IDs de las lecciones de la revisión actual. La respuesta incluye títulos e identificadores, con `404 syllabus_not_found` si falta el temario. La app Android utiliza la lección elegida en `POST /api/v1/media/lesson/{targetId}`, con bytes PDF en el cuerpo. El lector usa los IDs de la revisión fijada a la matrícula. Los límites de Nexora son 5 MiB por archivo, hasta cinco adjuntos por destino y 50 MiB por curso. Solo se listan archivos publicados tras completar el análisis y la subida.
 
 ## Alcance de Fase 8 (notificaciones in-app, certificados, branding e informes)
 
-La Fase 8 implementa en servidor (`V18`–`V21`) y en el cliente Expo (`frontend/mobile/`): branding estructurado no ejecutable, informes académicos agregados de solo lectura e historial de auditoría, certificados inmutables ligados a la revisión evaluada al 100 % y bandeja duradera de notificaciones in-app con preferencias opt-out por usuario. Quedan fuera de alcance de esta fase las notificaciones push externas (FCM/APNs) y el envío de correos SMTP.
+La Fase 8 implementa en servidor (`V18`–`V21`), y hoy en la app Android, branding estructurado no ejecutable, informes académicos agregados de solo lectura e historial de auditoría, certificados inmutables ligados a la revisión evaluada al 100 % y bandeja duradera de notificaciones in-app con preferencias opt-out por usuario. Quedan fuera de alcance de esta fase las notificaciones push externas (FCM/APNs) y el envío de correos SMTP.
 
 ## Contratos de curso, comunidad y tutoría
 
@@ -281,11 +281,11 @@ Al arrancar, Ktor comprueba current_user, session_user, los atributos del rol de
 
 ## Panel de administración de cursos
 
-Aplica la migración `V22__course_administration.sql` con Flyway y reinicia Ktor. El panel Expo usa JWT de Supabase y consulta `GET /api/v1/me/course-administration`. El servidor calcula las acciones disponibles para cada curso; los endpoints de escritura vuelven a comprobar los permisos y el estado actual al guardar.
+Aplica la migración `V22__course_administration.sql` con Flyway y reinicia Ktor. La app Android usa JWT de Supabase y consulta `GET /api/v1/me/course-administration`. El servidor calcula las acciones disponibles para cada curso; los endpoints de escritura vuelven a comprobar los permisos y el estado actual al guardar.
 
 El inventario personal incluye `staffAccess` para distinguir la falta de una membresía de gestión activa de un inventario vacío. `platformAvailable` habilita la entrada al inventario global para la identidad configurada cuando su ejecutor está disponible. El endpoint global exige MFA reciente en cada solicitud. Archivar un curso lo retira del catálogo y conserva la lectura de las revisiones fijadas a matrículas existentes, sin nuevo progreso. La operación global queda en el registro de auditoría.
 
-El cliente web ofrece acceso directo en `/admin`. Cada cuenta inicia sesión con sus propias credenciales de Supabase Auth. Los permisos se determinan por su UUID y sus membresías o asignaciones activas. La demo incluye scripts para preparar cuentas de prueba y asociar la cuenta del dueño a Ktor. [Acceso web y cuentas de la demo](../frontend/mobile/README.md#administrar-cursos)
+La app Android lo muestra en **Perfil → Administración**. Cada cuenta inicia sesión con sus propias credenciales de Supabase Auth. Los permisos se determinan por su UUID y sus membresías o asignaciones activas. [Cuentas de la demo](../docs/demo-movil.md#cuentas-de-la-demo)
 
 El editor carga el contenido completo mediante `GET .../revisions/editor`. Se puede elegir una versión anterior con `?number=N` y usarla para preparar una nueva revisión. El formador asignado accede por la ruta de su empresa y el administrador global por la ruta de plataforma con MFA reciente. Este último acceso requiere V24. Las matrículas que ya tienen una versión fijada conservan esa versión.
 
@@ -306,21 +306,60 @@ Aplica Flyway hasta **V25** en la base de pruebas. Ejecuta [prepare-account-auth
 
 | Variable en el servidor | Uso |
 | --- | --- |
-| `NEXORA_AUTH_ADMIN_KEY` | Clave secreta **del proyecto de pruebas** para crear identidades mediante la API de invitaciones de Auth. |
 | `NEXORA_AUTH_API_KEY` | Clave publicable del mismo proyecto para las solicitudes normales de Auth. |
-| `NEXORA_ACCOUNT_CALLBACK_URL` | URL exacta del retorno web, con ruta `/auth/confirm`. Usa HTTPS fuera de loopback. |
 | `NEXORA_GLOBAL_ADMIN_SUB` | UUID de la única identidad con autorización global, con TOTP verificado. Configura también la conexión `app_platform`. |
 
 El directorio global y cada operación global exigen MFA reciente y una sesión vigente. Un administrador de empresa ve únicamente su empresa y los correos de sus membresías o invitaciones. Los cambios de rol y estado de membresía mantienen las reglas anteriores. Para desactivar globalmente a una persona que administra una empresa, primero transfiere su responsabilidad y retira su rol activo. Ktor bloquea la cuenta en todo Nexora desde la siguiente petición con ese token. Reactivar la cuenta conserva las membresías, las matrículas, el progreso y el estado de cada sesión que aún siga vigente. La suspensión se aplica a Nexora. La identidad sigue alojada en Supabase Auth.
 
-La invitación por correo reutiliza la identidad de Auth y la aceptación empresarial. Si Auth ya creó la identidad y falló el correo, una nueva solicitud puede recuperar el mismo UUID. La base admite una sola invitación pendiente por empresa y destinatario. Al repetir un alta pendiente se devuelve la invitación existente. **Reenviar** permite volver a solicitar el correo cuando la invitación está pendiente. Para renovar una invitación caducada, crea una nueva con el mismo correo. La revocación impide aceptar la invitación incluso si se abre el correo después. Si el envío resulta incierto, el panel conserva la invitación y permite reintentar. Los eventos guardan UUID, empresa, acción y resultado, sin contenido de correos ni enlaces.
+**Sin correos (fase 5 de la migración a Android).** Ktor ya no envía correos de Auth. Se retiraron `POST /api/v1/auth/recovery`, `POST /api/v1/platform/users/{id}/recovery`, la invitación por correo `POST .../user-administration/invitations` y su acción `resend`, junto con `NEXORA_AUTH_ADMIN_KEY` y `NEXORA_ACCOUNT_CALLBACK_URL`. Esas rutas responden ahora `404`. Las invitaciones a empresas se crean con `POST /api/v1/companies/{id}/invitations` y `inviteeUserId`: el organizador obtiene el UUID con la búsqueda exacta de candidatos por correo. Repetir la invitación devuelve la existente y solo esa cuenta puede aceptarla. `POST .../user-administration/invitations/{id}/revoke` sigue disponible. V25 no cambia; sus eventos históricos de envío de correo se conservan.
 
-Tras cambiar o recuperar la contraseña, Expo solicita a Supabase el cierre global de sesiones. Ktor comprueba la sesión en PostgreSQL y rechaza desde la siguiente petición los JWT de sesiones que Auth eliminó. Si el cierre devuelve un fallo de transporte después de guardar la contraseña, la interfaz informa de que el cierre de las demás sesiones queda sin confirmar. [Sesiones de Supabase](https://supabase.com/docs/guides/auth/sessions)
+Tras cambiar la contraseña, la app solicita a Supabase el cierre global de sesiones. Ktor comprueba la sesión en PostgreSQL y rechaza desde la siguiente petición los JWT de sesiones que Auth eliminó. [Sesiones de Supabase](https://supabase.com/docs/guides/auth/sessions)
 
-La solicitud pública `POST /api/v1/auth/recovery` aplica un límite por origen y responde con el mismo `202` sin revelar si el destinatario existe. La solicitud administrativa exige MFA y registra el resultado del envío. Supabase Auth conserva la auditoría de las operaciones sobre credenciales.
+Para que una cuenta creada en la app pueda entrar, el proyecto debe tener desactivado **Confirm email**. Las cuentas de la demo se crean ya confirmadas con `infra/hosted/Initialize-DemoAccounts.ps1`.
 
-Para verificar contra PostgreSQL y Auth aislados, ejecuta `node infra/ci/test-postgres.mjs`. Para ejecutar el recorrido adicional con SMTP real dentro del entorno aislado, ejecuta `node infra/ci/test-postgres.mjs --account-email`. El segundo comando usa Mailpit, las plantillas de prueba y una instancia Ktor en el puerto 18080. Ambos comandos destruyen sus contenedores y crean sus propias credenciales.
+Para verificar contra PostgreSQL y Auth aislados, ejecuta `node infra/ci/test-postgres.mjs`. Para el recorrido de cuentas (registro como cliente sin empresa, invitación por UUID idempotente que solo acepta su destinatario, revocación, membresías, cambio de contraseña, MFA y acciones globales), ejecuta `node infra/ci/test-postgres.mjs --account-smoke`. Usa una instancia Ktor en el puerto 18080. Ambos comandos destruyen sus contenedores y crean sus propias credenciales.
 
 ## Catálogo importado desde Android
 
 La migración V23 añade una descripción opcional a `GET /api/v1/catalog/courses`. Las fichas anteriores sin descripción conservan su respuesta. `importAndroidCatalog` importa los seis cursos como borradores privados con UUID estables, temario inicial y una asignación de formador por curso. La simulación valida la configuración sin escribir. Consulta el [procedimiento alojado](../docs/postgres-hosted.md#importar-el-catálogo-del-prototipo-android) para preparar las empresas, las cuentas, el despliegue y la verificación.
+
+## Empresas: ficha, muro, vídeos, recursos, favoritos e invitación dentro de la app
+
+Migraciones **V26–V29**. Antes de aplicarlas en el proyecto alojado, comprueba que `nexora.flyway_schema_history` registra **V25** con éxito y que [prepare-account-auth.sql](../infra/hosted/prepare-account-auth.sql) ya creó `nexora.auth_account_directory`; V29 depende de esa vista. Después aplica Flyway con `app_migrator` y reinicia Ktor.
+
+| Migración | Contenido |
+| --- | --- |
+| `V26__company_profile_directory_and_favorites.sql` | `category` (texto plano ≤60) e `icon` (un emoji) en `company_branding`; vista pública `public_company_directory`; tabla `course_favorites` con RLS. |
+| `V27__company_feed.sql` | `company_feed_items`, `company_feed_reactions`, `company_feed_reports` con RLS por membresía; retirada y resolución auditadas; aviso `company_feed_comment`. |
+| `V28__company_videos_and_resources.sql` | `company_videos` (uploading → scanning → published/failed, `upload_key` única por empresa) y `company_resources` (pdf, image, link); cuota de proyecto y auditoría. |
+| `V29__company_invitation_candidates.sql` | `company_invitation_candidate`: búsqueda exacta por correo para `company_admin`, auditada sin guardar el correo. |
+
+Endpoints nuevos (detalle en [OpenAPI](../docs/openapi/nexora-saas-v1.yaml)):
+
+- `GET /api/v1/catalog/companies` (público): directorio con branding, `category`, `icon`, miembros activos y cursos publicados. Solo aparecen empresas activas con algún curso público publicado. `PUT /companies/{id}/branding` acepta `category` e `icon`. El catálogo de cursos los incluye en `companyBranding`.
+- Muro de empresa: `GET|POST /api/v1/companies/{id}/feed/posts` (cursor `nextCursor`), `GET /companies/{id}/feed/reports`, `GET|DELETE /api/v1/feed/items/{id}`, `POST /feed/items/{id}/comments`, `PUT|DELETE /feed/items/{id}/reactions/{kind}`, `POST /feed/items/{id}/reports`, `POST /feed/reports/{id}/resolve`. Leen y escriben los miembros activos. `company_admin` retira contenido ajeno y resuelve reportes. Para quien no es miembro, la empresa no existe (404).
+- Vídeos: `GET|POST /api/v1/companies/{id}/videos`, `GET .../videos/{videoId}/playback`, `DELETE .../videos/{videoId}`, `GET /companies/{id}/storage-usage`. Suben `company_admin` y `trainer` activos; la reproducción solo se firma para miembros activos.
+- Recursos: `GET|POST /api/v1/companies/{id}/resources`, `POST .../resources/files`, `PATCH|DELETE .../resources/{resourceId}`, `POST .../resources/{resourceId}/open`. Los miembros activos los leen; `company_admin` y `trainer` los gestionan.
+- Favoritos: `GET /api/v1/me/favorites`, `PUT|DELETE /api/v1/me/favorites/{courseId}`.
+- `GET /api/v1/companies/{id}/user-administration/candidates?email=`: un `company_admin` busca una cuenta por correo exacto, sin distinguir mayúsculas, y recibe `{"items":[{"id","email","displayName","member"}]}` con cero o un elemento (30 consultas por minuto, auditado). Después invita con `POST /api/v1/companies/{id}/invitations` y `inviteeUserId`. Repetir la invitación devuelve la misma; solo su destinatario puede aceptarla y al aceptarla obtiene la membresía. La invitación por correo y la recuperación de cuentas no cambian.
+- `GET /health/ready` añade `checks.authProject`: la referencia de 20 caracteres del proyecto de Supabase derivada de `NEXORA_AUTH_ISSUER` (`https://<ref>.supabase.co/auth/v1`); se omite con otros emisores. Es informativa y no afecta a la readiness.
+
+### Subida de vídeos
+
+El cliente envía `POST /api/v1/companies/{id}/videos?uploadKey=<uuid>&title=...` con `Content-Type: video/mp4` y `Content-Length` exacto (sin él, 411). Ktor guarda el cuerpo en un temporal acotado, comprueba la firma MP4 y ClamAV y lo sube al bucket de vídeos. Responde 201 al publicar. Si la misma clave ya está publicada devuelve 200 con `X-Idempotency-Replayed: true` sin leer el cuerpo. Tras un fallo o un corte, repetir la clave reinicia el mismo registro; si otra subida con esa clave sigue viva, responde 409 `video_upload_in_progress`. No hay reanudación por rangos de bytes (TUS): un corte obliga a reenviar el archivo completo. Ktor atiende dos subidas de vídeo a la vez (503 `media_busy` en otro caso).
+
+| Variable | Uso |
+| --- | --- |
+| `NEXORA_MEDIA_VIDEO_MAX_BYTES` | Tamaño máximo por vídeo. 20 000 000 por defecto; máximo 104 857 600. |
+| `NEXORA_STORAGE_QUOTA_BYTES` | Cuota total de Storage que Nexora contabiliza (vídeos no fallidos, recursos y adjuntos). 1 000 000 000 por defecto, el límite del plan gratuito. |
+| `NEXORA_STORAGE_VIDEO_BUCKET` | Bucket privado de vídeos, `nexora-videos` por defecto. Usa la misma URL y clave de servidor que `NEXORA_STORAGE_BUCKET`. |
+
+Pasos del operador en el proyecto alojado:
+
+1. Verifica V25 y `prepare-account-auth.sql` como se indica arriba y aplica V26–V29.
+2. Crea en Supabase Storage el bucket **privado** `nexora-videos`, con límite de 20 MB por archivo y tipo permitido `video/mp4`, sin políticas de acceso para clientes.
+3. Configura ClamAV con `StreamMaxLength` mayor o igual que `NEXORA_MEDIA_VIDEO_MAX_BYTES` (por ejemplo `25M`).
+4. Los recursos de archivo (PDF, PNG o JPEG hasta 5 MiB) usan el bucket privado existente.
+5. Reinicia Ktor y comprueba que `/health/ready` muestra el `authProject` esperado.
+
+Si Storage no confirma un borrado, Ktor registra la ruta en el log y la fila ya no cuenta para la cuota; revisa esas rutas periódicamente. Sin Storage configurado, las rutas de vídeos y recursos responden 503 `media_storage_unavailable`; el muro y los favoritos solo necesitan la base de datos.

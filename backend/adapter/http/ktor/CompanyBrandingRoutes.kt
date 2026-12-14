@@ -23,6 +23,8 @@ data class UpsertCompanyBrandingRequest(
     val accentColor: String? = null,
     val logoPath: String? = null,
     val bannerPath: String? = null,
+    val category: String? = null,
+    val icon: String? = null,
 )
 
 data class CompanyBrandingResponse(
@@ -35,6 +37,8 @@ data class CompanyBrandingResponse(
     val logoPath: String? = null,
     val bannerPath: String? = null,
     val updatedAt: Instant? = null,
+    val category: String? = null,
+    val icon: String? = null,
 )
 
 data class PublicCompanyBrandingResponse(
@@ -47,11 +51,44 @@ data class PublicCompanyBrandingResponse(
     val accentColor: String? = null,
     val logoPath: String? = null,
     val bannerPath: String? = null,
+    val category: String? = null,
+    val icon: String? = null,
+)
+
+data class PublicCompanyDirectoryResponse(
+    val companyId: UUID,
+    val companyName: String,
+    val branding: PublicCompanyBrandingResponse,
+    val activeMemberCount: Int,
+    val publishedCourseCount: Int,
 )
 
 internal fun Route.registerCompanyBrandingRoutes(
     brandingService: CompanyBrandingService?,
 ) {
+    get("/api/v1/catalog/companies") {
+        val service = brandingService ?: throw persistenceUnavailable()
+        val page = service.listPublicDirectory(call.parsePageRequest())
+        call.response.header(HttpHeaders.CacheControl, "no-store")
+        call.respond(
+            HttpStatusCode.OK,
+            PagedResponse(
+                items = page.items.map {
+                    PublicCompanyDirectoryResponse(
+                        companyId = it.branding.companyId,
+                        companyName = it.branding.companyName,
+                        branding = it.branding.toPublicResponse(),
+                        activeMemberCount = it.activeMemberCount,
+                        publishedCourseCount = it.publishedCourseCount,
+                    )
+                },
+                limit = page.limit,
+                offset = page.offset,
+                hasMore = page.hasMore,
+            ),
+        )
+    }
+
     get("/api/v1/catalog/companies/{companyId}/branding") {
         val companyId = call.parseCanonicalUuidParam("companyId")
         val service = brandingService ?: throw persistenceUnavailable()
@@ -86,6 +123,8 @@ internal fun Route.registerCompanyBrandingRoutes(
                 rawLogoPath = request.logoPath,
                 rawBannerPath = request.bannerPath,
                 correlationId = call.callId,
+                rawCategory = request.category,
+                rawIcon = request.icon,
             )
             call.response.header(HttpHeaders.CacheControl, "no-store")
             call.respond(HttpStatusCode.OK, updated.toResponse())
@@ -103,6 +142,8 @@ internal fun CompanyBranding.toResponse() = CompanyBrandingResponse(
     logoPath = logoPath,
     bannerPath = bannerPath,
     updatedAt = updatedAt,
+    category = category,
+    icon = icon,
 )
 
 internal fun PublicCompanyBranding.toPublicResponse() = PublicCompanyBrandingResponse(
@@ -115,4 +156,6 @@ internal fun PublicCompanyBranding.toPublicResponse() = PublicCompanyBrandingRes
     accentColor = accentColor,
     logoPath = logoPath,
     bannerPath = bannerPath,
+    category = category,
+    icon = icon,
 )

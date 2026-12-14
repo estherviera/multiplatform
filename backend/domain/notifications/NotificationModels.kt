@@ -6,7 +6,8 @@ import java.util.UUID
 enum class NotificationKind(val wireName: String) {
     COMPANY_INVITATION("company_invitation"),
     CERTIFICATE_ISSUED("certificate_issued"),
-    COMMUNITY_COMMENT("community_comment");
+    COMMUNITY_COMMENT("community_comment"),
+    COMPANY_FEED_COMMENT("company_feed_comment");
 
     companion object {
         fun fromWireName(value: String): NotificationKind =
@@ -18,7 +19,8 @@ enum class NotificationKind(val wireName: String) {
 enum class NotificationTargetType(val wireName: String) {
     COMPANY_INVITATION("company_invitation"),
     COURSE_CERTIFICATE("course_certificate"),
-    COMMUNITY_COMMENT("community_comment");
+    COMMUNITY_COMMENT("community_comment"),
+    COMPANY_FEED_COMMENT("company_feed_comment");
 
     companion object {
         fun fromWireName(value: String): NotificationTargetType =
