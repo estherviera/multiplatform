@@ -40,7 +40,7 @@ El rastreo en fuentes Android no encontró un consumidor de `/api/communities`. 
 
 | Fuentes en tensión | Resolución recomendada | Momento de decisión |
 |---|---|---|
-| GUIA.md describe la navegación del reproductor como pantalla central y plantea añadir empresas y cursos. MainActivity arranca en Explorar tras el acceso y Room ya contiene ambas entidades. | Tomar navegación y entidades del código como línea base. Corregir la guía de recorridos cuando se integre el cliente. | F7. |
+| GUIA.md (retirada en diciembre de 2026) describía la navegación del reproductor como pantalla central y plantea añadir empresas y cursos. MainActivity arranca en Explorar tras el acceso y Room ya contiene ambas entidades. | Tomar navegación y entidades del código como línea base. Corregir la guía de recorridos cuando se integre el cliente. | F7. |
 | README propone cuentas de API propias y comunidades con propietario. Dominio y encargo eligen Supabase Auth y comunidad de curso. | Interpretar README como hoja de ruta histórica. Delegar credenciales a Auth y actualizar README al introducir el nuevo modo de ejecución. | F1 para identidad, F6 para comunidades. |
 | Skill técnica sugiere empezar por communities y usar auth.uid(). ADR y encargo especifican otras tres tablas y JDBC. | Seguir el encargo y ADR. Identidad transaccional explícita y tablas profiles, companies, company_memberships. | Requisito de F1–F2. |
 | El ADR inicial abría Ktor/Spring y biblioteca de acceso SQL. | Resuelto tras Fase 0. Se aceptan Ktor, pgJDBC, HikariCP y Flyway. | Ensayo de integración en F1. |

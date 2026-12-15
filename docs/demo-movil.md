@@ -42,10 +42,10 @@ Requisitos en Windows 10 u 11:
 | Android Studio | Con Android SDK Platform-Tools y Emulator | `& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" version` |
 | Emulador Android | API 33 o superior (verificado con un Pixel 4 en Android 17) | Device Manager → Create Device |
 
-1. Clona la rama `ale` y entra en la carpeta:
+1. Clona el repositorio y entra en la carpeta:
 
    ```powershell
-   git clone --branch ale <URL del repositorio> Nexora
+   git clone <URL del repositorio> Nexora
    ```
 
    ```powershell

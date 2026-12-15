@@ -28,7 +28,7 @@ Si PowerShell bloquea los scripts, ejecuta una vez `Set-ExecutionPolicy -Scope C
 1. Clona el repositorio y entra en la carpeta:
 
    ```powershell
-   git clone --branch ale <URL del repositorio> Nexora
+   git clone <URL del repositorio> Nexora
    ```
 
    ```powershell

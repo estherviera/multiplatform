@@ -2,7 +2,7 @@
 
 > **Nota (2026-12-14):** el cliente Expo (`frontend/mobile`) se retiró y la app Android es el único cliente. Nexora ya no envía correos de confirmación, recuperación ni invitación. Las menciones a Expo y a esos correos en este documento son históricas. Estado actual: [demo-movil.md](demo-movil.md) y [demo-movil-verificacion.md](demo-movil-verificacion.md).
 
-**Fecha: 22 de noviembre de 2026.** Esta estrategia amplía la [guía existente de pruebas](testing-strategy.md). Los únicos resultados ejecutados figuran en la primera tabla. T01–T20 son especificaciones de aceptación para implementaciones posteriores.
+**Fecha: 22 de noviembre de 2026.** Los únicos resultados ejecutados figuran en la primera tabla. T01–T20 son especificaciones de aceptación para implementaciones posteriores.
 
 ## Línea base ejecutada
 
