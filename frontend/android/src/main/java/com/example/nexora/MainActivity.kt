@@ -20,9 +20,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val transparente = android.graphics.Color.TRANSPARENT
+        // auto: iconos oscuros de las barras del sistema en modo claro y claros en modo oscuro.
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(transparente, transparente),
-            navigationBarStyle = SystemBarStyle.light(transparente, transparente)
+            statusBarStyle = SystemBarStyle.auto(transparente, transparente),
+            navigationBarStyle = SystemBarStyle.auto(transparente, transparente)
         )
         setContent {
             NexoraTheme {

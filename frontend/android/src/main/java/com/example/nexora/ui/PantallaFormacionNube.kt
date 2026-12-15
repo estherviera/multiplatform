@@ -5,6 +5,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
@@ -24,10 +26,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -49,7 +56,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,10 +75,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -319,10 +327,11 @@ internal fun IndicadorCargaCentrado(ocupado: Boolean, contenido: @Composable () 
 internal fun BloqueOperacion(modelo: ViewModelNube, cuenta: CuentaNubeViewModel) {
     val operacion by modelo.operacion.collectAsStateWithLifecycle()
     val opCuenta by cuenta.operacion.collectAsStateWithLifecycle()
-    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-        operacion.aviso?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+    // La región viva es el contenedor: los avisos hijos no se anuncian por separado.
+    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        operacion.aviso?.let { AvisoEditorial(it, tipo = TipoAviso.Info, anunciar = false) }
         operacion.error?.let { error ->
-            Text(error, color = MaterialTheme.colorScheme.error)
+            AvisoEditorial(error, tipo = TipoAviso.Error, anunciar = false)
             if (!operacion.pideMfa) TextButton(enabled = !operacion.ocupado, onClick = modelo::reintentar) { Text("Reintentar") }
         }
         if (operacion.pideMfa) {
@@ -538,16 +547,21 @@ private fun LazyListScope.detalle(
     val completadas = aprendizaje.modulos.flatMap { it.lecciones }
         .filter { it.id in aprendizaje.completadas }.map { it.clave }.toSet()
     item {
-        OutlinedButton(enabled = disponible, onClick = { abrirComunidad(curso) }) { Text("Comunidad y tutor") }
-        ProgresoEditorial(aprendizaje.porcentaje)
-        val certificado = estado.certificado(curso.id)
-        when {
-            certificado != null -> AvisoEditorial("Certificado ${certificado.numero} emitido el ${certificado.emitido.take(10)}.")
-            aprendizaje.porcentaje >= 100 -> Button(enabled = disponible, onClick = modelo::emitirCertificado) { Text("Emitir certificado") }
+        PanelEditorial {
+            Text("Tu progreso", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            ProgresoEditorial(aprendizaje.porcentaje)
+            val certificado = estado.certificado(curso.id)
+            when {
+                certificado != null -> AvisoEditorial(
+                    "Certificado ${certificado.numero} emitido el ${certificado.emitido.take(10)}.", tipo = TipoAviso.Exito,
+                )
+                aprendizaje.porcentaje >= 100 -> Button(enabled = disponible, onClick = modelo::emitirCertificado) { Text("Emitir certificado") }
+            }
+            OutlinedButton(enabled = disponible, onClick = { abrirComunidad(curso) }) { Text("Comunidad y tutor") }
         }
     }
     aprendizaje.modulos.forEach { modulo ->
-        item { Text(modulo.titulo, style = MaterialTheme.typography.titleLarge) }
+        item { SubtituloEditorial(modulo.titulo, grande = true) }
         items(modulo.lecciones, key = { it.id }) { leccion ->
             LeccionNubeVista(
                 leccion, leccion.id in aprendizaje.completadas,
@@ -566,17 +580,41 @@ private fun LeccionNubeVista(
 ) {
     val ambito = rememberCoroutineScope()
     var abierta by remember(leccion.id) { mutableStateOf(false) }
-    Column {
-        TextButton(onClick = { abierta = !abierta }) { Text(leccion.titulo) }
-        if (!abierta) return
-        Text(leccion.contenido)
+    PanelEditorial {
+        val (estadoTexto, tono, icono) = when {
+            completada -> Triple("Completada", TonoEstado.Positivo, Icons.Default.Check)
+            !habilitada -> Triple("Bloqueada", TonoEstado.Neutro, Icons.Default.Lock)
+            else -> Triple("Pendiente", TonoEstado.Neutro, null)
+        }
+        // Toda la cabecera despliega o pliega la lección; TalkBack anuncia su estado.
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClickLabel = if (abierta) "Plegar lección" else "Desplegar lección") { abierta = !abierta }
+                .semantics { stateDescription = if (abierta) "desplegada" else "plegada" },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(leccion.titulo, style = MaterialTheme.typography.titleMedium)
+                EtiquetaEstado(estadoTexto, tono, icono)
+            }
+            Icon(if (abierta) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, contentDescription = null)
+        }
+        if (!abierta) return@PanelEditorial
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (leccion.contenido.isNotBlank()) TextoEnriquecidoVista(leccion.contenido)
         val uri = LocalUriHandler.current
-        val referencias = Regex("""https://[^\s]+""").findAll(leccion.contenido).map { it.value }.toList()
+        // Los enlaces se buscan en el texto legible, nunca en las marcas internas de formato.
+        val referencias = Regex("""https://[^\s]+""").findAll(textoPlano(leccion.contenido)).map { it.value }.toList()
         (listOfNotNull(leccion.recurso) + referencias).distinct().filter { value ->
             runCatching { URI(value).let { it.scheme == "https" && it.host != null && it.userInfo == null } }
                 .getOrDefault(false)
-        }.forEach { url ->
-            TextButton(onClick = { uri.openUri(url) }) { Text(url) }
+        }.forEachIndexed { indice, url ->
+            // Nombre comprensible en lugar de la URL completa; el dominio indica el destino.
+            val dominio = runCatching { URI(url).host }.getOrNull()
+            TextButton(onClick = { uri.openUri(url) }) {
+                Text("Abrir recurso ${indice + 1}" + (dominio?.let { " ($it)" } ?: ""))
+            }
         }
         pdfs.forEachIndexed { indice, pdf ->
             // El enlace firmado caduca pronto: se pide a Ktor justo al pulsar.
@@ -584,21 +622,26 @@ private fun LeccionNubeVista(
                 Text("Abrir PDF ${indice + 1} (${(pdf.tamano + 1023) / 1024} KB)")
             }
         }
-        if (resultado != null) Text("Último intento: $resultado %")
+        if (resultado != null) AvisoEditorial("Último intento: $resultado %", tipo = TipoAviso.Info)
         when {
-            completada -> Text("Completada")
-            !habilitada -> Text("Completa la actividad anterior.")
+            completada -> Text("Completada", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            !habilitada -> AvisoEditorial("Completa la actividad anterior.", tipo = TipoAviso.Aviso, anunciar = false)
             leccion.preguntas.isEmpty() -> Button(enabled = editable, onClick = { completar(null) }) {
                 Text("Marcar como completada")
             }
             else -> {
                 var respuestas by remember(leccion.id) { mutableStateOf<Map<Int, Int>>(emptyMap()) }
                 leccion.preguntas.forEachIndexed { index, pregunta ->
-                    Text(pregunta.titulo)
-                    pregunta.opciones.forEachIndexed { opcion, etiqueta ->
-                        TextButton(enabled = editable, onClick = { respuestas = respuestas + (index to opcion) }) {
-                            RadioButton(selected = respuestas[index] == opcion, onClick = null, enabled = editable)
-                            Text(etiqueta, Modifier.padding(start = 8.dp))
+                    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Pregunta ${index + 1} de ${leccion.preguntas.size}", style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary)
+                        Text(pregunta.titulo, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                        Column(Modifier.selectableGroup()) {
+                            pregunta.opciones.forEachIndexed { opcion, etiqueta ->
+                                FilaOpcionRadio(respuestas[index] == opcion, editable, etiqueta) {
+                                    respuestas = respuestas + (index to opcion)
+                                }
+                            }
                         }
                     }
                 }

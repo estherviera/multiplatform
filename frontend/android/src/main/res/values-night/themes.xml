@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Modo oscuro del sistema: ventana oscura desde el arranque, sin destello blanco antes de que Compose dibuje. -->
+    <style name="Theme.Nexora" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF0F1A17</item>
+    </style>
+</resources>
