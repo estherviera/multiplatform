@@ -5418,7 +5418,7 @@ components:
         courseId: {type: string, format: uuid}
         courseTitle:
           type: string
-          description: Título incluido solo en el listado y cuando el curso figura en el catálogo público.
+          description: Título incluido solo en el listado, cuando el curso figura en el catálogo público o la cuenta tiene una matrícula activa en él.
         source:
           type: string
           enum: [free, purchase, invitation]

@@ -54,6 +54,7 @@ class EnrollmentRoutesTest {
         offers[paidCourse] = CourseOffer(paidCourse, company, CourseStatus.PUBLISHED, CourseVisibility.PUBLIC, 4_900, eur, true)
         offers[privateCourse] = CourseOffer(privateCourse, company, CourseStatus.PUBLISHED, CourseVisibility.PRIVATE, 0, eur, true)
         publicCourseTitles[freeCourse] = "Curso gratuito"
+        courseTitles[privateCourse] = "Curso privado"
         admins += company to admin.userId
     }
     private val service = EnrollmentService(store.transactions, store)
@@ -116,7 +117,8 @@ class EnrollmentRoutesTest {
         assertEquals(HttpStatusCode.Created, redeemed.status)
         assertEquals("enrolled", json(redeemed)["result"].asText())
         val mine = json(client.get("/api/v1/me/enrollments") { bearerAuth("student-token") })
-        assertFalse(mine["items"][0].has("courseTitle"))
+        // An enrolled learner gets the private course title (V32).
+        assertEquals("Curso privado", mine["items"][0]["courseTitle"].asText())
 
         val forbidden = client.postJson(
             "/api/v1/courses/$privateCourse/invitations", """{"mode":"complimentary"}""", token = "student-token",

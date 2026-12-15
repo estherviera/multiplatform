@@ -297,7 +297,7 @@ class PostgresEnrollmentRepository : EnrollmentRepository {
             ON CONFLICT (id) DO NOTHING
         """
         const val LIST_ENROLLMENTS = """
-            SELECT e.*, c.title AS course_title
+            SELECT e.*, COALESCE(c.title, nexora.enrolled_course_title(e.course_id)) AS course_title
             FROM (
                 $SELECT_ENROLLMENT WHERE user_id = ? ORDER BY created_at DESC, id LIMIT ? OFFSET ?
             ) e

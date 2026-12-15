@@ -236,7 +236,7 @@ El endpoint `POST /api/v1/platform/companies` está deshabilitado por defecto si
 
 `POST /api/v1/courses/{courseId}/enrollments` matricula al usuario autenticado en un curso público gratuito. Devuelve `201` al crear la matrícula y `200` si la cuenta ya la tiene. Si es su primera matrícula y la cuenta aún carece de perfil, crea un perfil básico en la misma transacción. Un perfil existente conserva su nombre y avatar.
 
-`GET /api/v1/me/enrollments` pagina las matrículas de la identidad del token. Cada entrada puede incluir `courseTitle` cuando el curso figura en el catálogo público. La matrícula sigue en el listado si su título no está disponible en ese catálogo.
+`GET /api/v1/me/enrollments` pagina las matrículas de la identidad del token. Cada entrada incluye `courseTitle` cuando el curso figura en el catálogo público o, para cursos privados y no listados, cuando la cuenta tiene una matrícula activa en él (`nexora.enrolled_course_title(...)`, V32; nunca revela el título a otras cuentas). La matrícula sigue en el listado si el título no está disponible.
 
 ## Temario y progreso del alumno
 
@@ -348,6 +348,7 @@ Migraciones **V26–V29**. Antes de aplicarlas en el proyecto alojado, comprueba
 | `V27__company_feed.sql` | `company_feed_items`, `company_feed_reactions`, `company_feed_reports` con RLS por membresía; retirada y resolución auditadas; aviso `company_feed_comment`. |
 | `V28__company_videos_and_resources.sql` | `company_videos` (uploading → scanning → published/failed, `upload_key` única por empresa) y `company_resources` (pdf, image, link); cuota de proyecto y auditoría. |
 | `V29__company_invitation_candidates.sql` | `company_invitation_candidate`: búsqueda exacta por correo para `company_admin`, auditada sin guardar el correo. |
+| `V32__enrolled_course_title.sql` | `enrolled_course_title(course)`: título de un curso privado o no listado solo para quien tiene matrícula activa; lo usa `GET /me/enrollments`. |
 
 Endpoints nuevos (detalle en [OpenAPI](../docs/openapi/nexora-saas-v1.yaml)):
 

@@ -686,6 +686,23 @@ class MultitenantRlsIntegrationTest {
     }
 
     @Test
+    fun `learners see the title of a private course only once enrolled`() =
+        withPublishedCourse(priceMinor = 0, visibility = CourseVisibility.PRIVATE) { fixture, courseId, transactions ->
+            val service = EnrollmentService(transactions, PostgresEnrollmentRepository())
+            val issued = service.issueInvitation(fixture.adminA, courseId, IssueInvitationCommand(InvitationMode.COMPLIMENTARY))
+            assertIs<InvitationRedemptionResult.Enrolled>(service.redeemInvitation(fixture.memberA, issued.code))
+            assertEquals("Test draft", service.listMyEnrollments(fixture.memberA, PageRequest()).items.single().courseTitle)
+            // Without an enrollment the function reveals nothing about the private course.
+            val leaked = transactions.inAuthenticatedTransaction(fixture.outsider) { session ->
+                session.connection.prepareStatement("SELECT nexora.enrolled_course_title(?)").use { statement ->
+                    statement.setObject(1, courseId)
+                    statement.executeQuery().use { rows -> rows.next(); rows.getString(1) }
+                }
+            }
+            assertNull(leaked)
+        }
+
+    @Test
     fun `first learner access pins the revision and retains progress in PostgreSQL`() = withPublishedCourse(priceMinor = 0) { fixture, courseId, transactions ->
         val enrollments = EnrollmentService(transactions, PostgresEnrollmentRepository())
         val learning = LearningService(transactions, PostgresLearningRepository())
@@ -1080,6 +1097,7 @@ class MultitenantRlsIntegrationTest {
     private fun withPublishedCourse(
         priceMinor: Long = 1250,
         publish: Boolean = true,
+        visibility: CourseVisibility = CourseVisibility.PUBLIC,
         block: suspend (TenantFixture, UUID, JdbcTransactionManager) -> Unit,
     ) {
         Assume.assumeTrue(
@@ -1116,7 +1134,7 @@ class MultitenantRlsIntegrationTest {
                             )
                             ChangeCoursePublication(repository).execute(
                                 fixture.trainerA, fixture.companyA, courseId,
-                                CoursePublicationChange.Publish(CourseVisibility.PUBLIC, priceMinor = priceMinor),
+                                CoursePublicationChange.Publish(visibility, priceMinor = priceMinor),
                             )
                         }
                         block(fixture, courseId, transactions)

@@ -103,10 +103,12 @@ class InMemoryEnrollmentStore(private val clock: Clock) : EnrollmentRepository {
     }
 
     val publicCourseTitles = mutableMapOf<UUID, String>()
+    /** Title of any course, as V32 reveals it to its enrolled learners. */
+    val courseTitles = mutableMapOf<UUID, String>()
 
     override fun listEnrollments(session: TransactionalSession, userId: UUID, page: PageRequest): PagedResult<ListedEnrollment> {
         val mine = enrollments.values.filter { it.userId == userId }
-        val items = mine.drop(page.offset).take(page.limit).map { ListedEnrollment(it, publicCourseTitles[it.courseId]) }
+        val items = mine.drop(page.offset).take(page.limit).map { ListedEnrollment(it, publicCourseTitles[it.courseId] ?: courseTitles[it.courseId]) }
         return PagedResult(items, page.limit, page.offset, mine.size > page.offset + page.limit)
     }
 
