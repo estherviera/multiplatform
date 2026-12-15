@@ -56,10 +56,6 @@ Write-Host "Pooler accesible: $($config.PoolerHost):$($config.PoolerPort)"
 
 $publishableKey = Get-DemoPublishableKey $config
 $authSettings = Test-DemoAuth $config $publishableKey
-# Nexora no usa correos: sin autoconfirmación, las cuentas creadas desde la app quedan pendientes.
-if (-not ($authSettings.PSObject.Properties.Name -contains 'mailer_autoconfirm' -and $authSettings.mailer_autoconfirm)) {
-    Write-Warning 'Este proyecto exige confirmar el correo. Nexora no envía correos: las cuentas creadas en la app no podrán entrar hasta que un Owner desactive «Confirm email» en Authentication → Sign In / Providers. Las cuentas de Initialize-DemoAccounts.ps1 ya se crean confirmadas.'
-}
 
 $apiPort = [int] $config.ApiPort
 Test-DemoPortFree $apiPort
