@@ -11,6 +11,7 @@ import com.example.nexora.ui.TextoEnriquecido
 import com.example.nexora.ui.calcularCambio
 import com.example.nexora.ui.codificarTexto
 import com.example.nexora.ui.decodificarTexto
+import com.example.nexora.ui.formatoAutomatico
 import com.example.nexora.ui.textoPlano
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
@@ -153,5 +154,26 @@ class TextoEnriquecidoTest {
         assertEquals(CambioTexto(2, 5, 4), calcularCambio("abcdef", "abXYf", 2, 5, 4))
         // Autocorrección que cambia texto antes del cursor.
         assertEquals(CambioTexto(3, 4, 6), calcularCambio("helo", "hello ", 4, 4, 6))
+    }
+
+    @Test
+    fun formatoAutomaticoMarcaComoTituloLosEncabezadosDeSeccion() {
+        val texto = "Objetivo\nDistinguir la experiencia completa.\n\nResultado esperado\nUna lista de tres puntos.\n\n" +
+            "NN/g · Experiencia de usuario\nhttps://www.nngroup.com/articles/definition-user-experience/\nPara la actividad, separa tres columnas."
+        val auto = formatoAutomatico(texto)
+        val titulos = auto.parrafos.withIndex().filter { it.value.tamano == TamanoParrafo.Titulo }.map { texto.split('\n')[it.index] }
+        assertEquals(listOf("Objetivo", "Resultado esperado", "NN/g · Experiencia de usuario"), titulos)
+        // Solo cambia la presentación: el texto, las marcas y lo que se guarda siguen igual.
+        assertEquals(texto, auto.texto)
+        assertTrue(auto.marcas.all { it == 0 })
+        assertEquals(texto, codificarTexto(TextoEnriquecido.plano(texto)))
+    }
+
+    @Test
+    fun formatoAutomaticoNoTocaFrasesEnlacesNiTextosDeUnSoloBloque() {
+        assertFalse(formatoAutomatico("Responde las 12 preguntas.\nNecesitas 10 aciertos").tieneFormato)
+        assertFalse(formatoAutomatico("Una frase completa.\nSigue aquí.\n\nOtra frase:\ncon dos puntos.").tieneFormato)
+        assertFalse(formatoAutomatico("https://example.com\nTexto.\n\nSolo\n\nFinal").tieneFormato)
+        assertFalse(formatoAutomatico("").tieneFormato)
     }
 }

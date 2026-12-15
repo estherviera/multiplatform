@@ -467,7 +467,8 @@ private class TransformacionEnriquecida(private val contenido: TextoEnriquecido,
  */
 @Composable
 internal fun TextoEnriquecidoVista(cuerpo: String, modifier: Modifier = Modifier) {
-    val contenido = remember(cuerpo) { decodificarTexto(cuerpo) }
+    // El contenido guardado sin formato recibe títulos automáticos solo al mostrarse.
+    val contenido = remember(cuerpo) { decodificarTexto(cuerpo).let { if (it.tieneFormato) it else formatoAutomatico(it.texto) } }
     if (!contenido.tieneFormato) {
         Text(cuerpo, modifier, style = MaterialTheme.typography.bodyLarge)
         return

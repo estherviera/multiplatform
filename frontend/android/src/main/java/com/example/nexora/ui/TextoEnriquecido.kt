@@ -252,3 +252,24 @@ internal fun calcularCambio(viejo: String, nuevo: String, selInicio: Int, selFin
     while (sufijo < minimo - prefijo && viejo[viejo.length - 1 - sufijo] == nuevo[nuevo.length - 1 - sufijo]) sufijo++
     return CambioTexto(prefijo, viejo.length - sufijo, nuevo.length - sufijo)
 }
+
+/**
+ * Formato solo de presentación para contenido antiguo en texto plano, sin tocar lo guardado: en un
+ * texto con varios bloques separados por una línea en blanco, la primera línea de cada bloque se
+ * muestra como título cuando es corta, tiene texto debajo, no termina como una frase y no es un
+ * enlace (por ejemplo «Objetivo» o «Resultado esperado»). Lo demás se queda como estaba.
+ */
+internal fun formatoAutomatico(texto: String): TextoEnriquecido {
+    val plano = TextoEnriquecido.plano(texto)
+    if (!texto.contains("\n\n")) return plano
+    val lineas = texto.split('\n')
+    val parrafos = lineas.mapIndexed { i, linea ->
+        val limpia = linea.trim()
+        val esTitulo = limpia.isNotEmpty() && limpia.length <= 80 &&
+            (i == 0 || lineas[i - 1].isBlank()) &&
+            i + 1 < lineas.size && lineas[i + 1].isNotBlank() &&
+            limpia.last() !in ".,;:" && !limpia.startsWith("http")
+        if (esTitulo) FormatoParrafo.NORMAL.copy(tamano = TamanoParrafo.Titulo) else FormatoParrafo.NORMAL
+    }
+    return TextoEnriquecido(texto, plano.marcas, parrafos)
+}
