@@ -15,13 +15,15 @@ el portapapeles y migra con ella.
 .\infra\hosted\Update-DemoSchema.ps1 -NewPassword
 #>
 param(
+    # Genera una contraseña nueva para app_migrator (cambia la del proyecto para todo el equipo).
     [switch] $NewPassword,
-    [ValidatePattern('^[a-z0-9-]+$')] [string] $DemoProfile = 'demo'
+    # Perfil de configuración: demo (Supabase compartido) o demo-aislado.
+    [ValidatePattern('^[a-z0-9-]+$')] [string] $Perfil = 'demo'
 )
 
 . (Join-Path $PSScriptRoot 'DemoCommon.ps1')
 $root = Get-NexoraRoot
-$config = Get-DemoConfig $DemoProfile
+$config = Get-DemoConfig $Perfil
 $caPath = (Resolve-Path -LiteralPath (Join-Path $root $config.CaCertificate)).Path
 $java = Resolve-DemoJava
 if (-not $env:JAVA_HOME) { $env:JAVA_HOME = Split-Path (Split-Path $java) }

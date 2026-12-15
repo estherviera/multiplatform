@@ -57,6 +57,11 @@ if (-not $SkipBuild) {
     $java = Resolve-DemoJava
     $env:JAVA_HOME = Split-Path (Split-Path $java -Parent) -Parent
     $env:ANDROID_SERIAL = $serial
+    # Un clon que nunca se abrió en Android Studio no tiene local.properties (lo ignora Git):
+    # Gradle usa entonces ANDROID_HOME, que se toma del mismo SDK donde está adb.
+    if (-not $env:ANDROID_HOME -and -not (Test-Path -LiteralPath (Join-Path $root 'local.properties'))) {
+        $env:ANDROID_HOME = Split-Path (Split-Path $adb -Parent) -Parent
+    }
     Remove-Item Env:NoDefaultCurrentDirectoryInExePath -ErrorAction SilentlyContinue
     $gradleArgs = @(
         ':app:installDebug', '--console=plain',
