@@ -1,6 +1,8 @@
 package com.example.nexora.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Column
@@ -112,7 +114,7 @@ private fun ContenidoCuentaNube(
         LazyColumn(contentPadding = PaddingValues(vertical = 12.dp)) {
             item { TituloEditorial("Tu cuenta", "Inicia sesión o crea una cuenta de Nexora.") }
             item { PantallaAcceso(cuenta) }
-            item(key = "apariencia") { SelectorTema() }
+            item(key = "apariencia") { ApartadoPerfil { SelectorTema() } }
         }
         return
     }
@@ -129,28 +131,31 @@ private fun ContenidoCuentaNube(
                 etiqueta = if (sesion.nivel == "aal2") "Identidad verificada con autenticador" else "Sesión con contraseña")
             BloqueOperacion(cuenta, cuenta)
         }
-        item {
+        item { ApartadoPerfil {
             Text("Perfil", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(nombre, { nombre = it.take(120) }, Modifier.fillMaxWidth(), label = { Text("Nombre visible") },
                 singleLine = true, supportingText = { Text("Aparece en tus certificados y en las empresas.") })
             Button(enabled = !opPerfil.ocupado && nombre.isNotBlank() && nombre.trim() != estadoPerfil.perfil?.nombre,
                 onClick = { perfil.guardarNombre(nombre) }) { Text("Guardar nombre") }
             BloqueOperacion(perfil, cuenta)
-        }
-        item(key = "apariencia") { SelectorTema() }
-        item {
+        } }
+        item(key = "apariencia") { ApartadoPerfil { SelectorTema() } }
+        item { ApartadoPerfil {
             OutlinedButton(onClick = abrirTutor) { Text("Conversaciones con tutores") }
-        }
+        } }
         if (estadoPerfil.admin.cursos || estadoPerfil.admin.usuarios || estadoPerfil.admin.informes) {
-            item {
+            item { ApartadoPerfil {
                 HorizontalDivider()
                 Text("Administración", style = MaterialTheme.typography.titleMedium)
                 if (estadoPerfil.admin.cursos) OutlinedButton(onClick = abrirCursos) { Text("Gestión de cursos") }
                 if (estadoPerfil.admin.usuarios) OutlinedButton(onClick = abrirUsuarios) { Text("Usuarios y empresas") }
                 if (estadoPerfil.admin.informes) OutlinedButton(onClick = abrirInformes) { Text("Informes y auditoría") }
-            }
+            } }
         }
-        item { Text("Invitaciones pendientes", style = MaterialTheme.typography.titleMedium) }
+        item { ApartadoPerfil {
+            HorizontalDivider()
+            Text("Invitaciones pendientes", style = MaterialTheme.typography.titleMedium)
+        } }
         if (invitaciones.isEmpty()) item { Text("No tienes invitaciones pendientes.") }
         items(invitaciones, key = { it.id }) { invitacion ->
             Column {
@@ -164,7 +169,7 @@ private fun ContenidoCuentaNube(
                 }
             }
         }
-        item {
+        item { ApartadoPerfil {
             HorizontalDivider()
             Text("Cambiar contraseña", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(nueva, { nueva = it }, Modifier.fillMaxWidth(), label = { Text("Nueva contraseña") },
@@ -174,9 +179,9 @@ private fun ContenidoCuentaNube(
             Button(enabled = !operacion.ocupado && nueva.length >= 8, onClick = { cuenta.cambiarPassword(nueva); nueva = "" }) {
                 Text("Guardar contraseña")
             }
-        }
+        } }
         estadoPerfil.preferencias?.let { preferencias ->
-            item {
+            item { ApartadoPerfil {
                 HorizontalDivider()
                 Text("Preferencias de avisos", style = MaterialTheme.typography.titleMedium)
                 val ocupado = opPerfil.ocupado
@@ -190,16 +195,16 @@ private fun ContenidoCuentaNube(
                 FilaInterruptor("Comunidad", preferencias.comunidad, !ocupado && preferencias.activos) {
                     perfil.guardarPreferencias(preferencias.copy(comunidad = it))
                 }
-            }
+            } }
         }
-        item {
+        item { ApartadoPerfil {
             HorizontalDivider()
             SeccionMigracion(migracion, cuenta)
-        }
-        item {
+        } }
+        item { ApartadoPerfil {
             HorizontalDivider()
             TextButton(enabled = !operacion.ocupado, onClick = cuenta::salir) { Text("Cerrar sesión") }
-        }
+        } }
     }
 }
 
@@ -280,4 +285,10 @@ private fun FilaInterruptor(texto: String, activo: Boolean, habilitado: Boolean,
         Text(texto)
         Switch(checked = activo, onCheckedChange = null, enabled = habilitado)
     }
+}
+
+/** Apartado de Perfil: aire por encima para separarlo del anterior y entre sus propios elementos. */
+@Composable
+private fun ApartadoPerfil(contenido: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = contenido)
 }
