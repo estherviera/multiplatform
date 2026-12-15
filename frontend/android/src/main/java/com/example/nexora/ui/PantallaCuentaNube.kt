@@ -143,7 +143,9 @@ private fun ContenidoCuentaNube(
         item { ApartadoPerfil {
             OutlinedButton(onClick = abrirTutor) { Text("Conversaciones con tutores") }
         } }
-        if (estadoPerfil.admin.cursos || estadoPerfil.admin.usuarios || estadoPerfil.admin.informes) {
+        // Formación, organización y administración; una cuenta de cliente no gestiona contenido de empresas.
+        val gestiona = estadoPerfil.admin.cursos || estadoPerfil.admin.usuarios || estadoPerfil.admin.informes
+        if (gestiona) {
             item { ApartadoPerfil {
                 HorizontalDivider()
                 Text("Administración", style = MaterialTheme.typography.titleMedium)
@@ -197,7 +199,8 @@ private fun ContenidoCuentaNube(
                 }
             } }
         }
-        item { ApartadoPerfil {
+        // Subir contenido local exige ser formador u organizador en una empresa.
+        if (gestiona) item { ApartadoPerfil {
             HorizontalDivider()
             SeccionMigracion(migracion, cuenta)
         } }
