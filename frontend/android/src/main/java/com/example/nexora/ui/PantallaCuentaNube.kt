@@ -112,6 +112,7 @@ private fun ContenidoCuentaNube(
         LazyColumn(contentPadding = PaddingValues(vertical = 12.dp)) {
             item { TituloEditorial("Tu cuenta", "Inicia sesión o crea una cuenta de Nexora.") }
             item { PantallaAcceso(cuenta) }
+            item(key = "apariencia") { SelectorTema() }
         }
         return
     }
@@ -136,6 +137,7 @@ private fun ContenidoCuentaNube(
                 onClick = { perfil.guardarNombre(nombre) }) { Text("Guardar nombre") }
             BloqueOperacion(perfil, cuenta)
         }
+        item(key = "apariencia") { SelectorTema() }
         item {
             OutlinedButton(onClick = abrirTutor) { Text("Conversaciones con tutores") }
         }
