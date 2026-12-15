@@ -15,6 +15,7 @@ import io.ktor.server.auth.authenticate
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import java.time.Duration
@@ -51,6 +52,14 @@ internal fun Route.registerEnrollmentRoutes(service: EnrollmentService?) {
             val result = enrollments.enrollInFreeCourse(call.requireVerifiedPrincipal(), call.courseId())
             call.noStore()
             call.respond(if (result.created) HttpStatusCode.Created else HttpStatusCode.OK, enrollmentBody(result.enrollment))
+        }
+
+        // Withdraws the caller's own enrollment. Paid enrollments answer 409 paid_enrollment.
+        delete("/api/v1/courses/{courseId}/enrollments") {
+            val enrollments = service.required()
+            enrollments.withdrawEnrollment(call.requireVerifiedPrincipal(), call.courseId())
+            call.noStore()
+            call.respond(HttpStatusCode.NoContent)
         }
 
         post("/api/v1/courses/{courseId}/orders") {

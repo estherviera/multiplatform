@@ -98,6 +98,7 @@ import org.junit.Assume
 import org.postgresql.util.PSQLException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -684,6 +685,20 @@ class MultitenantRlsIntegrationTest {
             assertEquals(1, service.revokeInvitation(fixture.adminA, issued.invitation.id).uses)
         }
     }
+
+    @Test
+    fun `withdrawn learners lose access and can enroll again in PostgreSQL`() =
+        withPublishedCourse(priceMinor = 0) { fixture, courseId, transactions ->
+            val service = EnrollmentService(transactions, PostgresEnrollmentRepository())
+            val first = service.enrollInFreeCourse(fixture.memberA, courseId).enrollment
+            assertFailsWith<ResourceNotFoundException> { service.withdrawEnrollment(fixture.outsider, courseId) }
+            service.withdrawEnrollment(fixture.memberA, courseId)
+            assertTrue(service.listMyEnrollments(fixture.memberA, PageRequest()).items.isEmpty())
+            assertFailsWith<ResourceNotFoundException> { service.withdrawEnrollment(fixture.memberA, courseId) }
+            val again = service.enrollInFreeCourse(fixture.memberA, courseId)
+            assertTrue(again.created)
+            assertNotEquals(first.id, again.enrollment.id)
+        }
 
     @Test
     fun `learners see the title of a private course only once enrolled`() =

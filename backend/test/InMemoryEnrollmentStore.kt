@@ -103,6 +103,15 @@ class InMemoryEnrollmentStore(private val clock: Clock) : EnrollmentRepository {
     }
 
     val publicCourseTitles = mutableMapOf<UUID, String>()
+    val withdrawn = mutableListOf<Enrollment>()
+
+    override fun withdrawEnrollment(session: TransactionalSession, courseId: UUID): UUID? {
+        val userId = session.principal?.userId
+        val active = enrollments.values.firstOrNull { it.courseId == courseId && it.userId == userId } ?: return null
+        enrollments.remove(active.id)
+        withdrawn += active
+        return active.id
+    }
     /** Title of any course, as V32 reveals it to its enrolled learners. */
     val courseTitles = mutableMapOf<UUID, String>()
 
@@ -179,7 +188,7 @@ class InMemoryEnrollmentStore(private val clock: Clock) : EnrollmentRepository {
         check(codeDigest == stored.digest || orders.values.any {
             it.order.buyerId == userId && it.order.invitationId == invitationId && it.order.status == OrderStatus.PENDING
         }) { "caller must prove its right to the invitation" }
-        check(userId !in stored.redeemedBy) { "one redemption per user" }
+        // V33: a learner who withdrew may redeem the same code again; it still uses a slot.
         val updated = stored.invitation.copy(uses = stored.invitation.uses + 1)
         invitations[invitationId] = stored.copy(invitation = updated, redeemedBy = stored.redeemedBy + userId)
         return updated

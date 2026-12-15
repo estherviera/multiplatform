@@ -40,9 +40,12 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -571,6 +574,32 @@ private fun LazyListScope.detalle(
             ) { respuestas -> modelo.completar(leccion, respuestas) }
         }
     }
+    val matricula = estado.matriculas.find { it.cursoId == curso.id }
+    if (matricula != null && matricula.origen != "purchase") item(key = "baja-${curso.id}") {
+        BajaMatricula(curso.titulo, disponible, modelo::desmatricular)
+    }
+}
+
+/** Baja voluntaria con confirmación: se pierde el acceso y el progreso no se recupera al volver. */
+@Composable
+private fun BajaMatricula(titulo: String, disponible: Boolean, confirmar: () -> Unit) {
+    var preguntar by rememberSaveable { mutableStateOf(false) }
+    SeccionEditorial("Matrícula", principal = false,
+        descripcion = "Si te das de baja pierdes el acceso al temario, a la comunidad y al tutor. " +
+            "Puedes volver a matricularte, pero empezarás con el progreso a cero.") {
+        AccionDestructiva("Darme de baja", "Darme de baja de $titulo", enabled = disponible, contorno = true) { preguntar = true }
+    }
+    if (preguntar) AlertDialog(
+        onDismissRequest = { preguntar = false },
+        title = { Text("¿Darte de baja de «$titulo»?") },
+        text = { Text("Perderás el acceso al curso. Si vuelves a matricularte, el progreso empezará de cero. " +
+            "Los certificados ya emitidos se conservan.") },
+        confirmButton = {
+            TextButton(onClick = { preguntar = false; confirmar() },
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Darme de baja") }
+        },
+        dismissButton = { TextButton(onClick = { preguntar = false }) { Text("Cancelar") } },
+    )
 }
 
 @Composable

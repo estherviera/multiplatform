@@ -203,6 +203,16 @@ internal class FormacionNubeViewModel(app: Application) : ViewModelNube(app) {
         mutable.update { it.copy(matriculas = matriculas, aprendizaje = aprendizaje) }
     }
 
+    /** Da de baja la matrícula del curso abierto y vuelve a la lista. */
+    fun desmatricular() = ejecutar {
+        val curso = mutable.value.seleccionado ?: return@ejecutar
+        val acceso = token()
+        api.desmatricular(acceso, curso.id)
+        val matriculas = api.matriculas(acceso)
+        mutable.update { it.copy(matriculas = matriculas, seleccionado = null, aprendizaje = null, pdfs = emptyMap()) }
+        avisar("Te has dado de baja de «${curso.titulo}». Tu progreso no se conserva si vuelves a matricularte.")
+    }
+
     fun completar(leccion: LeccionNube, respuestas: List<Int>? = null) = ejecutar {
         val curso = mutable.value.seleccionado ?: return@ejecutar
         val acceso = token()

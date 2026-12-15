@@ -189,6 +189,12 @@ class PostgresEnrollmentRepository : EnrollmentRepository {
         query(session, "SELECT * FROM nexora.lock_course_invitation(?)", { setObject(1, invitationId) }, ::invitation)
             .firstOrNull()
 
+    override fun withdrawEnrollment(session: TransactionalSession, courseId: UUID): UUID? = translating {
+        query(session, "SELECT nexora.withdraw_enrollment(?)", { setObject(1, courseId) }) {
+            it.getObject(1, UUID::class.java)
+        }.single()
+    }
+
     override fun consumeInvitation(
         session: TransactionalSession,
         invitationId: UUID,
@@ -299,7 +305,7 @@ class PostgresEnrollmentRepository : EnrollmentRepository {
         const val LIST_ENROLLMENTS = """
             SELECT e.*, COALESCE(c.title, nexora.enrolled_course_title(e.course_id)) AS course_title
             FROM (
-                $SELECT_ENROLLMENT WHERE user_id = ? ORDER BY created_at DESC, id LIMIT ? OFFSET ?
+                $SELECT_ENROLLMENT WHERE user_id = ? AND status = 'active' ORDER BY created_at DESC, id LIMIT ? OFFSET ?
             ) e
             LEFT JOIN nexora.public_course_catalog c ON c.id = e.course_id
             ORDER BY e.created_at DESC, e.id

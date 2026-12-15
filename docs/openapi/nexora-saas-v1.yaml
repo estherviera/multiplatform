@@ -2375,6 +2375,30 @@ paths:
           $ref: "#/components/responses/ConflictError"
         "503":
           $ref: "#/components/responses/ServiceUnavailableError"
+    delete:
+      tags:
+        - Enrollments
+      summary: Da de baja la matrícula activa propia en el curso
+      description: >-
+        La matrícula pasa a withdrawn y conserva progreso y certificados como historial. El acceso termina
+        y la cuenta puede volver a matricularse con progreso nuevo. Las matrículas pagadas responden 409
+        paid_enrollment; sin matrícula activa, 404 enrollment_not_found.
+      operationId: withdrawEnrollment
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseIdPath"
+      responses:
+        "204":
+          description: Matrícula dada de baja
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableError"
   /api/v1/courses/{courseId}/orders:
     post:
       tags:

@@ -297,6 +297,21 @@ class EnrollmentService(
             else repository.revokeInvitation(session, invitation.id, clock.instant())
         }
 
+    /**
+     * Voluntary withdrawal. Progress and certificates stay as history; access ends and the learner may
+     * enroll again later with fresh progress. Paid enrollments are kept: buying again is not defined.
+     */
+    suspend fun withdrawEnrollment(principal: AuthenticatedPrincipal, courseId: UUID) {
+        transactionManager.inAuthenticatedTransaction(principal) { session ->
+            repository.lockBuyerCourse(session, principal.userId, courseId)
+            val active = repository.findActiveEnrollment(session, courseId, principal.userId) ?: throw enrollmentNotFound()
+            if (active.source == EnrollmentSource.PURCHASE) {
+                throw DomainConflictException("paid_enrollment", "Paid enrollments cannot be withdrawn")
+            }
+            repository.withdrawEnrollment(session, courseId) ?: throw enrollmentNotFound()
+        }
+    }
+
     suspend fun listMyEnrollments(principal: AuthenticatedPrincipal, page: PageRequest): PagedResult<ListedEnrollment> =
         transactionManager.inAuthenticatedTransaction(principal, readOnly = true) { session ->
             repository.listEnrollments(session, principal.userId, page)
@@ -310,6 +325,8 @@ class EnrollmentService(
         repository.lockOrder(session, orderId)?.takeIf { it.buyerId == principal.userId } ?: throw orderNotFound()
 
     private fun orderNotFound() = ResourceNotFoundException("order_not_found", "Order not found")
+
+    private fun enrollmentNotFound() = ResourceNotFoundException("enrollment_not_found", "Enrollment not found")
 
     private fun courseNotFound() = ResourceNotFoundException("course_not_found", "Course not found")
 

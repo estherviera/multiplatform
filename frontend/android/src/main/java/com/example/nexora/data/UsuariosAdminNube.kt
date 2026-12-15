@@ -160,6 +160,7 @@ private val mensajesUsuarios = mapOf(
     "media_target_changed" to "La lección cambió durante la subida. Actualiza la revisión.",
     "media_busy" to "Hay varias subidas en curso. Inténtalo más tarde.",
     "enrollment_not_found" to "No se encontró la matrícula.",
+    "paid_enrollment" to "Las matrículas de cursos de pago no se pueden dar de baja.",
     "course_not_completed" to "Completa el 100 % del curso antes de emitir tu certificado.",
     "profile_required" to "Crea tu perfil antes de continuar.",
     "already_enrolled" to "Ya estás matriculado en este curso.",

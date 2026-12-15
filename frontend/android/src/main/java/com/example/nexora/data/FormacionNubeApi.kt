@@ -16,7 +16,8 @@ internal data class CursoNube(
     val branding: BrandingNube? = null,
 )
 
-internal data class MatriculaNube(val id: String, val cursoId: String, val titulo: String)
+/** [origen]: free, purchase o invitation. Las matrículas pagadas no admiten baja. */
+internal data class MatriculaNube(val id: String, val cursoId: String, val titulo: String, val origen: String = "")
 internal data class PreguntaNube(val titulo: String, val opciones: List<String>)
 internal data class LeccionNube(
     val id: String,
@@ -40,7 +41,12 @@ internal data class AprendizajeNube(
 internal class FormacionNubeApi(private val cliente: ClienteNube) {
 
     suspend fun matriculas(token: String) = cliente.paginas("/me/enrollments", token, 20) { row ->
-        MatriculaNube(row.uuid("id"), row.uuid("courseId"), row.optString("courseTitle", "Curso matriculado"))
+        MatriculaNube(row.uuid("id"), row.uuid("courseId"), row.optString("courseTitle", "Curso matriculado"), row.optString("source"))
+    }
+
+    /** Baja voluntaria: el progreso queda como historial y la cuenta puede volver a matricularse. */
+    suspend fun desmatricular(token: String, id: String) {
+        cliente.ktor("/courses/${codificar(id)}/enrollments", token, "DELETE")
     }
 
     suspend fun matricular(token: String, id: String) {

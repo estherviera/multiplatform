@@ -13,6 +13,7 @@ import com.nexora.backend.domain.courses.CourseVisibility
 import com.nexora.backend.domain.enrollment.CourseOffer
 import io.ktor.client.HttpClient
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -146,6 +147,44 @@ class EnrollmentRoutesTest {
             client.postJson("/api/v1/orders/${UUID.randomUUID()}/confirm").status,
         )
         assertTrue(store.enrollments.isEmpty())
+    }
+
+    @Test
+    fun `withdrawal ends access and lets the learner enroll again`() = testApplication {
+        app()
+        val first = json(client.postJson("/api/v1/courses/$freeCourse/enrollments"))
+        val withdrawn = client.delete("/api/v1/courses/$freeCourse/enrollments") { bearerAuth("student-token") }
+        assertEquals(HttpStatusCode.NoContent, withdrawn.status)
+        assertTrue(json(client.get("/api/v1/me/enrollments") { bearerAuth("student-token") })["items"].isEmpty)
+        // A second withdrawal, or one by somebody not enrolled, finds nothing.
+        assertEquals(HttpStatusCode.NotFound, client.delete("/api/v1/courses/$freeCourse/enrollments") { bearerAuth("student-token") }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.delete("/api/v1/courses/$freeCourse/enrollments").status)
+
+        val again = client.postJson("/api/v1/courses/$freeCourse/enrollments")
+        assertEquals(HttpStatusCode.Created, again.status)
+        assertTrue(json(again)["id"] != first["id"])
+    }
+
+    @Test
+    fun `a withdrawn learner can redeem the same code again while it has uses left`() = testApplication {
+        app()
+        val code = json(client.postJson(
+            "/api/v1/courses/$privateCourse/invitations", """{"mode":"complimentary","maxUses":2}""", token = "admin-token",
+        ))["code"].asText()
+        assertEquals(HttpStatusCode.Created, client.postJson("/api/v1/course-invitations/redeem", """{"code":"$code"}""").status)
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/courses/$privateCourse/enrollments") { bearerAuth("student-token") }.status)
+        assertEquals(HttpStatusCode.Created, client.postJson("/api/v1/course-invitations/redeem", """{"code":"$code"}""").status)
+        assertEquals(1, store.enrollments.size)
+    }
+
+    @Test
+    fun `paid enrollments cannot be withdrawn`() = testApplication {
+        app()
+        val order = json(client.postJson("/api/v1/courses/$paidCourse/orders", key = "order-w"))
+        client.postJson("/api/v1/orders/${order["id"].asText()}/confirm")
+        val refused = client.delete("/api/v1/courses/$paidCourse/enrollments") { bearerAuth("student-token") }
+        assertEquals(HttpStatusCode.Conflict, refused.status)
+        assertEquals(1, store.enrollments.size)
     }
 
     @Test

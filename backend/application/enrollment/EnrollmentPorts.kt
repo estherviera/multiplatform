@@ -47,6 +47,9 @@ interface EnrollmentRepository {
 
     fun listEnrollments(session: TransactionalSession, userId: UUID, page: PageRequest): PagedResult<ListedEnrollment>
 
+    /** Marks the caller's active enrollment in the course as withdrawn; returns its id, or null if none. */
+    fun withdrawEnrollment(session: TransactionalSession, courseId: UUID): UUID?
+
     fun findOrderByIdempotencyKey(session: TransactionalSession, buyerId: UUID, idempotencyKey: String): StoredOrderRequest?
 
     fun findPendingOrder(session: TransactionalSession, buyerId: UUID, courseId: UUID): SimulatedOrder?
