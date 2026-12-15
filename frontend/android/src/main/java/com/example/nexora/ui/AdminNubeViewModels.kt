@@ -107,9 +107,7 @@ internal class CursosAdminViewModel(app: Application) : ViewModelNube(app) {
         val autor = if (ambito == AmbitoNube.Empresa && revision != null && curso.acciones.publicarRevision) {
             runCatching { medios.revisionAutor(curso.empresaId, curso.id, acceso) }.getOrNull()
         } else null
-        val pdfs = autor?.modulos.orEmpty().flatMap { it.lecciones }.associate { leccion ->
-            leccion.id to runCatching { medios.pdfs(leccion.id, acceso) }.getOrDefault(emptyList())
-        }
+        val pdfs = medios.pdfsDeLecciones(autor?.modulos.orEmpty().flatMap { it.lecciones }.map { it.id }, acceso)
         mutable.update { it.copy(seleccionado = curso, revision = revision, formadores = formadores, revisionAutor = autor, pdfs = pdfs) }
     }
 

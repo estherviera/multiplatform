@@ -67,6 +67,11 @@ private val etiquetaEstado = mapOf(
     "disabled" to "Suspendida", "revoked" to "Revocada", "expired" to "Caducada", "accepted" to "Aceptada",
 )
 private val etiquetaVisibilidad = mapOf("public" to "Público", "unlisted" to "No listado", "private" to "Privado")
+private val descripcionVisibilidad = mapOf(
+    "public" to "Aparece en el catálogo y en Inicio; cualquier cliente puede matricularse.",
+    "unlisted" to "No aparece en el catálogo; solo se matriculan quienes tengan un código de invitación.",
+    "private" to "No aparece en el catálogo; solo se matriculan quienes tengan un código de invitación.",
+)
 
 private fun precio(minor: Long, moneda: String) =
     if (minor == 0L) "Gratis" else "%d,%02d %s".format(minor / 100, minor % 100, moneda)
@@ -172,7 +177,8 @@ private fun LazyListScope.editorCurso(
         }
     }
     if (curso.estado == "draft") item(key = "publicar-${curso.id}") {
-        var visibilidad by rememberSaveable(curso.id) { mutableStateOf(curso.visibilidad) }
+        // Un borrador siempre es privado en la base de datos; al publicar se propone Público por defecto.
+        var visibilidad by rememberSaveable(curso.id) { mutableStateOf("public") }
         var importe by rememberSaveable(curso.id) { mutableStateOf(curso.precio.toString()) }
         var moneda by rememberSaveable(curso.id) { mutableStateOf(curso.moneda) }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -185,6 +191,8 @@ private fun LazyListScope.editorCurso(
                         FilterChip(visibilidad == valor, { visibilidad = valor }, { Text(etiqueta) }, enabled = disponible)
                     }
                 }
+                Text(descripcionVisibilidad[visibilidad].orEmpty() + " La visibilidad no se puede cambiar después de publicar.",
+                    style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(importe, { importe = it.filter(Char::isDigit).take(9) }, Modifier.fillMaxWidth(),
                     label = { Text("Precio en céntimos (0 = gratis)") }, singleLine = true, enabled = disponible,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))

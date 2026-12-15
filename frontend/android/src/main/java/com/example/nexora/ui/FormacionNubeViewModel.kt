@@ -182,9 +182,8 @@ internal class FormacionNubeViewModel(app: Application) : ViewModelNube(app) {
 
     private suspend fun cargarPdfs(acceso: String, aprendizaje: AprendizajeNube) {
         // Los PDF son opcionales: si el almacenamiento no está configurado, el curso sigue disponible.
-        val pdfs = aprendizaje.modulos.flatMap { it.lecciones }.associate { leccion ->
-            leccion.id to runCatching { medios.pdfs(leccion.id, acceso) }.getOrDefault(emptyList())
-        }.filterValues { it.isNotEmpty() }
+        val pdfs = medios.pdfsDeLecciones(aprendizaje.modulos.flatMap { it.lecciones }.map { it.id }, acceso)
+            .filterValues { it.isNotEmpty() }
         mutable.update { it.copy(pdfs = pdfs) }
     }
 
