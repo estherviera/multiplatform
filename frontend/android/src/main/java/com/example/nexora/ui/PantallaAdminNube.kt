@@ -211,6 +211,10 @@ private fun LazyListScope.editorCurso(
                 }
                 Text(descripcionVisibilidad[visibilidad].orEmpty() + " La visibilidad no se puede cambiar después de publicar.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (visibilidad != "public") AvisoEditorial(
+                    "Al publicarlo podrás crear el código de acceso en «Invitaciones con código», más abajo.",
+                    tipo = TipoAviso.Info, anunciar = false,
+                )
                 OutlinedTextField(importe, { importe = it.filter(Char::isDigit).take(9) }, Modifier.fillMaxWidth(),
                     label = { Text("Precio en céntimos (0 = gratis)") }, singleLine = true, enabled = disponible,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -266,8 +270,18 @@ private fun LazyListScope.editorCurso(
     estado.revisionAutor?.let { autor ->
         item(key = "pdf-${curso.id}") { PdfsLecciones(autor, estado.pdfs, disponible, modelo::subirPdf) }
     }
-    if (estado.ambito == AmbitoNube.Empresa && curso.estado == "published") item(key = "invitar-${curso.id}") {
-        InvitacionesCurso(estado, disponible, modelo)
+    // Los cursos privados y no listados siempre muestran el apartado: sin código nadie puede matricularse.
+    if (curso.visibilidad != "public" || (estado.ambito == AmbitoNube.Empresa && curso.estado == "published")) {
+        item(key = "invitar-${curso.id}") {
+            // El servidor solo emite códigos de cursos publicados y para la administración de su empresa.
+            val motivo = when {
+                curso.estado == "draft" -> "Publica el curso como Privado o No listado y aquí podrás crear el código de acceso."
+                curso.estado != "published" -> "Este curso ya no admite códigos nuevos."
+                estado.ambito != AmbitoNube.Empresa -> "Para crear códigos, abre el curso desde Mis empresas."
+                else -> null
+            }
+            InvitacionesCurso(estado, disponible, modelo, motivo)
+        }
     }
     if (acciones.archivar) item(key = "archivar-${curso.id}") {
         SeccionEditorial("Archivar", principal = false, descripcion = "Un curso archivado conserva su último temario y queda en solo lectura.") {
@@ -378,13 +392,17 @@ private fun EditorTemario(
 
 /** Códigos de invitación al curso. El código solo se ve al crearlo; Ktor guarda su huella. */
 @Composable
-private fun InvitacionesCurso(estado: EstadoCursosAdmin, disponible: Boolean, modelo: CursosAdminViewModel) {
+private fun InvitacionesCurso(estado: EstadoCursosAdmin, disponible: Boolean, modelo: CursosAdminViewModel, motivo: String? = null) {
     var modo by rememberSaveable { mutableStateOf(modosInvitacion.first().first) }
     var usos by rememberSaveable { mutableStateOf("1") }
     var horas by rememberSaveable { mutableStateOf("168") }
     val portapapeles = LocalClipboardManager.current
     SeccionEditorial("Invitaciones con código",
         descripcion = "Crea códigos para matricular sin pasar por el catálogo. El código solo se muestra al crearlo.") {
+        if (motivo != null) {
+            AvisoEditorial(motivo, tipo = TipoAviso.Info, anunciar = false)
+            return@SeccionEditorial
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             modosInvitacion.forEach { (valor, etiqueta) -> FilterChip(modo == valor, { modo = valor }, { Text(etiqueta) }) }
         }
