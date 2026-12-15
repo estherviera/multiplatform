@@ -218,7 +218,11 @@ Las contraseñas de las cuentas están en el gestor de secretos del equipo, en l
 
 ### 5.1 Flujo Fundamentos de UX/UI (organizadora y cliente)
 
-Prueba el permiso de publicación del organizador (V30) y la matrícula del cliente con las cuentas reales `organizadora@nexora.test` y `cliente@nexora.test` en **Pixel Academy**. Requiere Flyway hasta **V30** en el proyecto.
+Prueba el permiso de publicación del organizador (V30) y la matrícula del cliente con las cuentas reales `organizadora@nexora.test` y `cliente@nexora.test` en **Pixel Academy**. Requiere Flyway hasta **V31** en el proyecto.
+
+**Migraciones.** Aplica las pendientes con `.\infra\hosted\Update-DemoSchema.ps1`, que pide la contraseña de `app_migrator`. Si nadie la conoce, usa `-NewPassword`: genera una nueva, la copia al portapapeles y espera a que la asignes en el SQL Editor con `ALTER ROLE app_migrator WITH PASSWORD '…'` antes de migrar. Instala la app solo con `Start-DemoAndroid.ps1`: una compilación sin sus parámetros muestra «Nexora no está disponible en este momento».
+
+**Diagnóstico.** [`infra/hosted/diagnostico-organizadora.sql`](../infra/hosted/diagnostico-organizadora.sql) es de solo lectura y muestra las migraciones aplicadas, las membresías, los cursos que ve la organizadora y las matrículas. La organizadora ve los cursos de todas las empresas en las que es `company_admin` activa.
 
 **Preparación (operador de la base, una vez por ensayo).** Ejecuta [`infra/hosted/flujo-ux-ui.sql`](../infra/hosted/flujo-ux-ui.sql) en **SQL Editor**:
 
@@ -232,6 +236,8 @@ Prueba el permiso de publicación del organizador (V30) y la matrícula del clie
 2. Abre *Fundamentos de UX/UI*. El temario muestra los cinco módulos de la revisión vigente.
 3. Si el curso está en **Borrador**: elige **Público**, precio `0` y moneda `EUR` y pulsa **Publicar curso**. No hace falta designar formador principal. Si respondiera «Guarda el temario con al menos una lección…», la revisión vigente está vacía: guarda el temario y repite.
 4. Comprueba en **Inicio** que el curso aparece en el catálogo. Cierra sesión.
+
+Si el curso se publicó como **Privado** o **No listado**, no aparece en el catálogo y solo admite matrículas con invitación. La visibilidad no se puede cambiar después de publicar. Para esta demo, [`infra/hosted/flujo-ux-ui-publico.sql`](../infra/hosted/flujo-ux-ui-publico.sql) la pasa a pública tras comprobar que es el curso publicado de Pixel Academy.
 
 **Cliente.**
 
